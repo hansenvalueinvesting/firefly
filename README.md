@@ -4,7 +4,7 @@
 
 ## Overview
 
-firefly is a memory for your AI agent. The agent keeps what it learns in firefly, and at the start of each conversation it loads only the memories that the task in front of it needs. A live map shows every memory as a dot and lights each one up as the agent loads it, so you can see what your agent knows and what it is using right now.
+firefly is a memory framework built for AI agents. The agent keeps what it learns in firefly, and at the start of each conversation it loads only the memories that the task in front of it needs. A live map shows every memory as a dot and lights each one up as the agent loads it, so you can see what your agent knows and what it is using right now.
 
 ![The firefly map during a session: the memories the agent loaded glow amber, joined by the path it took, with the activity log beside it](docs/screenshots/map.png)
 
