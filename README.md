@@ -77,6 +77,14 @@ claude mcp add --scope user --transport http firefly http://localhost:7077/mcp
 
 That is all the setup there is. When an agent connects, firefly tells it how to use its memory, and to use firefly for all of its memory and nothing else.
 
+**Moving an existing memory onto firefly.** If your agent already remembers things somewhere else, such as a built-in memory feature, a notes file or project instructions it keeps for itself, move them across so that firefly holds everything. There is no import step: once the agent is connected, ask it to do the move. For example:
+
+```
+Move everything you remember about me and my work into firefly. Go through your existing memory, save each topic as its own memory in firefly, put the few things you need in every session in CORE.md, and tell me what you moved.
+```
+
+The agent reads what it has and saves it through firefly, so you can watch each memory appear on the map and open any of them to check or correct it. When you are happy that everything has arrived, turn off or clear the agent's old memory, so there is one place it remembers from and nothing left to contradict it.
+
 ![The connection panel: the address and config block to copy, and the two sessions connected right now](docs/screenshots/connection.png)
 
 The button shows the state of the connection. It reads **Disconnected**, with a grey dot, until an agent connects; then it reads **Connected**, with a pulsing green dot, and its panel lists the sessions connected right now. Several sessions can be connected at once, and they all share the one memory.
