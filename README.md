@@ -6,10 +6,11 @@
 
 ## Overview
 
-firefly is a memory framework built for AI agents. The agent keeps what it learns in firefly, and at the start of each conversation it loads only the memories that the task in front of it needs. A live map shows every memory as a dot and lights each one up as the agent loads it, so you can see what your agent knows and what it is using right now.
+firefly is a memory framework built for AI agents. Instead of loading everything it knows, the agent finds its way through its memory: it reads a short index, follows the one branch that fits the task, and stops at the memory it needs. Memory can grow as large and detailed as you like, and each task still reads only a few short files. A live map shows every memory as a dot and lights the path as the agent walks it, so you can see what your agent knows and what it is using right now.
 
 ![The firefly map during a session: the memories the agent loaded glow amber, joined by the path it took, with the activity log beside it](docs/screenshots/map.png)
 
+- **Navigates memory instead of loading it.** Detail costs nothing to keep: it stays off the path until a task needs it.
 - **Works with any agent that speaks MCP.** Connecting takes one pasted line.
 - **Your memory stays on your computer.** There are no accounts and no API keys. Your memory is a folder of plain text files, and firefly listens only on your own computer and refuses requests from other websites. firefly only keeps a count of how many memories were enlightened to a global counter, as a measure of how much it is used, nothing else leaves your device. 
 - **Nothing is hidden.** Every read and every change shows on the map and in the activity log.
@@ -110,7 +111,23 @@ If the button says "Disconnected" while your agent is open, either no session ha
 
 Each folder has an `INDEX.md` listing what is inside it, and memories point to each other with `[[name]]` links. Because every memory is a plain file, you can read it, back it up or put it in version control.
 
-**The agent loads only the path it needs.** At the start of a session it loads `INDEX.md` and `CORE.md`, then follows pointers one step at a time (index, then folder index, then file) and stops as soon as it has what the task needs. Loading a memory is called *enlightening* it.
+**The agent navigates its memory instead of loading it.** Most agent memory is loaded: everything the agent knows goes into its context at the start, or a search pulls in whatever looks similar. That breaks down as memory grows: every fact you keep costs context in every session, and the agent reads hundreds of memories to use three. firefly works the other way. Memory is a tree of short indexes, and the agent pathfinds through it. At the start of a session it loads `INDEX.md` and `CORE.md`, then follows pointers one step at a time (index, then folder index, then file) and stops as soon as it has what the task needs. Loading a memory is called *enlightening* it.
+
+For example, asked to fix a login bug in a project called Atlas, the agent walks:
+
+| Read | What it gives the agent |
+|---|---|
+| `INDEX.md` | Read at the start of every session. `peripheral — everything else, one topic per file` |
+| `CORE.md` | The few facts every session needs. `Atlas is the main project this year.` |
+| `peripheral/INDEX.md` | One line per topic. `projects — one folder per project` |
+| `peripheral/projects/INDEX.md` | One line per memory. `atlas-auth — how login and token refresh work` |
+| `peripheral/projects/atlas-auth.md` | The memory the task needs. The agent stops here |
+
+Everything else in memory, such as the team, clients, pricing and past decisions, stays unread. Three things keep the paths short as memory grows:
+
+- **Every index stays short.** Each memory has a one-line summary, and that line is its entry in its folder's index, so the agent picks its next step from one line each.
+- **The agent groups memories into folders.** Reviews, described below, keep a short list to read and a branch to follow.
+- **Links let it step sideways.** Memories point to related memories with `[[name]]` links, so the agent can follow one directly instead of starting again from the top.
 
 **The agent has seven tools.** It touches memory only through them, which is how the map sees everything:
 
