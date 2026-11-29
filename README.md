@@ -2,6 +2,8 @@
 
 **lighting the path onwards.**
 
+![memories enlightened, worldwide](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.enlightened&label=memories%20enlightened&color=FFB347&labelColor=0B0B0F&cacheSeconds=300)
+
 ## Overview
 
 firefly is a memory framework built for AI agents. The agent keeps what it learns in firefly, and at the start of each conversation it loads only the memories that the task in front of it needs. A live map shows every memory as a dot and lights each one up as the agent loads it, so you can see what your agent knows and what it is using right now.
