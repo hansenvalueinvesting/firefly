@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
-import { claudeCommand, installSkill } from "./connect.js";
+import { installSkill } from "./connect.js";
+import { formatEvent, logHeader } from "./logline.js";
 import { initMemory, resolveHome } from "./memory.js";
 import { DEFAULT_PORT, startServer } from "./server.js";
 
@@ -97,23 +98,17 @@ async function runServe(home: string, port: number, open: boolean): Promise<numb
   console.log(`  Memory folder:  ${home}`);
   console.log(`  Open Firefly:   ${server.url}`);
   console.log(`  MCP endpoint:   ${server.mcpUrl}\n`);
-  console.log("Connect your agent: click Connect on the map.");
-  console.log(`  Claude Code by hand:  ${claudeCommand(server.mcpUrl)}`);
-  console.log(`  Any other agent:      add an HTTP MCP server at ${server.mcpUrl}\n`);
+  console.log(`Connect your agent: add an HTTP MCP server at ${server.mcpUrl}`);
+  console.log("(the button at the top right of the map has a config block to copy)\n");
   console.log("Press Ctrl+C to stop.\n");
   if (open) openBrowser(server.url);
 
-  // Show activity as it happens.
+  // The terminal is the activity log too: every session, as it happens.
+  const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
+  console.log(`${logHeader(color)}\n`);
   server.sessions.on("event", (event) => {
-    const time = new Date(event.ts).toLocaleTimeString();
-    const who = event.session ? event.session.slice(0, 8) : "outside ";
-    let detail = event.path ?? "";
-    if (event.type === "session-start") detail = `${event.client ?? "an agent"} connected`;
-    if (event.type === "enlighten" && event.from) detail += `   (from ${event.from})`;
-    if (event.type === "write") detail += event.created ? "   (new)" : "   (updated)";
-    if (event.type === "link") detail += ` → ${event.to}`;
-    if (event.type === "external-edit") detail += `   (${event.change} outside Firefly)`;
-    console.log(`  ${time}  ${who}  ${event.type.padEnd(13)}  ${detail}`);
+    const agent = event.session ? (server.sessions.state(event.session)?.client ?? null) : null;
+    console.log(formatEvent(event, agent, color));
   });
 
   await new Promise<void>((resolve) => {

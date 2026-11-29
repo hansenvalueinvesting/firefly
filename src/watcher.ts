@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import chokidar, { type FSWatcher } from "chokidar";
+import { listFiles } from "./memory.js";
 
 /**
  * Watches the memory folder for changes that did not come through a tool, so
@@ -14,6 +15,7 @@ import chokidar, { type FSWatcher } from "chokidar";
 export class MemoryWatcher {
   private watcher: FSWatcher | undefined;
   private readonly own = new Map<string, string>();
+  private readonly removing = new Set<string>();
 
   constructor(
     private readonly root: string,
@@ -28,7 +30,21 @@ export class MemoryWatcher {
     }
   }
 
+  /** Record a file Firefly is about to delete, so its disappearance is not reported. */
+  expectRemoval(rel: string): void {
+    this.removing.add(rel);
+    this.own.delete(rel);
+  }
+
+  /** The delete did not happen after all. */
+  cancelRemoval(rel: string): void {
+    this.removing.delete(rel);
+  }
+
   async start(): Promise<void> {
+    // Take stock of what is already there, so a late notification about a file
+    // that existed before Firefly started is not mistaken for a new edit.
+    this.markOwn(listFiles(this.root));
     const watcher = chokidar.watch(this.root, {
       ignoreInitial: true,
       // Skip hidden entries (but not the root itself, wherever it lives).
@@ -52,7 +68,8 @@ export class MemoryWatcher {
       const rel = this.rel(abs);
       if (!rel) return;
       this.own.delete(rel);
-      this.onExternalEdit(rel, "remove"); // Tools never delete, so this is always outside.
+      if (this.removing.delete(rel)) return; // Firefly's own delete
+      this.onExternalEdit(rel, "remove");
     });
 
     await new Promise<void>((resolve) => watcher.once("ready", () => resolve()));

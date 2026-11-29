@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 /**
  * Firefly's on-disk layout.
  *
- *   <home>/            the app's own folder (default ~/.firefly, or --dir)
- *   ├── memory/        the memory: INDEX.md, CORE.md, peripheral/
- *   └── state/         events.jsonl and other app state (never part of the graph)
+ *   <home>/                 the app's own folder (default ~/.firefly, or --dir)
+ *   ├── memory/             the memory: INDEX.md, CORE.md, peripheral/
+ *   └── activity-log.md     everything that has happened; the app's, not memory
  *
  * Every path the tools accept is relative to <home>/memory and uses "/".
  */
@@ -34,8 +34,14 @@ export function memoryRoot(home: string): string {
   return path.join(home, "memory");
 }
 
-export function stateDir(home: string): string {
-  return path.join(home, "state");
+/** The activity log: a markdown file beside the memory folder, never inside it. */
+export function logFile(home: string): string {
+  return path.join(home, "activity-log.md");
+}
+
+/** Where the log lived before it became markdown. Read once, to carry it over. */
+export function legacyLogFile(home: string): string {
+  return path.join(home, "state", "events.jsonl");
 }
 
 /** The installed package's root folder (works from both src/ and dist/). */
@@ -294,7 +300,6 @@ export function initMemory(
   };
 
   copy(templates, root, "");
-  fs.mkdirSync(stateDir(home), { recursive: true });
   return { home, memory: root, created: created.sort(), kept: kept.sort() };
 }
 
@@ -539,4 +544,136 @@ export function linkMemory(root: string, fromInput: unknown, toInput: unknown): 
   }
   fs.writeFileSync(from.abs, next);
   return { from: from.rel, to: to.rel, added: true, line };
+}
+
+// ------------------------------------------------------ modify and delete
+
+/** Deleted memories are moved here, beside the memory folder, so a mistake can be undone by hand. */
+export function trashDir(home: string): string {
+  return path.join(home, "trash");
+}
+
+export interface ModifyResult {
+  path: string;
+  content: string;
+}
+
+/**
+ * Change part of a memory: replace one exact piece of text with another.
+ * The old text must appear exactly once, so the change lands where intended.
+ */
+export function modifyMemory(root: string, input: unknown, oldText: unknown, newText: unknown): ModifyResult {
+  const target = resolvePath(root, input, { allowFolder: true });
+  if (typeof oldText !== "string" || typeof newText !== "string") {
+    throw new MemoryInputError("Both the old text and the new text must be text.");
+  }
+  if (oldText === "") throw new MemoryInputError("The old text is empty. Give the exact text to replace.");
+  if (oldText === newText) throw new MemoryInputError("The old and new text are the same, so nothing would change.");
+  if (!fs.existsSync(target.abs) || !fs.statSync(target.abs).isFile()) {
+    throw new MemoryNotFoundError(target.rel, nearestPaths(target.rel, listFiles(root)));
+  }
+  const current = fs.readFileSync(target.abs, "utf8");
+  const count = current.split(oldText).length - 1;
+  if (count === 0) {
+    throw new MemoryInputError(
+      `That text is not in "${target.rel}". Enlighten the file and copy the text exactly, including spaces and line breaks.`,
+    );
+  }
+  if (count > 1) {
+    throw new MemoryInputError(
+      `That text appears ${count} times in "${target.rel}". Include more of the surrounding text so it matches one place only.`,
+    );
+  }
+  const content = current.replace(oldText, () => newText);
+  fs.writeFileSync(target.abs, content);
+  return { path: target.rel, content };
+}
+
+export interface DeleteResult {
+  path: string;
+  /** Where the deleted file was moved. */
+  trashedTo: string;
+  /** Link lines Firefly removed from other files, so nothing lists the deleted memory. */
+  removedLines: IndexLine[];
+  /** Files whose text still mentions the deleted memory with a [[link]]. */
+  stillLinkedFrom: string[];
+  /** Other files this delete changed. */
+  touched: string[];
+}
+
+/** A bullet whose whole content is one link, optionally followed by "— summary". */
+const LINK_BULLET = /^\s*[-*+]\s*\[\[([^\[\]\n]+?)\]\](\s+[—–-]\s.*)?\s*$/;
+
+/**
+ * Delete a memory. The file is moved to the trash folder rather than destroyed.
+ * Its entry in the parent INDEX.md goes with it, as do bare "- [[name]]" lines
+ * elsewhere (the kind link() adds). A folder is deleted through its INDEX.md,
+ * and only once it holds nothing else.
+ */
+export function deleteMemory(root: string, input: unknown, trash: string): DeleteResult {
+  const target = resolvePath(root, input, { allowFolder: true });
+  const files = listFiles(root);
+  if (!files.includes(target.rel)) {
+    throw new MemoryNotFoundError(target.rel, nearestPaths(target.rel, files));
+  }
+  if (target.rel === INDEX || target.rel === CORE) {
+    throw new MemoryInputError(`${target.rel} is part of every session and cannot be deleted. Change it instead.`);
+  }
+
+  const isFolder = baseName(target.rel) === INDEX;
+  const folder = parentFolder(target.rel);
+  if (isFolder) {
+    const others = fs
+      .readdirSync(absOf(root, folder), { withFileTypes: true })
+      .filter((entry) => !entry.name.startsWith(".") && entry.name !== INDEX);
+    if (others.length > 0) {
+      throw new MemoryInputError(
+        `The folder "${folder}" still holds ${others.length} ${others.length === 1 ? "item" : "items"}. Delete or move what is inside it first.`,
+      );
+    }
+  }
+
+  // While the file still exists, find what points at it.
+  const parentIndex = indexPathOf(parentFolder(isFolder ? folder : target.rel));
+  const pointsHere = (link: string) => {
+    const resolved = resolveLink(link, files);
+    return resolved.ok && resolved.path === target.rel;
+  };
+  const removedLines: IndexLine[] = [];
+  const stillLinkedFrom: string[] = [];
+  const touched: string[] = [];
+
+  for (const file of files) {
+    if (file === target.rel) continue;
+    const abs = absOf(root, file);
+    const lines = fs.readFileSync(abs, "utf8").split("\n");
+    const kept = lines.filter((line) => {
+      const bullet = LINK_BULLET.exec(line);
+      if (!bullet || !pointsHere((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim())) return true;
+      // The parent INDEX loses its entry; elsewhere only a bare link line goes.
+      if (file !== parentIndex && bullet[2]) return true;
+      removedLines.push({ index: file, line: line.trim() });
+      return false;
+    });
+    if (kept.length !== lines.length) {
+      fs.writeFileSync(abs, kept.join("\n"));
+      touched.push(file);
+    }
+    if (extractLinks(kept.join("\n")).some(pointsHere)) stillLinkedFrom.push(file);
+  }
+
+  // Move rather than destroy: the trash keeps the file under a name that says when and what.
+  fs.mkdirSync(trash, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const trashedTo = path.join(trash, `${stamp}__${target.rel.split("/").join("__")}`);
+  fs.renameSync(target.abs, trashedTo);
+  if (isFolder) {
+    try {
+      fs.rmdirSync(absOf(root, folder));
+    } catch {
+      // Something hidden is still inside; leave the folder.
+    }
+  }
+
+  return { path: target.rel, trashedTo, removedLines, stillLinkedFrom, touched };
 }

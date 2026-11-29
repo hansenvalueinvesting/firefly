@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { initMemory, linkMemory, memoryRoot, stateDir, writeMemory } from "./memory.js";
+import { formatEvent, logHeader } from "./logline.js";
+import { initMemory, legacyLogFile, linkMemory, listFiles, logFile, memoryRoot, writeMemory } from "./memory.js";
 import { startServer, type RunningServer } from "./server.js";
-import { Sessions, type FireflyEvent } from "./sessions.js";
+import { Sessions, fromRow, toRow, type FireflyEvent } from "./sessions.js";
 
 let home: string;
 let root: string;
@@ -34,7 +35,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 describe("trail inference", () => {
   let sessions: Sessions;
   beforeEach(() => {
-    sessions = new Sessions(stateDir(home), root);
+    sessions = new Sessions(logFile(home), root);
   });
 
   it("starts at the root with no origin, then follows the hierarchy down", () => {
@@ -73,7 +74,7 @@ describe("trail inference", () => {
 
 describe("session state", () => {
   it("keeps lit nodes and trails separate per session", () => {
-    const sessions = new Sessions(stateDir(home), root);
+    const sessions = new Sessions(logFile(home), root);
     sessions.start("a", "claude-code");
     sessions.enlighten("a", "INDEX.md");
     sessions.enlighten("a", "CORE.md");
@@ -91,7 +92,7 @@ describe("session state", () => {
   });
 
   it("moves a re-enlightened node to the end and records writes without lighting them", () => {
-    const sessions = new Sessions(stateDir(home), root);
+    const sessions = new Sessions(logFile(home), root);
     sessions.enlighten("a", "INDEX.md");
     sessions.enlighten("a", "CORE.md");
     sessions.enlighten("a", "INDEX.md");
@@ -102,27 +103,114 @@ describe("session state", () => {
     expect(sessions.events("a").map((e) => e.type)).toEqual(["enlighten", "enlighten", "enlighten", "write", "link"]);
   });
 
-  it("persists to events.jsonl and survives a restart", () => {
-    const first = new Sessions(stateDir(home), root);
+  it("persists to a markdown log beside the memory folder and survives a restart", () => {
+    const first = new Sessions(logFile(home), root);
     first.start("a", "claude-code");
     first.enlighten("a", "INDEX.md");
     first.enlighten("a", "peripheral/INDEX.md");
     first.write("a", "peripheral/x.md", true, ["peripheral/INDEX.md"]);
+    first.link("a", "CORE.md", "peripheral/x.md");
     first.externalEdit("CORE.md", "change");
 
-    const file = path.join(stateDir(home), "events.jsonl");
-    const lines = fs.readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l) as FireflyEvent);
-    expect(lines).toHaveLength(5);
-    expect(lines[2]).toMatchObject({ session: "a", type: "enlighten", path: "peripheral/INDEX.md", from: "INDEX.md" });
-    expect(lines[4]).toMatchObject({ session: null, type: "external-edit", path: "CORE.md", change: "change" });
-    expect(Number.isNaN(Date.parse(lines[0]!.ts))).toBe(false);
+    const file = path.join(home, "activity-log.md");
+    expect(logFile(home)).toBe(file);
+    const text = fs.readFileSync(file, "utf8");
+    expect(text.startsWith("# Firefly activity log")).toBe(true);
+    expect(text).toContain("| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |");
+    const rows = text.trim().split("\n").slice(-6);
+    expect(rows[2]).toMatch(/^\| \S+ \| a \| claude-code \| enlighten \| peripheral\/INDEX\.md \| INDEX\.md \|  \|  \|  \|$/);
+    expect(rows[3]).toContain("| write | peripheral/x.md |  |  | new | peripheral/INDEX.md |");
+    expect(rows[5]).toContain("| outside Firefly |  | external-edit | CORE.md |  |  | changed |");
 
-    fs.appendFileSync(file, "{ this line is damaged\n");
-    const second = new Sessions(stateDir(home), root);
+    // The log is the app's own file: it is not memory and never shows on the map.
+    expect(listFiles(root).some((f) => f.includes("activity-log"))).toBe(false);
+
+    // A person may add notes or leave a damaged line; neither breaks loading.
+    fs.appendFileSync(file, "\nA note someone typed.\n| not | a | real | row |");
+    const second = new Sessions(logFile(home), root);
     expect(second.state("a")).toEqual(first.state("a"));
-    expect(second.events()).toHaveLength(5);
-    // Outside edits show in every session's log.
+    expect(second.events()).toEqual(first.events());
     expect(second.events("a").at(-1)?.type).toBe("external-edit");
+
+    // New rows still land on their own line after a hand edit with no final newline.
+    second.enlighten("a", "CORE.md");
+    expect(new Sessions(logFile(home), root).events()).toHaveLength(7);
+  });
+
+  it("writes rows that read back exactly, even with awkward names", () => {
+    const events: FireflyEvent[] = [
+      { ts: "2026-11-29T05:00:00.000Z", session: "s1", type: "session-start", client: "my|agent" },
+      { ts: "2026-11-29T05:00:01.000Z", session: "s1", type: "enlighten", path: "peripheral/a|b.md", from: "INDEX.md" },
+      { ts: "2026-11-29T05:00:02.000Z", session: "s1", type: "write", path: "peripheral/c\\d.md", created: false },
+      { ts: "2026-11-29T05:00:03.000Z", session: "s1", type: "write", path: "x/y.md", created: true, indexes: ["x/INDEX.md", "INDEX.md"] },
+      { ts: "2026-11-29T05:00:04.000Z", session: "s1", type: "link", path: "CORE.md", to: "x/y.md" },
+      { ts: "2026-11-29T05:00:05.000Z", session: null, type: "external-edit", path: "CORE.md", change: "remove" },
+      { ts: "2026-11-29T05:00:06.000Z", session: "s1", type: "modify", path: "CORE.md" },
+      { ts: "2026-11-29T05:00:07.000Z", session: "s1", type: "delete", path: "x/y.md", indexes: ["x/INDEX.md"] },
+      { ts: "2026-11-29T05:00:08.000Z", session: null, actor: "user", type: "modify", path: "CORE.md" },
+      { ts: "2026-11-29T05:00:09.000Z", session: null, actor: "user", type: "delete", path: "x/z.md" },
+    ];
+    for (const event of events) {
+      expect(fromRow(toRow(event, event.client ?? "my|agent"))).toEqual(event);
+    }
+    expect(fromRow("| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |")).toBeUndefined();
+    expect(fromRow("|---|---|---|---|---|---|---|---|---|")).toBeUndefined();
+    expect(fromRow("# Firefly activity log")).toBeUndefined();
+  });
+
+  it("carries an old events.jsonl over into the markdown log, once", () => {
+    const legacy = legacyLogFile(home);
+    fs.mkdirSync(path.dirname(legacy), { recursive: true });
+    fs.writeFileSync(
+      legacy,
+      [
+        JSON.stringify({ ts: "2026-11-29T05:00:00.000Z", session: "old", type: "session-start", client: "claude-code" }),
+        JSON.stringify({ ts: "2026-11-29T05:00:01.000Z", session: "old", type: "enlighten", path: "INDEX.md" }),
+        "{ damaged",
+        JSON.stringify({ ts: "2026-11-29T05:00:02.000Z", session: "old", type: "enlighten", path: "CORE.md", from: "INDEX.md" }),
+      ].join("\n"),
+    );
+
+    const sessions = new Sessions(logFile(home), root, legacy);
+    expect(sessions.state("old")).toMatchObject({
+      client: "claude-code",
+      lit: ["INDEX.md", "CORE.md"],
+      trail: [{ from: "INDEX.md", to: "CORE.md" }],
+    });
+    expect(fs.existsSync(legacy)).toBe(false);
+    expect(fs.existsSync(path.dirname(legacy))).toBe(false);
+    expect(fs.readFileSync(logFile(home), "utf8")).toContain("| old | claude-code | enlighten | CORE.md | INDEX.md |");
+    expect(new Sessions(logFile(home), root, legacy).events()).toHaveLength(3);
+  });
+});
+
+describe("terminal activity log", () => {
+  const at = "2026-11-29T05:00:00.000Z";
+  const line = (event: FireflyEvent) => formatEvent(event, "claude-code", false).replace(/^\s+\S+ [AP]M\s+|^\s+\S+\s+/, "");
+
+  it("shows who acted, what they did and where, like the Activity tab", () => {
+    expect(line({ ts: at, session: "bea0c10d-1", type: "session-start", client: "claude-code" })).toBe(
+      "claude-code bea0    ◌ session-start  connected",
+    );
+    expect(line({ ts: at, session: "bea0c10d-1", type: "enlighten", path: "CORE.md", from: "INDEX.md" })).toBe(
+      "claude-code bea0    ✦ enlighten      CORE.md  ← INDEX.md",
+    );
+    expect(line({ ts: at, session: "bea0c10d-1", type: "write", path: "peripheral/x.md", created: true })).toBe(
+      "claude-code bea0    ✎ write          peripheral/x.md (new)",
+    );
+    expect(line({ ts: at, session: "bea0c10d-1", type: "link", path: "CORE.md", to: "peripheral/x.md" })).toBe(
+      "claude-code bea0    ↔ link           CORE.md → peripheral/x.md",
+    );
+    expect(line({ ts: at, session: null, type: "external-edit", path: "CORE.md", change: "change" })).toBe(
+      "outside Firefly     ! external-edit  CORE.md (edited outside Firefly)",
+    );
+  });
+
+  it("uses colour only when asked", () => {
+    const event: FireflyEvent = { ts: at, session: "bea0c10d-1", type: "enlighten", path: "INDEX.md" };
+    expect(formatEvent(event, "claude-code", false)).not.toContain("\x1b[");
+    expect(formatEvent(event, "claude-code", true)).toContain("\x1b[38;2;255;179;71m✦ enlighten");
+    expect(logHeader(false)).toBe("Activity  (every session, as it happens)");
   });
 });
 
@@ -177,8 +265,61 @@ describe("server: sessions and the file watcher", () => {
     expect((await get("/api/graph")).nodes.some((n: any) => n.id === "peripheral/notes.md")).toBe(true);
     expect((await fetch(`${server.url}/api/sessions/nope`)).status).toBe(404);
 
+    // The aggregate log has every session's events, in order, each naming its session.
+    const all = (await get("/api/events")).events;
+    expect(all.map((e: any) => e.type)).toEqual([
+      "session-start", "session-start", "enlighten", "enlighten", "enlighten", "write", "link",
+    ]);
+    expect(all.filter((e: any) => e.session === idTwo).map((e: any) => e.path)).toEqual([undefined, "CORE.md"]);
+    expect((await get("/api/events?limit=2")).events.map((e: any) => e.type)).toEqual(["write", "link"]);
+
     await one.close();
     await two.close();
+  });
+
+  it("knows which sessions are connected, and notices when an agent leaves", async () => {
+    await server.close();
+    server = await startServer({ home, port: 0, disconnectGraceMs: 60 });
+    seen = [];
+    server.sessions.on("event", (e) => seen.push(e));
+    const connectedIds = async () =>
+      (await get("/api/sessions")).sessions.filter((s: any) => s.connected).map((s: any) => s.client).sort();
+
+    const stays = await connect("stays");
+    const leaves = await connect("leaves");
+    const goodbye = await connect("says-goodbye");
+    await stays.callTool({ name: "enlighten", arguments: { path: "INDEX.md" } });
+    expect(await connectedIds()).toEqual(["leaves", "says-goodbye", "stays"]);
+
+    // One agent ends its session properly; another just drops its connection.
+    await (goodbye.transport as StreamableHTTPClientTransport).terminateSession();
+    await goodbye.close();
+    await leaves.close();
+    await until(() => seen.filter((e) => e.type === "session-end").length === 2);
+    expect(await connectedIds()).toEqual(["stays"]);
+
+    // The session that left keeps its history; it is only no longer live.
+    const gone = (await get("/api/sessions")).sessions.find((s: any) => s.client === "leaves");
+    expect(gone.connected).toBe(false);
+    expect((await get(`/api/sessions/${gone.id}`)).log.map((e: any) => e.type)).toEqual(["session-start", "session-end"]);
+
+    // An agent that is still using its memory is never counted as gone.
+    await pause(150);
+    await stays.callTool({ name: "enlighten", arguments: { path: "CORE.md" } });
+    expect(await connectedIds()).toEqual(["stays"]);
+
+    // An agent whose connection only blipped carries on in the same session, lit nodes intact.
+    const id = (stays.transport as StreamableHTTPClientTransport).sessionId!;
+    await stays.close();
+    await until(() => seen.filter((e) => e.type === "session-end").length === 3);
+    expect(await connectedIds()).toEqual([]);
+    const back = new Client({ name: "stays", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL(server.mcpUrl), { sessionId: id });
+    await back.connect(transport);
+    await back.callTool({ name: "enlighten", arguments: { path: "peripheral" } });
+    expect(await connectedIds()).toEqual(["stays"]);
+    expect((await get(`/api/sessions/${id}`)).lit).toEqual(["INDEX.md", "CORE.md", "peripheral/INDEX.md"]);
+    await back.close();
   });
 
   it("streams events to the map over WebSocket, to local pages only", async () => {

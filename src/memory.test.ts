@@ -36,7 +36,8 @@ afterEach(() => {
 describe("init", () => {
   it("creates the starter memory inside the app folder", () => {
     expect(listFiles(root)).toEqual(["CORE.md", "INDEX.md", "peripheral/INDEX.md"]);
-    expect(fs.existsSync(path.join(home, "state"))).toBe(true);
+    // The app folder holds only the memory; nothing else lives inside memory/.
+    expect(fs.readdirSync(home)).toEqual(["memory"]);
   });
 
   it("never overwrites existing memory when run again", () => {

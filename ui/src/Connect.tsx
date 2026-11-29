@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { sessionLabel, tagColor, timeOf } from "./ActivityLog";
+import type { SessionSummary } from "./api";
 
 interface ConnectInfo {
   mcpUrl: string;
-  claudeCode: { found: boolean; command: string };
   json: string;
 }
 
@@ -27,11 +28,16 @@ function Copyable({ label, text, block }: { label: string; text: string; block?:
   );
 }
 
-/** The connector: everything needed to make Firefly an agent's memory. */
-export function Connect() {
+interface Props {
+  /** Sessions whose agent is connected right now. */
+  connected: SessionSummary[];
+  /** The session the map is showing. */
+  shown: string | null;
+}
+
+/** How to connect an agent (the same for every agent), and who is connected now. */
+export function Connect({ connected, shown }: Props) {
   const [info, setInfo] = useState<ConnectInfo | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
     fetch("/api/connect")
@@ -40,49 +46,46 @@ export function Connect() {
       .catch(() => setInfo(null));
   }, []);
 
-  if (!info) return <p className="empty">Loading…</p>;
-
-  const connectClaudeCode = async () => {
-    setBusy(true);
-    setResult(null);
-    try {
-      const res = await fetch("/api/connect/claude-code", { method: "POST" });
-      setResult((await res.json()) as { ok: boolean; message: string });
-    } catch {
-      setResult({ ok: false, message: "Firefly is not reachable." });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="connect">
+      <h3>Connect an agent</h3>
       <p>
-        Connect an agent and Firefly becomes its memory. The agent receives its instructions from Firefly
-        when it connects.
+        In your agent's settings, add Firefly as an MCP server of type HTTP with this address. Then start a
+        new session in the agent.
       </p>
-
-      <h3>Claude Code</h3>
-      {info.claudeCode.found ? (
+      {info ? (
         <>
-          <button type="button" className="primary" onClick={connectClaudeCode} disabled={busy}>
-            {busy ? "Connecting…" : "Connect Claude Code"}
-          </button>
-          {result && <p className={result.ok ? "result ok" : "result bad"}>{result.message}</p>}
-          <p className="small">Or run this yourself:</p>
+          <Copyable label="address" text={info.mcpUrl} />
+          <p className="small">If the agent takes a config file instead, add this to it:</p>
+          <Copyable label="config" text={info.json} block />
         </>
       ) : (
-        <p className="small">Claude Code was not found on this computer. If you install it, run:</p>
+        <p className="small">Loading…</p>
       )}
-      <Copyable label="Claude Code command" text={info.claudeCode.command} />
+      <p className="small">
+        The agent gets its instructions from Firefly when it connects. Firefly has to be running for the
+        agent to reach its memory.
+      </p>
 
-      <h3>Any other agent</h3>
-      <p className="small">Add an HTTP MCP server with this address:</p>
-      <Copyable label="address" text={info.mcpUrl} />
-      <p className="small">Or, where the agent takes a config file:</p>
-      <Copyable label="config" text={info.json} block />
-
-      <p className="small">Firefly must be running for the agent to reach its memory.</p>
+      <h3>Connected sessions{connected.length > 0 ? ` (${connected.length})` : ""}</h3>
+      {connected.length === 0 ? (
+        <p className="small">No agent is connected right now.</p>
+      ) : (
+        <ul className="session-list">
+          {connected.map((s) => (
+            <li key={s.id}>
+              <span className="live-dot" aria-hidden="true" />
+              <span className="session-name" style={{ color: tagColor(s.id) }} title={`Session ${s.id}`}>
+                {sessionLabel(s.client, s.id)}
+              </span>
+              <span className="session-when">
+                since {timeOf(s.startedAt)} · last active {timeOf(s.lastActiveAt)}
+                {s.id === shown ? " · on the map" : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

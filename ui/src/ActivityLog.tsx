@@ -1,22 +1,44 @@
 import type { FireflyEvent, SessionSummary } from "./api";
 
-const time = (ts: string) =>
+export const timeOf = (ts: string) =>
   new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const time = timeOf;
+
+/** How a session is named everywhere: the agent's name plus a short id, since two sessions can share a name. */
+export const sessionLabel = (agent: string | null | undefined, id: string) => `${agent ?? "Agent"} ${id.slice(0, 4)}`;
 
 const ICONS: Record<FireflyEvent["type"], string> = {
   "session-start": "◌",
+  "session-end": "○",
   enlighten: "✦",
   write: "✎",
+  modify: "✐",
+  delete: "✕",
   link: "↔",
   "external-edit": "!",
 };
 
+/** Tag colours for telling sessions apart. None is the amber or green the map gives meaning to. */
+const TAG_COLORS = ["#8FB8FF", "#D7A6FF", "#FF9DB5", "#7FD8E6", "#C9C27A", "#B0B6C8"];
+
+export function tagColor(id: string): string {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return TAG_COLORS[hash % TAG_COLORS.length]!;
+}
+
 function describe(event: FireflyEvent): string {
   switch (event.type) {
     case "session-start":
-      return `${event.client ?? "An agent"} connected`;
+      return "connected";
+    case "session-end":
+      return "disconnected";
     case "write":
       return `${event.path}${event.created ? " (new)" : ""}`;
+    case "modify":
+      return `${event.path} (changed)`;
+    case "delete":
+      return `${event.path} (deleted)`;
     case "link":
       return `${event.path} → ${event.to}`;
     case "external-edit":
@@ -30,8 +52,9 @@ interface Props {
   /** Oldest first, as the server sends them. */
   events: FireflyEvent[];
   sessions: SessionSummary[];
-  /** The session being shown, or null when there is none yet. */
+  /** The session the map is showing, or null when there is none yet. */
   current: string | null;
+  /** True when showing every session together (and the map follows the latest). */
   following: boolean;
   onChoose: (id: string | null) => void;
   onSelect: (path: string) => void;
@@ -39,19 +62,21 @@ interface Props {
 
 export function ActivityLog({ events, sessions, current, following, onChoose, onSelect }: Props) {
   const newestFirst = [...events].reverse();
+  const names = new Map(sessions.map((s) => [s.id, s.client]));
+  const label = (id: string) => sessionLabel(names.get(id), id);
 
   return (
     <div className="log">
       <label className="log-session">
-        <span>Session</span>
+        <span>Show</span>
         <select
           value={following ? "" : (current ?? "")}
           onChange={(e) => onChoose(e.target.value === "" ? null : e.target.value)}
         >
-          <option value="">Latest (follow)</option>
+          <option value="">All sessions</option>
           {sessions.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.client ?? "Agent"} · {time(s.startedAt)} · {s.id.slice(0, 6)}
+              {label(s.id)} · started {time(s.startedAt)}
             </option>
           ))}
         </select>
@@ -62,14 +87,25 @@ export function ActivityLog({ events, sessions, current, following, onChoose, on
       ) : (
         <ol className="log-list">
           {newestFirst.map((event, i) => {
-            const clickable = event.path !== undefined && event.change !== "remove";
+            const clickable = event.path !== undefined && event.change !== "remove" && event.type !== "delete";
             const row = (
               <>
                 <span className={`log-icon ${event.type}`} aria-hidden="true">
                   {ICONS[event.type]}
                 </span>
-                <span className="log-time">{time(event.ts)}</span>
-                <span className="log-type">{event.type}</span>
+                <span className="log-meta">
+                  <span className="log-time">{time(event.ts)}</span>
+                  <span className="log-type">{event.type}</span>
+                  {event.session ? (
+                    <span className="log-who" style={{ color: tagColor(event.session) }} title={`Session ${event.session}`}>
+                      {label(event.session)}
+                    </span>
+                  ) : event.actor === "user" ? (
+                    <span className="log-who you">you</span>
+                  ) : (
+                    <span className="log-who outside">outside Firefly</span>
+                  )}
+                </span>
                 <span className="log-path">{describe(event)}</span>
               </>
             );

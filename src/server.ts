@@ -10,9 +10,11 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
-import { connectClaudeCode, connectInfo } from "./connect.js";
+import { connectInfo } from "./connect.js";
 import { buildGraph } from "./graph.js";
 import {
+  MemoryNotFoundError,
+  deleteMemory,
   extractLinks,
   initMemory,
   linkMemory,
@@ -20,8 +22,11 @@ import {
   resolveLink,
   memoryRoot,
   packageRoot,
+  legacyLogFile,
+  logFile,
+  modifyMemory,
   readMemory,
-  stateDir,
+  trashDir,
   writeMemory,
 } from "./memory.js";
 import { Sessions, type FireflyEvent } from "./sessions.js";
@@ -54,7 +59,7 @@ const failure = (err: unknown) => ({
 });
 
 /** One MCP server per agent session, all sharing the same memory folder. */
-function createMcpServer(root: string, sessions: Sessions, watcher: MemoryWatcher): McpServer {
+function createMcpServer(root: string, trash: string, sessions: Sessions, watcher: MemoryWatcher): McpServer {
   const server = new McpServer(
     { name: "firefly", title: "Firefly", version: packageVersion() },
     { instructions: loadInstructions() },
@@ -125,6 +130,61 @@ function createMcpServer(root: string, sessions: Sessions, watcher: MemoryWatche
   );
 
   server.registerTool(
+    "modify",
+    {
+      title: "Modify",
+      description:
+        "Change part of one memory: replace an exact piece of its text with new text. " +
+        "The old text must match exactly and appear only once in the file, so enlighten the file first and copy from it. " +
+        "To delete a line, replace it with an empty string. To replace a whole file, use write instead.",
+      inputSchema: {
+        path: z.string().describe('Path of the memory to change, e.g. "peripheral/auth-system.md".'),
+        old_text: z.string().describe("The exact text to replace, as it appears in the file."),
+        new_text: z.string().describe("The text to put in its place. May be empty."),
+      },
+    },
+    async ({ path: target, old_text, new_text }, extra) => {
+      try {
+        const result = modifyMemory(root, target, old_text, new_text);
+        watcher.markOwn([result.path]);
+        sessions.modify(sessionOf(extra), result.path);
+        return text(`Updated ${result.path}.\n\nContent now:\n${result.content}`);
+      } catch (err) {
+        return failure(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete",
+    {
+      title: "Delete",
+      description:
+        "Delete one memory that is wrong or no longer needed. Firefly removes its entry from the parent INDEX.md " +
+        "and tells you which other memories still mention it, so you can tidy them. " +
+        "INDEX.md and CORE.md cannot be deleted. A folder is deleted by its path, once it is empty.",
+      inputSchema: {
+        path: z.string().describe('Path of the memory to delete, e.g. "peripheral/old-plan.md".'),
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ path: target }, extra) => {
+      try {
+        const result = removeMemory(root, trash, watcher, target);
+        sessions.remove(sessionOf(extra), result.path, result.touched);
+        const lines = [`Deleted ${result.path}.`];
+        for (const removed of result.removedLines) lines.push(`Removed from ${removed.index}: ${removed.line}`);
+        if (result.stillLinkedFrom.length) {
+          lines.push(`Still mentioned in: ${result.stillLinkedFrom.join(", ")}. Update those so the link is not left broken.`);
+        }
+        return text(lines.join("\n"));
+      } catch (err) {
+        return failure(err);
+      }
+    },
+  );
+
+  server.registerTool(
     "link",
     {
       title: "Link",
@@ -157,6 +217,26 @@ function createMcpServer(root: string, sessions: Sessions, watcher: MemoryWatche
   return server;
 }
 
+/** Delete a memory and keep the file watcher from reporting Firefly's own changes. */
+function removeMemory(root: string, trash: string, watcher: MemoryWatcher, target: unknown) {
+  // Tell the watcher first: the file is gone the moment deleteMemory returns.
+  let expected: string | undefined;
+  try {
+    expected = readMemory(root, target).path;
+    watcher.expectRemoval(expected);
+  } catch {
+    // deleteMemory reports what is wrong with the path.
+  }
+  try {
+    const result = deleteMemory(root, target, trash);
+    watcher.markOwn(result.touched);
+    return result;
+  } catch (err) {
+    if (expected) watcher.cancelRemoval(expected);
+    throw err;
+  }
+}
+
 export interface RunningServer {
   url: string;
   mcpUrl: string;
@@ -165,12 +245,19 @@ export interface RunningServer {
   close: () => Promise<void>;
 }
 
-export async function startServer(opts: { home: string; port?: number }): Promise<RunningServer> {
+export async function startServer(opts: {
+  home: string;
+  port?: number;
+  /** How long after an agent's connection drops before its session counts as ended. */
+  disconnectGraceMs?: number;
+}): Promise<RunningServer> {
+  const graceMs = opts.disconnectGraceMs ?? 30_000;
   const port = opts.port ?? DEFAULT_PORT;
   // Firefly owns its folder: create the starter memory if this is the first run.
   initMemory(opts.home);
   const root = memoryRoot(opts.home);
-  const sessions = new Sessions(stateDir(opts.home), root);
+  const trash = trashDir(opts.home);
+  const sessions = new Sessions(logFile(opts.home), root, legacyLogFile(opts.home));
   const watcher = new MemoryWatcher(root, (rel, change) => sessions.externalEdit(rel, change));
   await watcher.start();
 
@@ -189,6 +276,37 @@ export async function startServer(opts: { home: string; port?: number }): Promis
   app.use(express.json({ limit: "8mb" }));
 
   const transports = new Map<string, StreamableHTTPServerTransport>();
+  let shuttingDown = false;
+
+  // Agents rarely say goodbye. Most keep one long-lived stream open, so when a
+  // session's last stream drops and nothing more arrives, the agent has gone.
+  // It is only marked as away: if it turns up again, its session carries on.
+  const streams = new Map<string, number>();
+  const goodbyes = new Map<string, ReturnType<typeof setTimeout>>();
+  const away = new Set<string>();
+  const isConnected = (id: string) => transports.has(id) && !away.has(id);
+  const stillHere = (id: string) => {
+    const timer = goodbyes.get(id);
+    if (timer) clearTimeout(timer);
+    goodbyes.delete(id);
+    if (away.delete(id)) sessions.start(id, sessions.state(id)?.client ?? undefined);
+  };
+  const streamClosed = (id: string) => {
+    const open = Math.max(0, (streams.get(id) ?? 1) - 1);
+    streams.set(id, open);
+    if (open > 0 || shuttingDown || !transports.has(id)) return;
+    stillHere(id);
+    goodbyes.set(
+      id,
+      setTimeout(() => {
+        goodbyes.delete(id);
+        if ((streams.get(id) ?? 0) === 0 && transports.has(id) && !away.has(id)) {
+          away.add(id);
+          sessions.end(id);
+        }
+      }, graceMs),
+    );
+  };
 
   const rpcError = (res: Response, status: number, message: string) =>
     res.status(status).json({ jsonrpc: "2.0", error: { code: -32000, message }, id: null });
@@ -198,6 +316,7 @@ export async function startServer(opts: { home: string; port?: number }): Promis
       const sessionId = req.headers["mcp-session-id"];
       const existing = typeof sessionId === "string" ? transports.get(sessionId) : undefined;
       if (existing) {
+        stillHere(sessionId as string);
         await existing.handleRequest(req, res, req.body);
         return;
       }
@@ -217,9 +336,17 @@ export async function startServer(opts: { home: string; port?: number }): Promis
         },
       });
       transport.onclose = () => {
-        if (transport.sessionId) transports.delete(transport.sessionId);
+        const id = transport.sessionId;
+        if (!id || !transports.delete(id)) return;
+        const timer = goodbyes.get(id);
+        if (timer) clearTimeout(timer);
+        goodbyes.delete(id);
+        streams.delete(id);
+        // Already marked as away: its leaving is on record. And stopping Firefly
+        // is not the agents leaving: they reconnect when it is back.
+        if (!away.delete(id) && !shuttingDown) sessions.end(id);
       };
-      const mcp = createMcpServer(root, sessions, watcher);
+      const mcp = createMcpServer(root, trash, sessions, watcher);
       // Once the agent has introduced itself, the session exists (all dim).
       mcp.server.oninitialized = () => {
         if (transport.sessionId) {
@@ -242,6 +369,12 @@ export async function startServer(opts: { home: string; port?: number }): Promis
       rpcError(res, typeof sessionId === "string" ? 404 : 400, "Session not found.");
       return;
     }
+    const id = sessionId as string;
+    stillHere(id);
+    if (req.method === "GET") {
+      streams.set(id, (streams.get(id) ?? 0) + 1);
+      res.once("close", () => streamClosed(id));
+    }
     await transport.handleRequest(req, res);
   };
   app.get("/mcp", bySession);
@@ -252,7 +385,16 @@ export async function startServer(opts: { home: string; port?: number }): Promis
     res.json(buildGraph(root));
   });
   app.get("/api/sessions", (_req, res) => {
-    res.json({ latest: sessions.latest()?.id ?? null, sessions: sessions.list() });
+    res.json({
+      latest: sessions.latest()?.id ?? null,
+      sessions: sessions.list().map((s) => ({ ...s, connected: isConnected(s.id) })),
+    });
+  });
+  // Everything that happened, across all sessions, oldest first (the most recent `limit`).
+  app.get("/api/events", (req, res) => {
+    const asked = Number(req.query.limit);
+    const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 5000) : 1000;
+    res.json({ events: sessions.events().slice(-limit) });
   });
   app.get("/api/sessions/:id", (req, res) => {
     const id = String(req.params.id);
@@ -280,12 +422,38 @@ export async function startServer(opts: { home: string; port?: number }): Promis
     }
   });
 
+  // Changes a person makes from the map. They are logged as theirs, not an agent's.
+  const problem = (res: Response, err: unknown) =>
+    res
+      .status(err instanceof MemoryNotFoundError ? 404 : 400)
+      .json({ error: err instanceof Error ? err.message : String(err) });
+
+  app.put("/api/file", (req, res) => {
+    try {
+      const { path: target, content } = (req.body ?? {}) as { path?: unknown; content?: unknown };
+      const existing = readMemory(root, target); // editing, not creating: the file must exist
+      const result = writeMemory(root, existing.path, content);
+      watcher.markOwn(result.touched);
+      sessions.modify(null, result.path);
+      res.json({ path: result.path, content: result.content });
+    } catch (err) {
+      problem(res, err);
+    }
+  });
+
+  app.delete("/api/file", (req, res) => {
+    try {
+      const result = removeMemory(root, trash, watcher, String(req.query.path ?? ""));
+      sessions.remove(null, result.path, result.touched);
+      res.json({ path: result.path, removedLines: result.removedLines, stillLinkedFrom: result.stillLinkedFrom });
+    } catch (err) {
+      problem(res, err);
+    }
+  });
+
   // Connecting an agent.
   app.get("/api/connect", (_req, res) => {
     res.json(connectInfo(`${url}/mcp`));
-  });
-  app.post("/api/connect/claude-code", async (_req, res) => {
-    res.json(await connectClaudeCode(`${url}/mcp`));
   });
 
   // The map: the built UI if it is there, otherwise a plain status page.
@@ -327,6 +495,9 @@ export async function startServer(opts: { home: string; port?: number }): Promis
     home: opts.home,
     sessions,
     close: async () => {
+      shuttingDown = true;
+      for (const timer of goodbyes.values()) clearTimeout(timer);
+      goodbyes.clear();
       await watcher.stop();
       sessions.off("event", broadcast);
       for (const client of live.clients) client.terminate();

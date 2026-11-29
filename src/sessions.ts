@@ -5,16 +5,27 @@ import { buildGraph, type Graph } from "./graph.js";
 import { INDEX } from "./memory.js";
 
 /**
- * Everything that happens to the memory is one event. Events are appended to
- * <home>/state/events.jsonl, so the activity log survives restarts, and each
- * session's lit nodes and trail are rebuilt from them.
+ * Everything that happens to the memory is one event. Events are appended as
+ * rows to <home>/activity-log.md, a markdown table anyone can open and read.
+ * The log survives restarts, and each session's lit nodes and trail are
+ * rebuilt from it.
  */
-export type EventType = "session-start" | "enlighten" | "write" | "link" | "external-edit";
+export type EventType =
+  | "session-start"
+  | "session-end"
+  | "enlighten"
+  | "write"
+  | "modify"
+  | "delete"
+  | "link"
+  | "external-edit";
 
 export interface FireflyEvent {
   ts: string;
   /** The agent session, or null for something that happened outside any session. */
   session: string | null;
+  /** Set when a person did this from the map, rather than an agent or an outside edit. */
+  actor?: "user";
   type: EventType;
   /** The memory file the event is about. */
   path?: string;
@@ -24,7 +35,7 @@ export interface FireflyEvent {
   to?: string;
   /** write: true when the file was new. */
   created?: boolean;
-  /** write: INDEX.md files Firefly updated alongside the file. */
+  /** write and delete: other files Firefly updated alongside (mostly INDEX.md files). */
   indexes?: string[];
   /** external-edit: what happened to the file. */
   change?: "add" | "change" | "remove";
@@ -91,18 +102,107 @@ export function inferFrom(
   return best ?? INDEX;
 }
 
+// ------------------------------------------------------- the markdown log
+
+const LOG_HEADER = `# Firefly activity log
+
+Everything that has happened to the memory, oldest first. Firefly adds a row
+for each action and reads this file when it starts, so leave the table's shape
+as it is. This file belongs to the app; it is not part of the memory.
+
+| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |
+|---|---|---|---|---|---|---|---|---|
+`;
+
+const NOTES: Record<string, string> = { add: "added", change: "changed", remove: "removed" };
+const CHANGES: Record<string, FireflyEvent["change"]> = { added: "add", changed: "change", removed: "remove" };
+const TYPES = new Set<string>([
+  "session-start",
+  "session-end",
+  "enlighten",
+  "write",
+  "modify",
+  "delete",
+  "link",
+  "external-edit",
+]);
+const USER = "you (on the map)";
+const OUTSIDE = "outside Firefly";
+
+const cell = (value: string | undefined) => (value ?? "").replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\s+/g, " ");
+
+/** One event as a table row. */
+export function toRow(event: FireflyEvent, agent: string | null): string {
+  const note =
+    event.type === "write" ? (event.created ? "new" : "updated") : event.change ? NOTES[event.change] : "";
+  return `| ${[
+    event.ts,
+    event.session ?? (event.actor === "user" ? USER : OUTSIDE),
+    agent ?? "",
+    event.type,
+    event.path,
+    event.from,
+    event.to,
+    note,
+    event.indexes?.join(", "),
+  ]
+    .map(cell)
+    .join(" | ")} |`;
+}
+
+/** A table row back into an event, or undefined for anything that is not one. */
+export function fromRow(line: string): FireflyEvent | undefined {
+  if (!line.startsWith("|")) return undefined;
+  // Split on bars that are not escaped, then undo the escaping.
+  const cells: string[] = [];
+  let current = "";
+  for (let i = 1; i < line.length; i++) {
+    const char = line[i]!;
+    if (char === "\\" && i + 1 < line.length) current += line[++i];
+    else if (char === "|") {
+      cells.push(current.trim());
+      current = "";
+    } else current += char;
+  }
+  const [ts, session, agent, type, target, from, to, note, indexes] = cells;
+  if (!ts || !type || !TYPES.has(type) || Number.isNaN(Date.parse(ts))) return undefined;
+
+  const event: FireflyEvent = {
+    ts,
+    session: !session || session === OUTSIDE || session === USER ? null : session,
+    type: type as EventType,
+  };
+  if (session === USER) event.actor = "user";
+  if (target) event.path = target;
+  if (from) event.from = from;
+  if (to) event.to = to;
+  if (type === "write") event.created = note === "new";
+  if (type === "external-edit" && note && CHANGES[note]) event.change = CHANGES[note];
+  if (indexes) event.indexes = indexes.split(", ");
+  if (type === "session-start" && agent) event.client = agent;
+  return event;
+}
+
 export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
   private readonly sessions = new Map<string, Session>();
   private readonly log: FireflyEvent[] = [];
-  private readonly file: string;
 
+  /**
+   * @param file    the markdown log, e.g. <home>/activity-log.md
+   * @param root    the memory folder, used to work out trails
+   * @param legacy  an old events.jsonl to carry over, if there is one
+   */
   constructor(
-    stateDir: string,
+    private readonly file: string,
     private readonly root: string,
+    legacy?: string,
   ) {
     super();
-    fs.mkdirSync(stateDir, { recursive: true });
-    this.file = path.join(stateDir, "events.jsonl");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (!fs.existsSync(file)) {
+      fs.writeFileSync(file, LOG_HEADER);
+      if (legacy) this.carryOver(legacy);
+    }
     this.load();
   }
 
@@ -110,6 +210,11 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
 
   start(session: string, client?: string): FireflyEvent {
     return this.record({ session, type: "session-start", ...(client ? { client } : {}) });
+  }
+
+  /** The agent disconnected. Its lit nodes and log stay; it just is not live any more. */
+  end(session: string): FireflyEvent {
+    return this.record({ session, type: "session-end" });
   }
 
   enlighten(session: string, target: string): FireflyEvent {
@@ -128,6 +233,22 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
     });
   }
 
+  /** Part of a memory was changed. `session` is null when a person did it from the map. */
+  modify(session: string | null, target: string): FireflyEvent {
+    return this.record({ session, ...(session ? {} : { actor: "user" as const }), type: "modify", path: target });
+  }
+
+  /** A memory was deleted. `session` is null when a person did it from the map. */
+  remove(session: string | null, target: string, alsoChanged: string[]): FireflyEvent {
+    return this.record({
+      session,
+      ...(session ? {} : { actor: "user" as const }),
+      type: "delete",
+      path: target,
+      ...(alsoChanged.length ? { indexes: alsoChanged } : {}),
+    });
+  }
+
   link(session: string, from: string, to: string): FireflyEvent {
     return this.record({ session, type: "link", path: from, to });
   }
@@ -138,8 +259,8 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
 
   private record(fields: Omit<FireflyEvent, "ts">): FireflyEvent {
     const event: FireflyEvent = { ts: new Date().toISOString(), ...fields };
-    fs.appendFileSync(this.file, `${JSON.stringify(event)}\n`);
     this.apply(event);
+    this.append(event);
     this.emit("event", event);
     return event;
   }
@@ -177,6 +298,25 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
 
   // -------------------------------------------------------------- internals
 
+  private append(event: FireflyEvent): void {
+    const agent = event.session ? (this.sessions.get(event.session)?.client ?? null) : null;
+    // If someone edited the file and left no final newline, start a fresh line.
+    let gap = "";
+    try {
+      const size = fs.statSync(this.file).size;
+      if (size > 0) {
+        const fd = fs.openSync(this.file, "r");
+        const last = Buffer.alloc(1);
+        fs.readSync(fd, last, 0, 1, size - 1);
+        fs.closeSync(fd);
+        if (last.toString() !== "\n") gap = "\n";
+      }
+    } catch {
+      // The append below recreates the file if it has gone.
+    }
+    fs.appendFileSync(this.file, `${gap}${toRow(event, agent)}\n`);
+  }
+
   private load(): void {
     let raw: string;
     try {
@@ -185,13 +325,39 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
       return;
     }
     for (const line of raw.split("\n")) {
+      // Anything that is not a valid row (headings, notes, a damaged line) is skipped.
+      const event = fromRow(line.trim());
+      if (event) this.apply(event);
+    }
+  }
+
+  /** Move an old events.jsonl into the markdown log, then remove it. */
+  private carryOver(legacy: string): void {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(legacy, "utf8");
+    } catch {
+      return;
+    }
+    const agents = new Map<string, string>();
+    const rows: string[] = [];
+    for (const line of raw.split("\n")) {
       if (!line.trim()) continue;
       try {
         const event = JSON.parse(line) as FireflyEvent;
-        if (typeof event.ts === "string" && typeof event.type === "string") this.apply(event);
+        if (typeof event.ts !== "string" || !TYPES.has(event.type)) continue;
+        if (event.session && event.client) agents.set(event.session, event.client);
+        rows.push(toRow(event, event.session ? (agents.get(event.session) ?? null) : null));
       } catch {
-        // A damaged line must not take the whole log down with it.
+        // Skip a damaged line.
       }
+    }
+    if (rows.length) fs.appendFileSync(this.file, `${rows.join("\n")}\n`);
+    try {
+      fs.rmSync(legacy);
+      fs.rmdirSync(path.dirname(legacy)); // only succeeds if the old folder is now empty
+    } catch {
+      // Leaving the old file behind is harmless.
     }
   }
 

@@ -1,0 +1,103 @@
+import type { FireflyEvent } from "./sessions.js";
+
+/**
+ * The activity log as it appears in the terminal: one line per action, with
+ * the same icons, session labels and colours as the Activity tab on the map.
+ */
+
+const ICONS: Record<FireflyEvent["type"], string> = {
+  "session-start": "◌",
+  "session-end": "○",
+  enlighten: "✦",
+  write: "✎",
+  modify: "✐",
+  delete: "✕",
+  link: "↔",
+  "external-edit": "!",
+};
+
+// The map's colours: amber for enlighten, green for write and link.
+const AMBER = [255, 179, 71] as const;
+const GREEN = [124, 255, 178] as const;
+const RED = [255, 143, 143] as const;
+const MUTED = [125, 125, 138] as const;
+
+/** Session tag colours, the same set and order as the Activity tab uses. */
+const TAGS = [
+  [143, 184, 255],
+  [215, 166, 255],
+  [255, 157, 181],
+  [127, 216, 230],
+  [201, 194, 122],
+  [176, 182, 200],
+] as const;
+
+function tagColor(id: string): readonly [number, number, number] {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return TAGS[hash % TAGS.length]!;
+}
+
+const TYPE_COLORS: Record<FireflyEvent["type"], readonly [number, number, number]> = {
+  "session-start": MUTED,
+  "session-end": MUTED,
+  enlighten: AMBER,
+  write: GREEN,
+  modify: GREEN,
+  delete: RED,
+  link: GREEN,
+  "external-edit": RED,
+};
+
+const WHO_WIDTH = 18;
+const TYPE_WIDTH = 13;
+
+export function sessionLabel(agent: string | null, id: string): string {
+  return `${agent ?? "Agent"} ${id.slice(0, 4)}`;
+}
+
+function describe(event: FireflyEvent): string {
+  switch (event.type) {
+    case "session-start":
+      return "connected";
+    case "session-end":
+      return "disconnected";
+    case "enlighten":
+      return event.from ? `${event.path}  ← ${event.from}` : (event.path ?? "");
+    case "write":
+      return `${event.path}${event.created ? " (new)" : ""}`;
+    case "modify":
+      return `${event.path} (changed)`;
+    case "delete":
+      return `${event.path} (deleted)`;
+    case "link":
+      return `${event.path} → ${event.to}`;
+    case "external-edit":
+      return `${event.path} (${event.change === "remove" ? "removed" : "edited"} outside Firefly)`;
+  }
+}
+
+export const logHeader = (color: boolean) => {
+  const title = "Activity";
+  const hint = "every session, as it happens";
+  return color ? `\x1b[1m${title}\x1b[0m  ${paint(hint, MUTED, true)}` : `${title}  (${hint})`;
+};
+
+function paint(text: string, rgb: readonly [number, number, number], color: boolean): string {
+  return color ? `\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m${text}\x1b[0m` : text;
+}
+
+const fit = (text: string, width: number) =>
+  text.length > width ? `${text.slice(0, width - 1)}…` : text.padEnd(width);
+
+/** One event as one terminal line. */
+export function formatEvent(event: FireflyEvent, agent: string | null, color: boolean): string {
+  const time = new Date(event.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const who = event.session
+    ? paint(fit(sessionLabel(agent, event.session), WHO_WIDTH), tagColor(event.session), color)
+    : event.actor === "user"
+      ? paint(fit("you (on the map)", WHO_WIDTH), [228, 228, 234], color)
+      : paint(fit("outside Firefly", WHO_WIDTH), RED, color);
+  const action = paint(`${ICONS[event.type]} ${event.type.padEnd(TYPE_WIDTH)}`, TYPE_COLORS[event.type], color);
+  return `  ${paint(time, MUTED, color)}  ${who}  ${action}  ${describe(event)}`;
+}

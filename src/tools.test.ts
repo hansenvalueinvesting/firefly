@@ -9,11 +9,14 @@ import {
   MemoryInputError,
   MemoryNotFoundError,
   MemoryPathError,
+  deleteMemory,
   initMemory,
   linkMemory,
   listFiles,
   memoryRoot,
+  modifyMemory,
   readMemory,
+  trashDir,
   writeMemory,
 } from "./memory.js";
 import { startServer, type RunningServer } from "./server.js";
@@ -159,6 +162,97 @@ describe("link", () => {
   });
 });
 
+describe("modify", () => {
+  beforeEach(() => {
+    writeMemory(root, "peripheral/deploy.md", "# Deploy\n\n- Day: Friday\n- Owner: Sam\n- Backup owner: Sam\n", "releases");
+  });
+
+  it("replaces one exact piece of text and leaves the rest alone", () => {
+    const result = modifyMemory(root, "peripheral/deploy.md", "- Day: Friday", "- Day: Thursday");
+    expect(result.content).toBe("# Deploy\n\n- Day: Thursday\n- Owner: Sam\n- Backup owner: Sam\n");
+    expect(read("peripheral/deploy.md")).toBe(result.content);
+  });
+
+  it("can remove text, and treats $ and other symbols literally", () => {
+    modifyMemory(root, "peripheral/deploy.md", "- Day: Friday\n", "");
+    expect(read("peripheral/deploy.md")).toBe("# Deploy\n\n- Owner: Sam\n- Backup owner: Sam\n");
+    modifyMemory(root, "peripheral/deploy.md", "# Deploy", "# Deploy costs $1 & $&");
+    expect(read("peripheral/deploy.md")).toContain("# Deploy costs $1 & $&\n");
+  });
+
+  it("refuses text that is missing or matches more than one place", () => {
+    expect(() => modifyMemory(root, "peripheral/deploy.md", "Saturday", "Sunday")).toThrow(/is not in/);
+    expect(() => modifyMemory(root, "peripheral/deploy.md", "Sam", "Alex")).toThrow(/appears 2 times/);
+    expect(() => modifyMemory(root, "peripheral/deploy.md", "", "x")).toThrow(MemoryInputError);
+    expect(() => modifyMemory(root, "peripheral/deploy.md", "Sam", "Sam")).toThrow(MemoryInputError);
+    expect(read("peripheral/deploy.md")).toContain("- Owner: Sam");
+  });
+
+  it("refuses missing files and unsafe paths", () => {
+    expect(() => modifyMemory(root, "peripheral/nope.md", "a", "b")).toThrow(MemoryNotFoundError);
+    expect(() => modifyMemory(root, "../x.md", "a", "b")).toThrow(MemoryPathError);
+  });
+});
+
+describe("delete", () => {
+  const trash = () => trashDir(home);
+  beforeEach(() => {
+    writeMemory(root, "peripheral/old-plan.md", "# Old plan\n", "A plan we dropped");
+    writeMemory(root, "peripheral/project.md", "# Project\n\nReplaced the [[old-plan]] in May.\n", "The project");
+    writeMemory(root, "peripheral/events/launch.md", "Launch.", "launch");
+    linkMemory(root, "peripheral/events/launch.md", "peripheral/old-plan.md");
+  });
+
+  it("removes the file, its INDEX entry and bare link lines, and reports remaining mentions", () => {
+    const result = deleteMemory(root, "peripheral/old-plan.md", trash());
+
+    expect(listFiles(root)).not.toContain("peripheral/old-plan.md");
+    expect(read("peripheral/INDEX.md")).not.toContain("old-plan");
+    expect(read("peripheral/INDEX.md")).toContain("[[project]]");
+    // The line link() added is gone; the heading it sat under stays.
+    expect(read("peripheral/events/launch.md")).not.toContain("[[old-plan]]");
+    // A mention inside a sentence is left for the agent to reword.
+    expect(read("peripheral/project.md")).toContain("[[old-plan]]");
+
+    expect(result.removedLines).toEqual([
+      { index: "peripheral/INDEX.md", line: "- [[old-plan]] — A plan we dropped" },
+      { index: "peripheral/events/launch.md", line: "- [[old-plan]]" },
+    ]);
+    expect(result.stillLinkedFrom).toEqual(["peripheral/project.md"]);
+    expect(result.touched.sort()).toEqual(["peripheral/INDEX.md", "peripheral/events/launch.md"]);
+  });
+
+  it("moves the file to the trash, outside the memory, instead of destroying it", () => {
+    const result = deleteMemory(root, "peripheral/old-plan.md", trash());
+    expect(result.trashedTo.startsWith(trash())).toBe(true);
+    expect(path.basename(result.trashedTo)).toMatch(/__peripheral__old-plan\.md$/);
+    expect(fs.readFileSync(result.trashedTo, "utf8")).toBe("# Old plan\n");
+    expect(trash().startsWith(root)).toBe(false);
+  });
+
+  it("never deletes INDEX.md or CORE.md", () => {
+    expect(() => deleteMemory(root, "CORE.md", trash())).toThrow(/cannot be deleted/);
+    expect(() => deleteMemory(root, "INDEX.md", trash())).toThrow(/cannot be deleted/);
+    expect(() => deleteMemory(root, "", trash())).toThrow(/cannot be deleted/);
+    expect(listFiles(root)).toContain("CORE.md");
+  });
+
+  it("deletes a folder only once it is empty", () => {
+    expect(() => deleteMemory(root, "peripheral/events", trash())).toThrow(/still holds 1 item/);
+    deleteMemory(root, "peripheral/events/launch.md", trash());
+    const result = deleteMemory(root, "peripheral/events", trash());
+    expect(result.path).toBe("peripheral/events/INDEX.md");
+    expect(fs.existsSync(path.join(root, "peripheral", "events"))).toBe(false);
+    expect(read("peripheral/INDEX.md")).not.toContain("[[events]]");
+    expect(buildGraph(root).nodes.some((n) => n.id.includes("events"))).toBe(false);
+  });
+
+  it("refuses missing files and unsafe paths", () => {
+    expect(() => deleteMemory(root, "peripheral/nope.md", trash())).toThrow(MemoryNotFoundError);
+    expect(() => deleteMemory(root, "../../etc/hosts.md", trash())).toThrow(MemoryPathError);
+  });
+});
+
 describe("MCP server", () => {
   let server: RunningServer;
   let client: Client;
@@ -179,11 +273,13 @@ describe("MCP server", () => {
     return { text: content.map((c) => c.text).join("\n"), isError: Boolean(result.isError) };
   };
 
-  it("sends the protocol as instructions and exposes exactly three tools", async () => {
+  it("sends the protocol as instructions and exposes the five memory tools", async () => {
     expect(client.getInstructions()).toContain('enlighten("INDEX.md"), then enlighten("CORE.md")');
     expect(client.getInstructions()).not.toContain("name: firefly");
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["enlighten", "link", "write"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["delete", "enlighten", "link", "modify", "write"]);
+    expect(client.getInstructions()).toContain("modify()");
+    expect(client.getInstructions()).toContain("delete()");
   });
 
   it("runs a full session: enlighten, write, link, enlighten", async () => {
@@ -201,6 +297,56 @@ describe("MCP server", () => {
     expect((await call("link", { from: "CORE.md", to: "peripheral/auth-system.md" })).text).toContain("Linked");
     expect((await call("enlighten", { path: "peripheral" })).text).toContain("[[auth-system]]");
     expect((await call("enlighten", { path: "CORE.md" })).text).toContain("## Related\n\n- [[auth-system]]");
+  });
+
+  it("lets an agent modify and delete, and lets a person do the same from the map", async () => {
+    await call("write", { path: "peripheral/plan.md", content: "# Plan\n\nShip in May.\n", summary: "The plan" });
+    await call("write", { path: "peripheral/notes.md", content: "See [[plan]] for dates.\n", summary: "Notes" });
+
+    const modified = await call("modify", { path: "peripheral/plan.md", old_text: "May", new_text: "June" });
+    expect(modified.isError).toBe(false);
+    expect(modified.text).toContain("Ship in June.");
+    expect((await call("modify", { path: "peripheral/plan.md", old_text: "April", new_text: "x" })).isError).toBe(true);
+
+    const deleted = await call("delete", { path: "peripheral/plan.md" });
+    expect(deleted.isError).toBe(false);
+    expect(deleted.text).toContain("Removed from peripheral/INDEX.md: - [[plan]] — The plan");
+    expect(deleted.text).toContain("Still mentioned in: peripheral/notes.md");
+    expect((await call("delete", { path: "CORE.md" })).isError).toBe(true);
+    expect((await call("enlighten", { path: "peripheral/plan.md" })).isError).toBe(true);
+
+    // The same two actions from the map are logged as the person's, not an agent's.
+    const put = await fetch(`${server.url}/api/file`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: "peripheral/notes.md", content: "Dates moved to June.\n" }),
+    });
+    expect(put.status).toBe(200);
+    expect(read("peripheral/notes.md")).toBe("Dates moved to June.\n");
+    const create = await fetch(`${server.url}/api/file`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: "peripheral/brand-new.md", content: "x" }),
+    });
+    expect(create.status).toBe(404);
+    expect((await fetch(`${server.url}/api/file?path=CORE.md`, { method: "DELETE" })).status).toBe(400);
+    expect((await fetch(`${server.url}/api/file?path=peripheral/notes.md`, { method: "DELETE" })).status).toBe(200);
+    expect(listFiles(root)).toEqual(["CORE.md", "INDEX.md", "peripheral/INDEX.md"]);
+
+    const log = server.sessions.events().map((e) => `${e.session ? "agent" : (e.actor ?? "outside")} ${e.type} ${e.path ?? ""}`.trim());
+    expect(log).toEqual([
+      "agent session-start",
+      "agent write peripheral/plan.md",
+      "agent write peripheral/notes.md",
+      "agent modify peripheral/plan.md",
+      "agent delete peripheral/plan.md",
+      "user modify peripheral/notes.md",
+      "user delete peripheral/notes.md",
+    ]);
+
+    // None of Firefly's own changes are mistaken for edits made outside it.
+    await new Promise((r) => setTimeout(r, 500));
+    expect(server.sessions.events().some((e) => e.type === "external-edit")).toBe(false);
   });
 
   it("returns tool errors, not crashes, for bad input", async () => {
@@ -234,7 +380,9 @@ describe("MCP server", () => {
   it("describes how to connect an agent", async () => {
     const info = (await (await fetch(`${server.url}/api/connect`)).json()) as any;
     expect(info.mcpUrl).toBe(server.mcpUrl);
-    expect(info.claudeCode.command).toBe(`claude mcp add --scope user --transport http firefly ${server.mcpUrl}`);
+    // The steps are the same for every agent: nothing agent-specific is offered.
+    expect(Object.keys(info).sort()).toEqual(["json", "mcpUrl"]);
+    expect((await fetch(`${server.url}/api/connect/claude-code`, { method: "POST" })).status).toBe(404);
     expect(JSON.parse(info.json).mcpServers.firefly).toEqual({ type: "http", url: server.mcpUrl });
   });
 

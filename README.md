@@ -6,7 +6,7 @@ Firefly is a memory for your AI agent. The agent keeps what it learns in Firefly
 
 ![The Firefly map during a session: the memories the agent loaded glow amber, joined by the path it took](docs/screenshots/map-trail.jpg)
 
-- **Works with any agent that speaks MCP**, including Claude Code. Connecting takes one click or one pasted line.
+- **Works with any agent that speaks MCP**, including Claude Code. Connecting takes one pasted line.
 - **Everything stays on your computer.** There are no accounts, no cloud and no API keys. Your memory is a folder of plain text files.
 - **Nothing is hidden.** Every read and every write shows on the map and in the activity log.
 
@@ -34,23 +34,27 @@ Firefly starts, creates its memory folder the first time, and opens the map in y
 
 ## Connect your agent
 
-Click **Connect** at the top right of the map.
+The steps are the same for every agent: add Firefly to the agent as an MCP server of type HTTP, at this address:
 
-**Claude Code:** click **Connect Claude Code**. Firefly registers itself with Claude Code for all your projects. Then start a new Claude Code session.
+```
+http://localhost:7077/mcp
+```
 
-If you would rather do it by hand, run:
+The button at the top right of the map (it reads **Disconnected** until an agent connects) opens a panel with this address and a ready-made config block to copy. Then start a new session in your agent.
+
+For example, in Claude Code the whole step is one command:
 
 ```bash
 claude mcp add --scope user --transport http firefly http://localhost:7077/mcp
 ```
 
-**Any other agent:** add an HTTP MCP server with the address `http://localhost:7077/mcp`. The Connect panel has a ready-made config block to copy.
-
 That is all the setup there is. When an agent connects, Firefly tells it how to use its memory, so you do not need to write any instructions yourself.
+
+Once an agent is connected, the button turns to **Connected** with a pulsing green dot, and its panel lists the sessions connected right now.
 
 ## Using it
 
-Talk to your agent as usual. At the start of a session it loads its index and its core memory, then follows pointers to whatever the task needs. When it learns something worth keeping, it saves it. You can also just ask: "remember that we deploy every Friday."
+Talk to your agent as usual. At the start of a session it loads its index and its core memory, then follows pointers to whatever the task needs. When it learns something worth keeping, it saves it; when a fact changes it updates the memory, and it can delete one that is wrong or no longer needed. You can also just ask: "remember that we deploy every Friday", or "forget the old deploy schedule."
 
 ### What the map shows
 
@@ -60,7 +64,7 @@ Talk to your agent as usual. At the start of a session it loads its index and it
 | Amber glow | A memory the agent has loaded in this session |
 | Pulsing rings | The memory it loaded most recently |
 | Glowing line | The path the agent took from one memory to the next |
-| Green flash | A memory that was just written or linked |
+| Green flash | A memory that was just written, changed or linked |
 | Rounded square | A folder |
 | Circle | A single memory |
 | Dashed grey line | A link from one memory to another |
@@ -69,8 +73,8 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 
 ### The floating tabs
 
-- **Activity** lists everything that has happened, newest first. Click an entry to find it on the map and read it. The menu at the top switches between sessions; "Latest (follow)" stays with whichever agent was active most recently.
-- **Reader** shows the memory you selected. Links between memories are clickable.
+- **Activity** lists everything that has happened across all sessions, newest first, and each entry names the session that acted. Click an entry to find it on the map and read it. Use the menu at the top to see one session alone; that also keeps the map on that session. With "All sessions" the map follows whichever agent acted most recently.
+- **Reader** shows the memory you selected. Links between memories are clickable. **Edit** lets you change the memory yourself, and **Delete** removes it (after asking once). `INDEX.md` and `CORE.md` can be edited but not deleted.
 
 Drag a tab by its header, resize it from the bottom-right corner, and collapse it with the arrow. Firefly remembers where you put them.
 
@@ -86,11 +90,15 @@ Firefly keeps one folder, `~/.firefly` by default (on Windows, `.firefly` in you
 │   └── peripheral/       everything else, one topic per file
 │       ├── INDEX.md
 │       └── ...
-└── state/
-    └── events.jsonl      the activity log
+├── activity-log.md       everything that has happened, as a readable table
+└── trash/                deleted memories, kept in case one was deleted by mistake
 ```
 
 Every memory is a markdown file, so you can read it, back it up or put it in version control. Each folder has an `INDEX.md` listing what is inside it, and memories point to each other with `[[name]]` links.
+
+`activity-log.md` is Firefly's own record, kept beside the memory rather than in it: one row per action, with the time, the session, the agent and the memory involved. You can open it in any text editor. Firefly reads it when it starts, so leave the table's shape as it is.
+
+When a memory is deleted, by an agent or by you, its file is moved to `trash/` with the date in its name rather than destroyed. To bring one back, move the file back into `memory/` under its old name. Firefly never empties the trash; clear it yourself when you like.
 
 Agents change memory only through Firefly, which is how the map sees everything. If you edit a file by hand, that works too, and Firefly notes it in the activity log as an outside edit.
 
@@ -120,7 +128,7 @@ Options go after the `--`.
 
 **The agent's memory tools fail.** Firefly is not running. Start it again; nothing is lost, and the agent reconnects by itself.
 
-**The map says "Reconnecting…".** The page has lost touch with Firefly, usually because it was stopped. Start it again and the map recovers without a reload.
+**The button says "Disconnected" but my agent is open.** Either no session has used Firefly since it started, or Firefly was stopped. Check that Firefly is running, then start a new session in your agent.
 
 ## Privacy
 
@@ -134,7 +142,7 @@ npm run build     # build the server and the map
 npm run dev:ui    # work on the map with hot reload (needs Firefly running on 7077)
 ```
 
-The server is in `src/` (the three tools `enlighten`, `write` and `link`; sessions; the event log; the file watcher) and the map is a React app in `ui/`. The instructions agents receive are in `src/skill/SKILL.md`.
+The server is in `src/` (the five tools `enlighten`, `write`, `modify`, `delete` and `link`; sessions; the event log; the file watcher) and the map is a React app in `ui/`. The instructions agents receive are in `src/skill/SKILL.md`.
 
 ## Licence
 

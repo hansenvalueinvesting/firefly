@@ -27,7 +27,9 @@ export interface TrailEdge {
 export interface FireflyEvent {
   ts: string;
   session: string | null;
-  type: "session-start" | "enlighten" | "write" | "link" | "external-edit";
+  type: "session-start" | "session-end" | "enlighten" | "write" | "modify" | "delete" | "link" | "external-edit";
+  /** Set when a person did this from the map. */
+  actor?: "user";
   path?: string;
   from?: string;
   to?: string;
@@ -43,6 +45,8 @@ export interface SessionSummary {
   startedAt: string;
   lastActiveAt: string;
   events: number;
+  /** True while the agent behind this session is connected. */
+  connected?: boolean;
 }
 
 export interface SessionState extends SessionSummary {
@@ -51,6 +55,9 @@ export interface SessionState extends SessionSummary {
   trail: TrailEdge[];
   log: FireflyEvent[];
 }
+
+/** How many events the activity log keeps on screen. */
+const MAX_EVENTS = 1000;
 
 /** How long a written or linked node stays green, in milliseconds. */
 export const FLASH_MS = 2800;
@@ -64,15 +71,18 @@ const getJson = async <T,>(url: string): Promise<T> => {
 export interface Firefly {
   graph: Graph;
   sessions: SessionSummary[];
+  /** Every session's activity together, oldest first. */
+  events: FireflyEvent[];
   /** The session shown on the map. */
   session: SessionState | null;
   /** True while following whichever session was active most recently. */
   following: boolean;
   /** Pick a session to show, or null to go back to following the latest. */
   choose: (id: string | null) => void;
+  /** True while this page is in touch with Firefly. */
   connected: boolean;
-  /** True once the live connection has been up at least once. */
-  everConnected: boolean;
+  /** True once the list of sessions has arrived for the first time. */
+  ready: boolean;
   /** path → time (performance.now) at which its green flash ends */
   flashes: MutableRefObject<Map<string, number>>;
 }
@@ -84,10 +94,11 @@ export interface Firefly {
 export function useFirefly(): Firefly {
   const [graph, setGraph] = useState<Graph>({ nodes: [], edges: [] });
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [events, setEvents] = useState<FireflyEvent[]>([]);
   const [session, setSession] = useState<SessionState | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
-  const [everConnected, setEverConnected] = useState(false);
+  const [ready, setReady] = useState(false);
   const flashes = useRef(new Map<string, number>());
 
   // The session on screen, readable from inside the socket handler.
@@ -119,10 +130,19 @@ export function useFirefly(): Firefly {
     }
   }, []);
 
+  const loadEvents = useCallback(async () => {
+    try {
+      setEvents((await getJson<{ events: FireflyEvent[] }>(`/api/events?limit=${MAX_EVENTS}`)).events);
+    } catch {
+      // The socket's reconnect will bring everything back.
+    }
+  }, []);
+
   const loadSessions = useCallback(async () => {
     try {
       const data = await getJson<{ latest: string | null; sessions: SessionSummary[] }>("/api/sessions");
       setSessions(data.sessions);
+      setReady(true);
       return data.latest;
     } catch {
       return null;
@@ -145,26 +165,39 @@ export function useFirefly(): Firefly {
     let stopped = false;
 
     const refreshAll = async () => {
-      const [latest] = await Promise.all([loadSessions(), loadGraph()]);
+      const [latest] = await Promise.all([loadSessions(), loadGraph(), loadEvents()]);
       await loadState(pinned.current ?? latest);
     };
 
     const onEvent = (event: FireflyEvent) => {
       const now = performance.now();
-      const changesGraph = event.type === "write" || event.type === "link" || event.type === "external-edit";
+      setEvents((all) => [...all, event].slice(-MAX_EVENTS));
+      const changesGraph =
+        event.type === "write" ||
+        event.type === "modify" ||
+        event.type === "delete" ||
+        event.type === "link" ||
+        event.type === "external-edit";
       if (changesGraph) void loadGraph();
 
       // Follow the most recently active session unless the user picked one.
-      if (event.session && !pinned.current && event.session !== shown.current) {
+      // An agent leaving is not activity: it should not pull the map over to it.
+      if (event.session && event.type !== "session-end" && !pinned.current && event.session !== shown.current) {
         shown.current = event.session;
       }
       const mine = event.session === shown.current;
-      if (mine && (event.type === "write" || event.type === "link")) {
-        for (const p of [event.path, event.to, ...(event.indexes ?? [])]) {
+      // What the shown session changed flashes green, and so does what you change yourself.
+      const flashes_ = event.type === "write" || event.type === "modify" || event.type === "link" || event.type === "delete";
+      if (flashes_ && (mine || event.actor === "user")) {
+        // A deleted memory has no node left to flash; the indexes that lost its entry do.
+        const changed = event.type === "delete" ? (event.indexes ?? []) : [event.path, event.to, ...(event.indexes ?? [])];
+        for (const p of changed) {
           if (p) flashes.current.set(p, now + FLASH_MS);
         }
       }
-      if (event.type === "session-start" || !event.session || mine) void loadSessions();
+      if (event.type === "session-start" || event.type === "session-end" || !event.session || mine) {
+        void loadSessions();
+      }
       if (mine || event.session === null) void loadState(shown.current);
     };
 
@@ -174,7 +207,6 @@ export function useFirefly(): Firefly {
       socket = new WebSocket(`${scheme}://${location.host}/ws`);
       socket.onopen = () => {
         setConnected(true);
-        setEverConnected(true);
         void refreshAll();
       };
       socket.onmessage = (message) => {
@@ -199,7 +231,7 @@ export function useFirefly(): Firefly {
       if (retry) clearTimeout(retry);
       socket?.close();
     };
-  }, [loadGraph, loadSessions, loadState]);
+  }, [loadEvents, loadGraph, loadSessions, loadState]);
 
-  return { graph, sessions, session, following: chosen === null, choose, connected, everConnected, flashes };
+  return { graph, sessions, events, session, following: chosen === null, choose, connected, ready, flashes };
 }

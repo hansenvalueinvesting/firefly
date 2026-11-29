@@ -20,19 +20,31 @@ export function App() {
   // The reader reloads when the memory changes underneath it.
   useEffect(() => setVersion((v) => v + 1), [graph]);
 
-  // First run, no agent yet: show how to connect one.
-  const [offered, setOffered] = useState(false);
-  useEffect(() => {
-    if (connected && !offered) {
-      setOffered(true);
-      if (firefly.sessions.length === 0 && session === null) setConnectOpen(true);
-    }
-  }, [connected, offered, firefly.sessions.length, session]);
-
   const open = useCallback((path: string) => {
     setSelected(path);
     setFocus((n) => n + 1);
   }, []);
+
+  // Agents connected right now. If this page has lost Firefly, it cannot vouch for any.
+  const live = connected ? firefly.sessions.filter((s) => s.connected) : [];
+  const anyConnected = live.length > 0;
+
+  // The connection tab starts open only when no agent is connected, since that is
+  // when its instructions are needed. Opened that way, it closes again by itself
+  // once an agent connects; a tab the user opened stays until they close it.
+  const [openedForUser, setOpenedForUser] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!firefly.ready) return;
+    if (openedForUser === null) {
+      setOpenedForUser(false);
+      setConnectOpen(!anyConnected);
+    } else if (!openedForUser && anyConnected) {
+      setConnectOpen(false);
+    }
+  }, [firefly.ready, anyConnected, openedForUser]);
+
+  // All sessions together by default; one session's own log once it is picked.
+  const logEvents = firefly.following ? firefly.events : (session?.log ?? []);
 
   const width = window.innerWidth;
   const height = window.innerHeight;
@@ -58,32 +70,28 @@ export function App() {
         </div>
       </header>
 
-      <div className="topright">
-        <div className="status" role="status">
-          <span className={`dot${connected ? " on" : ""}`} />
-          {!connected ? (
-            <span>{firefly.everConnected ? "Reconnecting…" : "Connecting…"}</span>
-          ) : session ? (
-            <span>
-              <strong>{session.client ?? "Agent"}</strong> · {session.lit.length} lit
-            </span>
-          ) : (
-            <span>No agent yet</span>
-          )}
-        </div>
-        <button type="button" className="pill" onClick={() => setConnectOpen((v) => !v)} aria-pressed={connectOpen}>
-          Connect
-        </button>
-      </div>
+      <button
+        type="button"
+        className={`connection${anyConnected ? " on" : ""}`}
+        onClick={() => {
+          setOpenedForUser(true);
+          setConnectOpen((v) => !v);
+        }}
+        aria-expanded={connectOpen}
+        aria-haspopup="dialog"
+      >
+        <span className="connection-dot" aria-hidden="true" />
+        {anyConnected ? "Connected" : "Disconnected"}
+      </button>
 
       <FloatingTab
         id="activity"
         title="Activity"
         initial={{ x: 22, y: 92, w: 340, h: Math.min(380, height - 128) }}
-        extra={session ? `${session.log.length} events` : undefined}
+        extra={`${logEvents.length} events`}
       >
         <ActivityLog
-          events={session?.log ?? []}
+          events={logEvents}
           sessions={firefly.sessions}
           current={session?.id ?? null}
           following={firefly.following}
@@ -95,20 +103,26 @@ export function App() {
       <FloatingTab
         id="reader"
         title="Reader"
-        initial={{ x: width - 400 - 22, y: 70, w: 400, h: Math.min(480, height - 110) }}
+        initial={{ x: width - 400 - 22, y: 72, w: 400, h: Math.min(480, height - 112) }}
         extra={selected ?? undefined}
       >
-        <Reader path={selected} version={version} onOpen={open} />
+        <Reader
+          path={selected}
+          version={version}
+          onOpen={open}
+          onDeleted={(path) => setSelected((current) => (current === path ? null : current))}
+        />
       </FloatingTab>
 
       {connectOpen && (
         <FloatingTab
-          id="connect"
-          title="Connect your agent"
-          initial={{ x: Math.max(22, (width - 440) / 2), y: Math.max(60, (height - 500) / 2), w: 440, h: Math.min(500, height - 90) }}
+          id="connection"
+          title="Connection"
+          initial={{ x: width - 380 - 22, y: 60, w: 380, h: Math.min(520, height - 84) }}
+          extra={anyConnected ? `${live.length} connected` : "no agent connected"}
           onClose={() => setConnectOpen(false)}
         >
-          <Connect />
+          <Connect connected={live} shown={session?.id ?? null} />
         </FloatingTab>
       )}
     </>
