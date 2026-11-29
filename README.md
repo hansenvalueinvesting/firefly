@@ -11,8 +11,7 @@ firefly is a memory framework built for AI agents. The agent keeps what it learn
 ![The firefly map during a session: the memories the agent loaded glow amber, joined by the path it took, with the activity log beside it](docs/screenshots/map.png)
 
 - **Works with any agent that speaks MCP.** Connecting takes one pasted line.
-- **Your memory stays on your computer.** There are no accounts and no API keys. Your memory is a folder of plain text files, and firefly listens only on your own computer and refuses requests from other websites.
-- **One number is shared, and nothing else.** firefly adds how many memories were enlightened to a global count, as a measure of how much it is used. That number is the whole report: no content, no memory names or paths, no agent names and nothing that identifies you or your install. You can turn it off.
+- **Your memory stays on your computer.** There are no accounts and no API keys. Your memory is a folder of plain text files, and firefly listens only on your own computer and refuses requests from other websites. firefly only keeps a count of how many memories were enlightened to a global counter, as a measure of how much it is used, nothing else leaves your device. 
 - **Nothing is hidden.** Every read and every change shows on the map and in the activity log.
 - **You stay in control.** You can read, edit and delete any memory from the map.
 
