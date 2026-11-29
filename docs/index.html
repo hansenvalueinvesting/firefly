@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>firefly — memory infrastructure for AI agents</title>
-<meta name="description" content="firefly is a memory infrastructure for AI agents. It keeps what your agent learns as plain files on your computer, and shows every memory it reads on a live map.">
+<title>firefly — memory your agent navigates</title>
+<meta name="description" content="firefly is a memory infrastructure for AI agents. Instead of loading all of its memory, your agent finds its way through it: a short index, one branch, and only the memory the task needs.">
 <meta name="theme-color" content="#0B0B0F">
 <meta property="og:title" content="firefly — lighting the path onwards">
-<meta property="og:description" content="A memory infrastructure for AI agents. Your agent loads only the memories a task needs, and a live map lights each one as it is read.">
+<meta property="og:description" content="A memory infrastructure for AI agents. Your agent navigates its memory instead of loading it, so memory can grow large and detailed while each task reads only a few short files.">
 <meta property="og:image" content="https://hansenvalueinvesting.github.io/firefly/screenshots/map.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -107,6 +107,25 @@
   .claims h3 { margin: 0 0 0.5rem; font: 400 1.55rem/1.15 var(--serif); }
   .claims p { margin: 0; font-size: 1rem; color: var(--muted); max-width: 26rem; }
 
+  /* pathfinding: loading vs navigating, then one worked walk */
+  .contrast { display: grid; gap: 1.6rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); margin: 3rem 0 0; max-width: 52rem; }
+  .contrast div { padding: 1.5rem 1.6rem; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); }
+  .contrast h3 { margin: 0 0 0.8rem; font: 400 1.45rem/1.15 var(--serif); }
+  .contrast .on { border-color: rgba(255, 179, 71, 0.38); }
+  .contrast .on h3 { color: var(--amber); }
+  .contrast ul { margin: 0; padding-left: 1.1rem; color: var(--muted); font-size: 0.98rem; }
+  .contrast li + li { margin-top: 0.45rem; }
+
+  .walk-intro { margin-top: 3.6rem !important; }
+  .walk { margin: 1.6rem 0 0; padding: 0; list-style: none; counter-reset: read; max-width: 44rem; }
+  .walk li { counter-increment: read; display: grid; grid-template-columns: 2.2rem 1fr; gap: 0 0.9rem; padding: 0.95rem 0; border-top: 1px solid var(--line); }
+  .walk li::before { content: counter(read); font: 400 1.6rem/1 var(--serif); color: var(--amber); }
+  .walk code { color: #F1D9B4; font-size: 0.9rem; }
+  .walk p { margin: 0.25rem 0 0; font-size: 0.98rem; color: var(--muted); }
+  .walk q { display: block; margin-top: 0.2rem; color: #CFCBC3; quotes: none; font-family: var(--mono); font-size: 0.86rem; }
+  .walk .stop code { color: var(--amber); }
+  .unread { margin-top: 1.2rem !important; font-size: 0.98rem; color: var(--muted) !important; }
+
   /* screenshots */
   figure { margin: 3rem 0 0; }
   figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
@@ -184,7 +203,8 @@
       <span>firefly</span>
     </a>
     <nav aria-label="On this page">
-      <a href="#what">What it does</a>
+      <a href="#pathfinding">Pathfinding</a>
+      <a href="#what">The map</a>
       <a href="#how">How it works</a>
       <a href="#install">Install</a>
       <a class="keep" href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
@@ -192,12 +212,12 @@
   </div>
 
   <canvas id="map" aria-hidden="true"></canvas>
-  <p class="sr">An animated map of an example memory. A light travels from the index, to the core memory, then along a path of folders to a single memory, and each one glows as it is read and then fades.</p>
+  <p class="sr">An animated map of an example memory. A light finds its way from the index, to the core memory, then down a path of folders to the one memory a task needs, leaving the rest of the memory dark.</p>
 
   <div class="wrap hero-copy" id="top">
     <div class="lede">
-      <h1>Watch your agent remember.</h1>
-      <p>firefly is a memory infrastructure for AI agents. It keeps what your agent learns as plain files on your computer, and lights up every memory on a live map as the agent reads it.</p>
+      <h1>Memory your agent navigates.</h1>
+      <p>firefly is a memory infrastructure for AI agents. Instead of loading everything it knows, your agent finds its way through its memory: a short index, one branch, and only the memory the task needs. Keep as much detail as you like, and watch the path light up on a live map.</p>
       <div class="actions">
         <a class="button" href="#install">Install firefly</a>
         <a class="quiet" href="https://github.com/hansenvalueinvesting/firefly">See the code on GitHub</a>
@@ -209,16 +229,64 @@
 </header>
 
 <main>
-  <section id="what">
+  <section id="pathfinding">
     <div class="wrap">
-      <h2>A memory you can see working.</h2>
-      <p>Most agent memory is a box you cannot look inside. firefly is a folder of notes with an index, and a map that shows which notes your agent is reading right now.</p>
+      <h2>Navigate memory. Don’t load it.</h2>
+      <p>Most agent memory is loaded: everything the agent knows is put into its context at the start, or a search pulls in whatever looks similar. That breaks down as memory grows. Every fact you keep costs context in every session, and the agent has to read past hundreds of memories to use three.</p>
+      <p>firefly works the other way. Memory is a tree of short indexes, and the agent pathfinds through it. It reads the top index, picks the one branch that fits the task, reads that folder’s index, and keeps going until it reaches the memory it needs. Then it stops.</p>
+
+      <div class="contrast">
+        <div>
+          <h3>Loading all memory</h3>
+          <ul>
+            <li>Every memory you keep costs context in every session.</li>
+            <li>The agent reads hundreds of facts to use a few.</li>
+            <li>Detail has to be trimmed to keep memory small.</li>
+          </ul>
+        </div>
+        <div class="on">
+          <h3>Pathfinding with firefly</h3>
+          <ul>
+            <li>A task reads a few short indexes and the memory it needs.</li>
+            <li>Everything off the path stays unread.</li>
+            <li>Detail is free to keep: it waits off the path until a task needs it.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="walk-intro">One task, five reads. Asked to fix a login bug in a project called Atlas, the agent walks:</p>
+      <ol class="walk">
+        <li><div><code>INDEX.md</code><p>Read at the start of every session. <q>peripheral — everything else, one topic per file</q></p></div></li>
+        <li><div><code>CORE.md</code><p>The few facts every session needs. <q>Atlas is the main project this year.</q></p></div></li>
+        <li><div><code>peripheral/INDEX.md</code><p>One line per topic. <q>projects — one folder per project</q></p></div></li>
+        <li><div><code>peripheral/projects/INDEX.md</code><p>One line per memory. <q>atlas-auth — how login and token refresh work</q></p></div></li>
+        <li class="stop"><div><code>peripheral/projects/atlas-auth.md</code><p>The memory the task needs. The agent stops here.</p></div></li>
+      </ol>
+      <p class="unread">Left unread: the team, clients, pricing, past decisions, writing preferences, and everything else in memory. The map above walks this same path.</p>
 
       <ul class="claims">
         <li>
-          <h3>It reads only what the task needs</h3>
-          <p>Each session starts with a short index and a few core facts. From there the agent follows pointers to the one memory it needs, and stops.</p>
+          <h3>Every index stays short</h3>
+          <p>Each memory has a one-line summary, and that line is its entry in its folder’s index. The agent decides where to go next from one line each.</p>
         </li>
+        <li>
+          <h3>Paths stay clear as memory grows</h3>
+          <p>From time to time the agent reviews its memory and groups memories that belong together into folders, so there is always a short list to read and a branch to follow.</p>
+        </li>
+        <li>
+          <h3>Links let it step sideways</h3>
+          <p>Related memories point to each other, so when one memory leads to another, the agent can follow it directly instead of starting again from the top.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="what">
+    <div class="wrap">
+      <h2>A memory you can see working.</h2>
+      <p>Most agent memory is a box you cannot look inside. firefly is a folder of notes with an index, and a map that lights the path your agent is walking right now.</p>
+
+      <ul class="claims">
         <li>
           <h3>Nothing happens out of sight</h3>
           <p>Every read lights up on the map. Every save, change and delete is listed in an activity log, with which agent did it.</p>
@@ -246,7 +314,6 @@
       <div class="layout">
         <div>
           <p>Every folder has an index that says what is inside it in one line each. The agent reads the top index, then the core file, then walks down only the branch it needs. Loading a memory is called enlightening it.</p>
-          <p>As the memory grows, the agent reviews it from time to time and groups memories that belong together into folders, so there is always a short list to read and a path to follow.</p>
           <p>You can do everything the agent can. Click a memory on the map to read it, edit it, or delete it. Deleted memories go to a trash folder, not into thin air.</p>
         </div>
         <pre class="tree" aria-label="The firefly folder">~/.firefly/
