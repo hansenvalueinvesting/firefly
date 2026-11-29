@@ -107,15 +107,7 @@
   .claims h3 { margin: 0 0 0.5rem; font: 400 1.55rem/1.15 var(--serif); }
   .claims p { margin: 0; font-size: 1rem; color: var(--muted); max-width: 26rem; }
 
-  /* pathfinding: loading vs navigating, then one worked walk */
-  .contrast { display: grid; gap: 1.6rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); margin: 3rem 0 0; max-width: 52rem; }
-  .contrast div { padding: 1.5rem 1.6rem; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); }
-  .contrast h3 { margin: 0 0 0.8rem; font: 400 1.45rem/1.15 var(--serif); }
-  .contrast .on { border-color: rgba(255, 179, 71, 0.38); }
-  .contrast .on h3 { color: var(--amber); }
-  .contrast ul { margin: 0; padding-left: 1.1rem; color: var(--muted); font-size: 0.98rem; }
-  .contrast li + li { margin-top: 0.45rem; }
-
+  /* pathfinding: one worked walk */
   .walk-intro { margin-top: 3.6rem !important; }
   .walk { margin: 1.6rem 0 0; padding: 0; list-style: none; counter-reset: read; max-width: 44rem; }
   .walk li { counter-increment: read; display: grid; grid-template-columns: 2.2rem 1fr; gap: 0 0.9rem; padding: 0.95rem 0; border-top: 1px solid var(--line); }
@@ -124,29 +116,13 @@
   .walk p { margin: 0.25rem 0 0; font-size: 0.98rem; color: var(--muted); }
   .walk q { display: block; margin-top: 0.2rem; color: #CFCBC3; quotes: none; font-family: var(--mono); font-size: 0.86rem; }
   .walk .stop code { color: var(--amber); }
-  .unread { margin-top: 1.2rem !important; font-size: 0.98rem; color: var(--muted) !important; }
+  .after { margin-top: 1.4rem !important; }
 
   /* screenshots */
   figure { margin: 3rem 0 0; }
   figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
-  figcaption { margin-top: 0.8rem; font-size: 0.95rem; color: var(--muted); max-width: var(--measure); }
-  .pair { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
 
-  /* the memory's layout */
-  .layout { display: grid; gap: 3rem 4rem; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); align-items: start; }
-  pre, code, kbd { font-family: var(--mono); }
-  .tree {
-    margin: 0; padding: 1.4rem 1.5rem; border-radius: 10px;
-    background: var(--raised); border: 1px solid var(--line);
-    font-size: 0.88rem; line-height: 1.75; color: #B9B6C0; overflow-x: auto;
-  }
-  .tree b { color: var(--amber); font-weight: 500; }
-  .tree i { color: #6E6C77; font-style: normal; }
-
-  .tools { margin: 2.2rem 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); max-width: 38rem; }
-  .tools li { display: grid; grid-template-columns: 6.2rem 1fr; gap: 1rem; padding: 0.62rem 0; border-bottom: 1px solid var(--line); font-size: 0.98rem; }
-  .tools code { color: var(--amber); font-size: 0.9rem; }
-  .tools span { color: var(--muted); }
+  code { font-family: var(--mono); }
 
   /* install: a real sequence, so it is numbered */
   .steps { margin: 2.6rem 0 0; padding: 0; list-style: none; counter-reset: step; max-width: 44rem; }
@@ -203,9 +179,8 @@
       <span>firefly</span>
     </a>
     <nav aria-label="On this page">
-      <a href="#pathfinding">Pathfinding</a>
-      <a href="#what">The map</a>
       <a href="#how">How it works</a>
+      <a href="#see">The map</a>
       <a href="#install">Install</a>
       <a class="keep" href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
     </nav>
@@ -216,8 +191,8 @@
 
   <div class="wrap hero-copy" id="top">
     <div class="lede">
-      <h1>efficient memory infrastructure that actually remembers</h1>
-      <p>firefly is a memory infrastructure for AI agents. Instead of loading everything it knows, your agent finds its way through its memory: a short index, one branch, and only the memory the task needs. Keep as much detail as you like, and watch the path light up on a live map.</p>
+      <h1>Efficient memory infrastructure that actually remembers</h1>
+      <p>firefly is memory for AI agents. Instead of loading everything it knows, your agent follows a short path to only the memory each task needs, so memory can grow as large and detailed as you like.</p>
       <div class="actions">
         <a class="button" href="#install">Install firefly</a>
         <a class="quiet" href="https://github.com/hansenvalueinvesting/firefly">See the code on GitHub</a>
@@ -229,32 +204,12 @@
 </header>
 
 <main>
-  <section id="pathfinding">
+  <section id="how">
     <div class="wrap">
       <h2>Navigate memory. Don’t load it.</h2>
-      <p>Most agent memory is loaded: everything the agent knows is put into its context at the start, or a search pulls in whatever looks similar. That breaks down as memory grows. Every fact you keep costs context in every session, and the agent has to read past hundreds of memories to use three.</p>
-      <p>firefly works the other way. Memory is a tree of short indexes, and the agent pathfinds through it. It reads the top index, picks the one branch that fits the task, reads that folder’s index, and keeps going until it reaches the memory it needs. Then it stops.</p>
+      <p>Most agent memory is loaded all at once, so every fact you keep costs context in every session. firefly keeps memory as a tree of short indexes. The agent reads the top index, follows the one branch that fits the task, and stops at the memory it needs.</p>
 
-      <div class="contrast">
-        <div>
-          <h3>Loading all memory</h3>
-          <ul>
-            <li>Every memory you keep costs context in every session.</li>
-            <li>The agent reads hundreds of facts to use a few.</li>
-            <li>Detail has to be trimmed to keep memory small.</li>
-          </ul>
-        </div>
-        <div class="on">
-          <h3>Pathfinding with firefly</h3>
-          <ul>
-            <li>A task reads a few short indexes and the memory it needs.</li>
-            <li>Everything off the path stays unread.</li>
-            <li>Detail is free to keep: it waits off the path until a task needs it.</li>
-          </ul>
-        </div>
-      </div>
-
-      <p class="walk-intro">One task, five reads. Asked to fix a login bug in a project called Atlas, the agent walks:</p>
+      <p class="walk-intro">Asked to fix a login bug in a project called Atlas, the agent reads:</p>
       <ol class="walk">
         <li><div><code>INDEX.md</code><p>Read at the start of every session. <q>peripheral — everything else, one topic per file</q></p></div></li>
         <li><div><code>CORE.md</code><p>The few facts every session needs. <q>Atlas is the main project this year.</q></p></div></li>
@@ -262,95 +217,29 @@
         <li><div><code>peripheral/projects/INDEX.md</code><p>One line per memory. <q>atlas-auth — how login and token refresh work</q></p></div></li>
         <li class="stop"><div><code>peripheral/projects/atlas-auth.md</code><p>The memory the task needs. The agent stops here.</p></div></li>
       </ol>
-      <p class="unread">Left unread: the team, clients, pricing, past decisions, writing preferences, and everything else in memory. The map above walks this same path.</p>
-
-      <ul class="claims">
-        <li>
-          <h3>Every index stays short</h3>
-          <p>Each memory has a one-line summary, and that line is its entry in its folder’s index. The agent decides where to go next from one line each.</p>
-        </li>
-        <li>
-          <h3>Paths stay clear as memory grows</h3>
-          <p>From time to time the agent reviews its memory and groups memories that belong together into folders, so there is always a short list to read and a branch to follow.</p>
-        </li>
-        <li>
-          <h3>Links let it step sideways</h3>
-          <p>Related memories point to each other, so when one memory leads to another, the agent can follow it directly instead of starting again from the top.</p>
-        </li>
-      </ul>
+      <p class="after">Everything else stays unread. As memory grows, the agent groups related memories into folders so every index stays short, and links between memories let it step sideways without starting over.</p>
     </div>
   </section>
 
-  <section id="what">
+  <section id="see">
     <div class="wrap">
-      <h2>A memory you can see working.</h2>
-      <p>Most agent memory is a box you cannot look inside. firefly is a folder of notes with an index, and a map that lights the path your agent is walking right now.</p>
-
-      <ul class="claims">
-        <li>
-          <h3>Nothing happens out of sight</h3>
-          <p>Every read lights up on the map. Every save, change and delete is listed in an activity log, with which agent did it.</p>
-        </li>
-        <li>
-          <h3>It stays on your computer</h3>
-          <p>No account, no cloud, no API key. Your memory is plain text you can open, edit, back up, or delete yourself.</p>
-        </li>
-        <li>
-          <h3>It works with any agent</h3>
-          <p>firefly speaks MCP. Connect an agent by giving it one address, and it uses firefly for everything it remembers.</p>
-        </li>
-      </ul>
+      <h2>See every step.</h2>
+      <p>Each memory the agent reads lights up on a live map, with the path it took. Every save, change and delete is listed in an activity log, with the agent that made it. Click any memory to read, edit or delete it.</p>
 
       <figure>
         <img src="screenshots/map.png" width="2880" height="1800" loading="lazy" alt="The firefly map in a browser. Memories appear as dots joined by lines. A trail of amber dots runs from INDEX to CORE to three memories, and an activity log lists each read.">
-        <figcaption>The real map during a session. The amber trail is the path one agent took; the list on the left is everything that happened.</figcaption>
       </figure>
-    </div>
-  </section>
 
-  <section id="how">
-    <div class="wrap">
-      <h2>How the memory is laid out.</h2>
-      <div class="layout">
-        <div>
-          <p>Every folder has an index that says what is inside it in one line each. The agent reads the top index, then the core file, then walks down only the branch it needs. Loading a memory is called enlightening it.</p>
-          <p>You can do everything the agent can. Click a memory on the map to read it, edit it, or delete it. Deleted memories go to a trash folder, not into thin air.</p>
-        </div>
-        <pre class="tree" aria-label="The firefly folder">~/.firefly/
-├── memory/
-│   ├── <b>INDEX.md</b>        <i>what is where; read first</i>
-│   ├── <b>CORE.md</b>         <i>the few facts every session needs</i>
-│   └── peripheral/     <i>everything else, one topic per file</i>
-│       ├── INDEX.md
-│       ├── projects/
-│       │   ├── INDEX.md
-│       │   └── atlas-app.md
-│       └── reading-list.md
-├── activity-log.md     <i>everything that has happened</i>
-└── trash/              <i>deleted memories, kept just in case</i></pre>
-      </div>
-
-      <p style="margin-top:3.2rem">The agent touches its memory only through seven tools, which is how the map sees everything.</p>
-      <ul class="tools">
-        <li><code>enlighten</code><span>Read one memory</span></li>
-        <li><code>write</code><span>Save a new memory, or replace one</span></li>
-        <li><code>modify</code><span>Change part of a memory</span></li>
-        <li><code>delete</code><span>Remove a memory that is wrong or no longer needed</span></li>
-        <li><code>link</code><span>Connect two memories that relate</span></li>
-        <li><code>move</code><span>Put a memory in another folder, or rename it</span></li>
-        <li><code>review</code><span>Look over the whole memory, to sort it</span></li>
+      <ul class="claims">
+        <li>
+          <h3>It stays on your computer</h3>
+          <p>No account, no cloud, no API key. Memory is plain markdown files you can open, edit and back up.</p>
+        </li>
+        <li>
+          <h3>It works with any agent</h3>
+          <p>firefly speaks MCP. Connect an agent with one address.</p>
+        </li>
       </ul>
-
-      <figure class="pair">
-        <div>
-          <img src="screenshots/memory-tabs.png" width="2880" height="1800" loading="lazy" alt="Two memories open in small windows over the map, each with a pencil, a bin and a close button in its header.">
-          <figcaption>Click a memory to open it. The pencil edits, the bin deletes.</figcaption>
-        </div>
-        <div>
-          <img src="screenshots/write-flash.png" width="2880" height="1800" loading="lazy" alt="The map just after an agent saved a memory. The new memory, its folder and a linked memory glow green.">
-          <figcaption>A save flashes green: the new memory, its folder, and what it was linked to.</figcaption>
-        </div>
-      </figure>
     </div>
   </section>
 
@@ -380,7 +269,7 @@ npm install</code><button type="button">Copy</button></div>
         </div></li>
         <li><div>
           <h3>Talk to your agent as usual</h3>
-          <p>Tell it something worth keeping, such as “remember that we deploy every Friday”, and watch the map. To move to a newer version later, run <code style="color:#F1D9B4;font-size:.9rem">npm run update</code>. Your memories are never touched by an update.</p>
+          <p>Tell it something worth keeping, such as “remember that we deploy every Friday”, and watch the map. To update later, run <code style="color:#F1D9B4;font-size:.9rem">npm run update</code>; your memories are never touched.</p>
         </div></li>
       </ol>
     </div>
