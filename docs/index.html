@@ -406,8 +406,7 @@ npm install</code><button type="button">Copy</button></div>
     }
     ctx.setLineDash([]);
 
-    let latest = null;
-    for (const n of nodes) if (!latest || n.at > latest.at) latest = n;
+    const latest = reading;
 
     for (const n of nodes) {
       const p = px(n), r = radius(n), g = glow(n.at, now), hot = hovered === n;
@@ -448,19 +447,18 @@ npm install</code><button type="button">Copy</button></div>
     // Every session opens with the index and then the core memory.
     return chain.length > 1 && id !== "CORE" ? ["INDEX", "CORE", ...chain.slice(1)] : chain;
   };
-  let timers = [];
+  let timers = [], reading = null;
   function walk(ids, stepMs) {
     timers.forEach(clearTimeout); timers = [];
     ids.forEach((id, i) => {
       timers.push(setTimeout(() => {
+        // A read lights the whole path to the memory, from INDEX down, and the path fades as one.
         const now = performance.now();
-        byId[id].at = now;
-        // The step into this memory: from whichever of the earlier ones leads to it.
-        const prev = ids[i - 1];
-        if (prev) {
-          const from = id === "CORE" || byId[id].parent === prev ? prev : byId[id].parent;
-          travelled.set(`${from}>${id}`, now);
+        for (let n = byId[id]; n; n = byId[n.parent]) {
+          n.at = now;
+          if (n.parent) travelled.set(`${n.parent}>${n.id}`, now);
         }
+        reading = byId[id];
       }, i * stepMs));
     });
     return ids.length * stepMs;
@@ -497,7 +495,8 @@ npm install</code><button type="button">Copy</button></div>
     // No motion asked for: show one path, lit and still.
     const now = performance.now();
     const ids = pathTo("atlas-auth");
-    ids.forEach((id, i) => { byId[id].at = now; if (i) travelled.set(`${id === "CORE" || byId[id].parent === ids[i - 1] ? ids[i - 1] : byId[id].parent}>${id}`, now); });
+    for (const id of ids) for (let n = byId[id]; n; n = byId[n.parent]) { n.at = now; if (n.parent) travelled.set(`${n.parent}>${n.id}`, now); }
+    reading = byId[ids[ids.length - 1]];
     draw(now);
   } else {
     const frame = (now) => { draw(now); requestAnimationFrame(frame); };

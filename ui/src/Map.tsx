@@ -44,10 +44,11 @@ const radiusOf = (node: GraphNode) => (node.root ? 9 : node.kind === "core" ? 7.
 
 interface Props {
   graph: Graph;
-  /** When each memory was last enlightened in the session shown (ms since 1970) */
+  /** When each memory was last lit in the session shown (ms since 1970): read itself, or on the path to a read */
   litAt: Map<string, number>;
-  /** The most recent enlighten: this node pulses */
-  /** The steps the agent took, each with when it happened */
+  /** The memory read most recently: this node pulses */
+  latest: string | null;
+  /** The steps along each path, each with when it was lit */
   trail: Array<TrailEdge & { at: number }>;
   flashes: MutableRefObject<Map<string, number>>;
   /** The node open in the reader */
@@ -57,7 +58,7 @@ interface Props {
   onSelect?: (id: string) => void;
 }
 
-export function MemoryMap({ graph, litAt, trail, flashes, selected = null, focus = 0, onSelect }: Props) {
+export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = null, focus = 0, onSelect }: Props) {
   const fg = useRef<ForceGraphMethods<MapNode, MapLink> | undefined>(undefined);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const hovered = useRef<string | null>(null);
@@ -118,14 +119,9 @@ export function MemoryMap({ graph, litAt, trail, flashes, selected = null, focus
   });
   useEffect(() => {
     const edgeAt = new Map<string, number>();
-    for (const edge of trail) edgeAt.set(edgeKey(edge.from, edge.to), edge.at);
-    let latest: string | null = null;
-    let latestAt = -Infinity;
-    for (const [id, at] of litAt) {
-      if (at >= latestAt) {
-        latest = id;
-        latestAt = at;
-      }
+    for (const edge of trail) {
+      const key = edgeKey(edge.from, edge.to);
+      edgeAt.set(key, Math.max(edgeAt.get(key) ?? 0, edge.at));
     }
     const last = trail[trail.length - 1];
     view.current = {
@@ -136,7 +132,7 @@ export function MemoryMap({ graph, litAt, trail, flashes, selected = null, focus
       trail,
       selected,
     };
-  }, [litAt, trail, selected]);
+  }, [litAt, latest, trail, selected]);
 
   // Bring the selected node into view when asked (a log entry or a [[link]] was clicked).
   useEffect(() => {

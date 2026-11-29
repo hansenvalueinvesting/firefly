@@ -60,18 +60,43 @@ export function App() {
     setSelected((current) => (current === path ? null : current));
   }, []);
 
-  // What the shown session has read, and when: the map lights each memory for a while after its read.
+  // What the shown session has read, and when. A read lights the whole path to the memory, from
+  // INDEX down, so nothing is ever lit without what leads to it, and the path fades as one.
   const reading = useMemo(() => {
+    const parentOf = new Map<string, string>();
+    const linked = new Set<string>();
+    for (const edge of graph.edges) {
+      if (edge.type === "hierarchy") parentOf.set(edge.target, edge.source);
+      else linked.add(`${edge.source}\n${edge.target}`);
+    }
+    /** INDEX, then each folder on the way down, then the memory itself. */
+    const pathTo = (id: string) => {
+      const chain = [id];
+      const seen = new Set(chain);
+      for (let up = parentOf.get(id); up && !seen.has(up); up = parentOf.get(up)) {
+        chain.unshift(up);
+        seen.add(up);
+      }
+      return chain;
+    };
+
     const litAt = new Map<string, number>();
     const trail: Array<{ from: string; to: string; at: number }> = [];
+    let latest: string | null = null;
     for (const event of session?.log ?? []) {
       if (event.type !== "enlighten" || !event.path || event.session !== session?.id) continue;
       const at = Date.parse(event.ts);
-      litAt.set(event.path, at);
-      if (event.from) trail.push({ from: event.from, to: event.path, at });
+      // Reached by following a [[link]] from another memory: the path runs through that memory.
+      const viaLink = event.from !== undefined && linked.has(`${event.from}\n${event.path}`);
+      const chain = viaLink ? [...pathTo(event.from!), event.path] : pathTo(event.path);
+      chain.forEach((id, i) => {
+        litAt.set(id, Math.max(litAt.get(id) ?? 0, at));
+        if (i > 0) trail.push({ from: chain[i - 1]!, to: id, at });
+      });
+      latest = event.path;
     }
-    return { litAt, trail };
-  }, [session]);
+    return { litAt, trail, latest };
+  }, [session, graph]);
 
   // Agents connected right now. If this page has lost firefly, it cannot vouch for any.
   const live = connected ? firefly.sessions.filter((s) => s.connected) : [];
@@ -102,6 +127,7 @@ export function App() {
       <MemoryMap
         graph={graph}
         litAt={reading.litAt}
+        latest={reading.latest}
         trail={reading.trail}
         flashes={firefly.flashes}
         selected={selected}

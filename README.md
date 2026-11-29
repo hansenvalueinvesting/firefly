@@ -133,9 +133,9 @@ You can also just ask your agent: "remember that we deploy every Friday", or "fo
 | On the map | Meaning |
 |---|---|
 | Dim dot | A memory nobody is reading right now |
-| Amber glow | A memory the agent is reading. It stays bright for a few seconds, then fades back to dim |
+| Amber glow | A memory the agent is reading, and every folder on the way to it from INDEX. The whole path stays bright for a few seconds, then fades back to dim together |
 | Pulsing rings | The memory it read most recently, while it is still lit |
-| Glowing line | The step the agent just took from one memory to the next. It fades with the memory it led to |
+| Glowing line | The path to the memory being read. It fades with the memories along it |
 | Green flash | A memory that was just written, changed or linked |
 | Rounded square | A folder |
 | Circle | A single memory |
@@ -160,6 +160,10 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 **Edits made outside firefly still work.** If you change a memory file directly, firefly notices and records it in the activity log as an outside edit.
 
 ## Change Log
+
+**0.2.1** — 29 November 2026.
+
+- On the map, reading a memory now lights the whole path to it, from INDEX down through each folder, and the path fades together. Before, a folder could be lit with nothing lit leading to it, and the start of a path went dark before the end.
 
 **0.2.0** — 29 November 2026.
 
