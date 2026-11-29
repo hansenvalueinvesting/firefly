@@ -13,6 +13,8 @@ import { z } from "zod";
 import { connectInfo } from "./connect.js";
 import { buildGraph } from "./graph.js";
 import {
+  CORE,
+  INDEX,
   MemoryNotFoundError,
   deleteMemory,
   extractLinks,
@@ -54,7 +56,6 @@ export function packageVersion(): string {
   }
 }
 
-const text = (body: string) => ({ content: [{ type: "text" as const, text: body }] });
 const failure = (err: unknown) => ({
   content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }],
   isError: true,
@@ -69,13 +70,35 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
   // Tool calls arrive with the session they belong to.
   const sessionOf = (extra: { sessionId?: string }) => extra.sessionId ?? "unknown";
 
+  /**
+   * Every session should open by loading INDEX.md and then CORE.md. If this one
+   * has not, say so in the reply to whatever tool it did call. A tool's reply
+   * is the one place every agent reads, whatever it does with instructions.
+   */
+  const reminder = (extra: { sessionId?: string }): string | undefined => {
+    const lit = new Set(sessions.state(sessionOf(extra))?.lit ?? []);
+    const missing = [INDEX, CORE].filter((p) => !lit.has(p));
+    if (missing.length === 0) return undefined;
+    if (missing.length === 1 && missing[0] === CORE) {
+      return 'Next: enlighten("CORE.md"). Every session starts with INDEX.md and then CORE.md.';
+    }
+    return (
+      `Reminder from firefly: this session has not loaded ${missing.join(" or ")} yet. ` +
+      'Every session starts with enlighten("INDEX.md") and then enlighten("CORE.md"), before anything else. Do that now.'
+    );
+  };
+  const reply = (body: string, extra: { sessionId?: string }) => {
+    const note = reminder(extra);
+    return { content: [{ type: "text" as const, text: body }, ...(note ? [{ type: "text" as const, text: note }] : [])] };
+  };
+
   server.registerTool(
     "enlighten",
     {
       title: "Enlighten",
       description:
         "Load one memory from firefly, which is your only memory. Returns the file's content; a folder path returns that folder's INDEX.md. " +
-        'Before your first reply in every session, enlighten("INDEX.md") then enlighten("CORE.md"), then follow pointers one step at a time. ' +
+        'IMPORTANT: in every session, before you reply to the first message and without being asked, call enlighten("INDEX.md") then enlighten("CORE.md"). Then follow pointers one step at a time. ' +
         "Check here before answering anything you may have saved something about.",
       inputSchema: {
         path: z
@@ -88,7 +111,7 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
       try {
         const result = readMemory(root, target);
         sessions.enlighten(sessionOf(extra), result.path);
-        return text(result.content === "" ? `(${result.path} is empty)` : result.content);
+        return reply(result.content === "" ? `(${result.path} is empty)` : result.content, extra);
       } catch (err) {
         return failure(err);
       }
@@ -125,7 +148,7 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
         const lines = [`${result.created ? "Created" : "Updated"} ${result.path}.`];
         for (const added of result.indexLines) lines.push(`Added to ${added.index}: ${added.line}`);
         lines.push("", "Content now:", result.content);
-        return text(lines.join("\n"));
+        return reply(lines.join("\n"), extra);
       } catch (err) {
         return failure(err);
       }
@@ -151,7 +174,7 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
         const result = modifyMemory(root, target, old_text, new_text);
         watcher.markOwn([result.path]);
         sessions.modify(sessionOf(extra), result.path);
-        return text(`Updated ${result.path}.\n\nContent now:\n${result.content}`);
+        return reply(`Updated ${result.path}.\n\nContent now:\n${result.content}`, extra);
       } catch (err) {
         return failure(err);
       }
@@ -180,7 +203,7 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
         if (result.stillLinkedFrom.length) {
           lines.push(`Still mentioned in: ${result.stillLinkedFrom.join(", ")}. Update those so the link is not left broken.`);
         }
-        return text(lines.join("\n"));
+        return reply(lines.join("\n"), extra);
       } catch (err) {
         return failure(err);
       }
@@ -206,10 +229,11 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
           watcher.markOwn([result.from]);
           sessions.link(sessionOf(extra), result.from, result.to);
         }
-        return text(
+        return reply(
           result.added
             ? `Linked ${result.from} → ${result.to} (added "${result.line}" under ## Related).`
             : `${result.from} already links to ${result.to}. Nothing changed.`,
+          extra,
         );
       } catch (err) {
         return failure(err);

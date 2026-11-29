@@ -291,6 +291,11 @@ describe("MCP server", () => {
     // firefly presents itself as the agent's whole memory, in terms any agent can follow.
     expect(client.getInstructions()).toContain("Do not use any other memory");
     expect(client.getInstructions()).toContain("Before your first reply");
+    // The opening loads come first in what the agent reads, and are stated as unconditional.
+    const instructions = client.getInstructions() ?? "";
+    expect(instructions.indexOf("IMPORTANT: your first action in every session")).toBeLessThan(200);
+    expect(instructions).toContain("without being asked");
+    expect(tools.find((t) => t.name === "enlighten")?.description).toContain("without being asked");
     expect(client.getInstructions()).not.toMatch(/claude/i);
     expect(client.getInstructions()).toContain("modify()");
     expect(client.getInstructions()).toContain("delete()");
@@ -361,6 +366,32 @@ describe("MCP server", () => {
     // None of firefly's own changes are mistaken for edits made outside it.
     await new Promise((r) => setTimeout(r, 500));
     expect(server.sessions.events().some((e) => e.type === "external-edit")).toBe(false);
+  });
+
+  it("reminds a session that skipped its opening loads, in the reply to whatever it did call", async () => {
+    // Straight to a write, with nothing loaded: the reply carries the reminder.
+    const skipped = await call("write", { path: "peripheral/a.md", content: "x", summary: "a" });
+    expect(skipped.isError).toBe(false);
+    expect(skipped.text).toContain("Created peripheral/a.md.");
+    expect(skipped.text).toContain("Reminder from firefly: this session has not loaded INDEX.md or CORE.md yet.");
+
+    // Loading some other memory first gets the same reminder, after the memory's own content.
+    const other = await call("enlighten", { path: "peripheral/a.md" });
+    expect(other.text.startsWith("x\n")).toBe(true);
+    expect(other.text).toContain("has not loaded INDEX.md or CORE.md yet");
+
+    // INDEX.md points on to CORE.md; after both, replies are clean.
+    expect((await call("enlighten", { path: "INDEX.md" })).text).toContain('Next: enlighten("CORE.md")');
+    const core = await call("enlighten", { path: "CORE.md" });
+    expect(core.text).not.toMatch(/Reminder|Next:/);
+    for (const result of [
+      await call("enlighten", { path: "peripheral" }),
+      await call("modify", { path: "peripheral/a.md", old_text: "x", new_text: "y" }),
+      await call("link", { from: "peripheral/a.md", to: "CORE.md" }),
+      await call("delete", { path: "peripheral/a.md" }),
+    ]) {
+      expect(result.text).not.toMatch(/Reminder from firefly|Next: enlighten/);
+    }
   });
 
   it("returns tool errors, not crashes, for bad input", async () => {

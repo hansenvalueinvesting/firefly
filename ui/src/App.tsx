@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityLog } from "./ActivityLog";
 import { useFirefly } from "./api";
 import { Connect } from "./Connect";
@@ -60,6 +60,19 @@ export function App() {
     setSelected((current) => (current === path ? null : current));
   }, []);
 
+  // What the shown session has read, and when: the map lights each memory for a while after its read.
+  const reading = useMemo(() => {
+    const litAt = new Map<string, number>();
+    const trail: Array<{ from: string; to: string; at: number }> = [];
+    for (const event of session?.log ?? []) {
+      if (event.type !== "enlighten" || !event.path || event.session !== session?.id) continue;
+      const at = Date.parse(event.ts);
+      litAt.set(event.path, at);
+      if (event.from) trail.push({ from: event.from, to: event.path, at });
+    }
+    return { litAt, trail };
+  }, [session]);
+
   // Agents connected right now. If this page has lost firefly, it cannot vouch for any.
   const live = connected ? firefly.sessions.filter((s) => s.connected) : [];
   const anyConnected = live.length > 0;
@@ -88,9 +101,8 @@ export function App() {
     <>
       <MemoryMap
         graph={graph}
-        lit={session?.lit ?? []}
-        latest={session?.latest ?? null}
-        trail={session?.trail ?? []}
+        litAt={reading.litAt}
+        trail={reading.trail}
         flashes={firefly.flashes}
         selected={selected}
         focus={focus}

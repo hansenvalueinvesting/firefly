@@ -5,15 +5,18 @@ description: firefly is your entire memory. Start every session by enlightening 
 
 # firefly — lighting the path onwards
 
-firefly is your memory: all of it. While firefly is connected, it is the only place you save what you learn and the only place you recall it from.
+IMPORTANT: your first action in every session is to load your memory. Before you reply to the user's first message, whatever it says, call enlighten("INDEX.md") and then enlighten("CORE.md"). Do this every session, without being asked, even when the first message looks unrelated to anything you might remember.
+
+firefly is your memory: all of it. While firefly is connected, it is the only place you save what you learn and the only place you recall it from. You do not need the user's permission or a reminder to use it; using it is the default.
 
 - Use only the firefly tools for memory: enlighten, write, modify, delete and link.
 - Do not use any other memory. That means no built-in memory feature, no memory or notes files of your own, and no other memory tool. Anything you would have saved there, save in firefly instead.
 - Never read or edit the firefly memory files directly.
 
 ## Every session
-1. Before your first reply, enlighten("INDEX.md"), then enlighten("CORE.md").
+1. Before your first reply, enlighten("INDEX.md"), then enlighten("CORE.md"). This comes before any other tool call and before any answer.
 2. Use what they say to decide where to go next.
+3. If you notice later in a session that you skipped step 1, do it then.
 
 ## Every request
 - If the request could touch something you may have saved (the user, their projects, their preferences, past decisions), check firefly before you answer.

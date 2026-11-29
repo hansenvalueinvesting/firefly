@@ -74,7 +74,7 @@ For example, in Claude Code the whole step is one command:
 claude mcp add --scope user --transport http firefly http://localhost:7077/mcp
 ```
 
-That is all the setup there is. When an agent connects, firefly tells it how to use its memory, and to use firefly for all of its memory and nothing else.
+That is all the setup there is. When an agent connects, firefly tells it how to use its memory: load it at the start of every session without being asked, and use firefly for all of its memory and nothing else. If a session skips that opening step, firefly reminds the agent in the reply to whichever memory tool it uses next.
 
 **Moving an existing memory onto firefly.** If your agent already remembers things somewhere else, such as a built-in memory feature, a notes file or project instructions it keeps for itself, move them across so that firefly holds everything. There is no import step: once the agent is connected, ask it to do the move. For example:
 
@@ -127,10 +127,10 @@ You can also just ask your agent: "remember that we deploy every Friday", or "fo
 
 | On the map | Meaning |
 |---|---|
-| Dim dot | A memory the agent has not loaded in this session |
-| Amber glow | A memory the agent has loaded in this session |
-| Pulsing rings | The memory it loaded most recently |
-| Glowing line | The path the agent took from one memory to the next |
+| Dim dot | A memory nobody is reading right now |
+| Amber glow | A memory the agent is reading. It stays bright for a few seconds, then fades back to dim |
+| Pulsing rings | The memory it read most recently, while it is still lit |
+| Glowing line | The step the agent just took from one memory to the next. It fades with the memory it led to |
 | Green flash | A memory that was just written, changed or linked |
 | Rounded square | A folder |
 | Circle | A single memory |
@@ -155,6 +155,11 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 **Edits made outside firefly still work.** If you change a memory file directly, firefly notices and records it in the activity log as an outside edit.
 
 ## Change Log
+
+**0.1.2** — 29 November 2026.
+
+- firefly is firmer with agents about loading their memory at the start of every session: the instructions sent on connect put it first, and a session that skips it is reminded in the reply to its next memory tool call.
+- On the map, a memory's light now goes off a few seconds after it is read, instead of staying on for the whole session. The activity log still keeps the full history.
 
 **0.1.1** — 29 November 2026.
 

@@ -9,6 +9,28 @@ const GREEN = "#7CFFB2";
 /** People who ask their system for less motion get a still map: glow without movement. */
 const STILL = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/**
+ * A memory lights up when the agent reads it, stays bright while that read is
+ * fresh, then fades back to dim. The light means "being read now", not "was
+ * read at some point this session"; the activity log keeps the history.
+ */
+const HOLD_MS = 8000;
+const FADE_MS = 6000;
+/** How bright something enlightened at `at` is right now, from 1 (just read) to 0 (off). */
+const glowOf = (at: number | undefined): number => {
+  if (at === undefined) return 0;
+  const age = Date.now() - at;
+  if (age < HOLD_MS) return 1;
+  return Math.max(0, 1 - (age - HOLD_MS) / FADE_MS);
+};
+/** A colour part-way from one hex colour to another. */
+const mix = (from: string, to: string, t: number) => {
+  const a = parseInt(from.slice(1), 16);
+  const b = parseInt(to.slice(1), 16);
+  const part = (shift: number) => Math.round(((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * t);
+  return `rgb(${part(16)}, ${part(8)}, ${part(0)})`;
+};
+
 type MapNode = GraphNode & { x?: number; y?: number; fx?: number; fy?: number };
 type MapLink = { source: string | MapNode; target: string | MapNode; type: "hierarchy" | "reference" };
 
@@ -22,12 +44,11 @@ const radiusOf = (node: GraphNode) => (node.root ? 9 : node.kind === "core" ? 7.
 
 interface Props {
   graph: Graph;
-  /** Lit nodes, oldest first */
-  lit: string[];
+  /** When each memory was last enlightened in the session shown (ms since 1970) */
+  litAt: Map<string, number>;
   /** The most recent enlighten: this node pulses */
-  latest: string | null;
-  /** Lit edges in the order the agent travelled them */
-  trail: TrailEdge[];
+  /** The steps the agent took, each with when it happened */
+  trail: Array<TrailEdge & { at: number }>;
   flashes: MutableRefObject<Map<string, number>>;
   /** The node open in the reader */
   selected?: string | null;
@@ -36,7 +57,7 @@ interface Props {
   onSelect?: (id: string) => void;
 }
 
-export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null, focus = 0, onSelect }: Props) {
+export function MemoryMap({ graph, litAt, trail, flashes, selected = null, focus = 0, onSelect }: Props) {
   const fg = useRef<ForceGraphMethods<MapNode, MapLink> | undefined>(undefined);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const hovered = useRef<string | null>(null);
@@ -87,17 +108,35 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
 
   // Lit state lives in refs: the canvas reads it every frame without React re-rendering.
   const view = useRef({
-    lit: new Set<string>(),
+    litAt: new Map<string, number>(),
     latest: null as string | null,
-    order: new Map<string, number>(),
-    trail: [] as TrailEdge[],
+    /** edge → when the agent last travelled it */
+    edgeAt: new Map<string, number>(),
+    newestEdge: null as string | null,
+    trail: [] as Array<TrailEdge & { at: number }>,
     selected: null as string | null,
   });
   useEffect(() => {
-    const order = new Map<string, number>();
-    trail.forEach((edge, i) => order.set(edgeKey(edge.from, edge.to), i));
-    view.current = { lit: new Set(lit), latest, order, trail, selected };
-  }, [lit, latest, trail, selected]);
+    const edgeAt = new Map<string, number>();
+    for (const edge of trail) edgeAt.set(edgeKey(edge.from, edge.to), edge.at);
+    let latest: string | null = null;
+    let latestAt = -Infinity;
+    for (const [id, at] of litAt) {
+      if (at >= latestAt) {
+        latest = id;
+        latestAt = at;
+      }
+    }
+    const last = trail[trail.length - 1];
+    view.current = {
+      litAt,
+      latest,
+      edgeAt,
+      newestEdge: last ? edgeKey(last.from, last.to) : null,
+      trail,
+      selected,
+    };
+  }, [litAt, trail, selected]);
 
   // Bring the selected node into view when asked (a log entry or a [[link]] was clicked).
   useEffect(() => {
@@ -128,21 +167,16 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
     return () => clearTimeout(timer);
   }, [data]);
 
-  /** How bright a lit edge is: the newest step is brightest, older steps fade a little. */
-  const trailStrength = (index: number) => {
-    const total = view.current.trail.length;
-    return total <= 1 ? 1 : 0.45 + 0.55 * (index / (total - 1));
-  };
-
+  /** A step the agent took recently: it glows, then fades with the memory it led to. */
   const drawLitLine = (
     ctx: CanvasRenderingContext2D,
     a: { x: number; y: number },
     b: { x: number; y: number },
-    index: number,
+    strength: number,
+    newest: boolean,
     scale: number,
     dashed: boolean,
   ) => {
-    const strength = trailStrength(index);
     ctx.save();
     ctx.lineCap = "round";
     ctx.setLineDash(dashed ? [4 / scale, 4 / scale] : []);
@@ -159,9 +193,9 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
     ctx.restore();
 
     // A spark travels along the newest step, showing which way the agent went.
-    if (index === view.current.trail.length - 1 && !STILL) {
+    if (newest && !STILL) {
       const t = (performance.now() % 1600) / 1600;
-      ctx.fillStyle = rgba("#FFE3B0", 1);
+      ctx.fillStyle = rgba("#FFE3B0", strength);
       ctx.beginPath();
       ctx.arc(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 2, 0, Math.PI * 2);
       ctx.fill();
@@ -176,11 +210,8 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
     const b = { x: target.x, y: target.y };
     const reference = link.type === "reference";
 
-    const index = view.current.order.get(edgeKey(source.id, target.id));
-    if (index !== undefined) {
-      drawLitLine(ctx, a, b, index, scale, false);
-      return;
-    }
+    const key = edgeKey(source.id, target.id);
+    const strength = glowOf(view.current.edgeAt.get(key));
     ctx.save();
     ctx.strokeStyle = rgba(DIM, reference ? 0.7 : 0.95);
     ctx.lineWidth = reference ? 0.5 : 0.9;
@@ -190,6 +221,8 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
     ctx.restore();
+    // The plain line stays underneath, so a fading step settles back into it.
+    if (strength > 0) drawLitLine(ctx, a, b, strength, key === view.current.newestEdge, scale, false);
   }, []);
 
   /** Steps that follow no drawn edge (a jump straight from the root) get their own dashed line. */
@@ -197,16 +230,17 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
     (ctx: CanvasRenderingContext2D, scale: number) => {
       const drawn = new Set(data.links.map((l) => edgeKey(idOf(l.source), idOf(l.target))));
       const seen = new Set<string>();
-      view.current.trail.forEach((edge, i) => {
+      for (const edge of view.current.trail) {
         const key = edgeKey(edge.from, edge.to);
-        if (drawn.has(key) || seen.has(key)) return;
+        if (drawn.has(key) || seen.has(key)) continue;
         seen.add(key);
+        const strength = glowOf(view.current.edgeAt.get(key));
+        if (strength === 0) continue;
         const from = known.current.get(edge.from);
         const to = known.current.get(edge.to);
-        if (from?.x === undefined || from.y === undefined || to?.x === undefined || to.y === undefined) return;
-        const index = view.current.order.get(key) ?? i;
-        drawLitLine(ctx, { x: from.x, y: from.y }, { x: to.x, y: to.y }, index, scale, true);
-      });
+        if (from?.x === undefined || from.y === undefined || to?.x === undefined || to.y === undefined) continue;
+        drawLitLine(ctx, { x: from.x, y: from.y }, { x: to.x, y: to.y }, strength, key === view.current.newestEdge, scale, true);
+      }
     },
     [data],
   );
@@ -229,8 +263,9 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
     const y = node.y ?? 0;
     const r = radiusOf(node);
     const now = performance.now();
-    const isLit = view.current.lit.has(node.id);
-    const isLatest = view.current.latest === node.id;
+    const glow = glowOf(view.current.litAt.get(node.id));
+    const isLit = glow > 0;
+    const isLatest = isLit && view.current.latest === node.id;
     const isHovered = hovered.current === node.id;
     const isSelected = view.current.selected === node.id;
 
@@ -251,13 +286,13 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
       ctx.fill();
     };
 
-    if (isLit) halo(AMBER, r * (isLatest ? 4.4 : 3.4), isLatest ? 0.42 : 0.3);
+    if (isLit) halo(AMBER, r * (isLatest ? 4.4 : 3.4), (isLatest ? 0.42 : 0.3) * glow);
 
     if (isLatest) {
       // The most recent enlighten: rings breathe outward.
       for (const offset of [0, 0.5]) {
         const t = STILL ? 0.25 + offset * 0.7 : (now / 1800 + offset) % 1;
-        ctx.strokeStyle = rgba(AMBER, 0.55 * (1 - t));
+        ctx.strokeStyle = rgba(AMBER, 0.55 * (1 - t) * glow);
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.arc(x, y, r + 2 + t * r * 2.6, 0, Math.PI * 2);
@@ -275,7 +310,7 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
     }
 
     shape(ctx, node, r);
-    ctx.fillStyle = isLit ? AMBER : isHovered ? "#565663" : DIM;
+    ctx.fillStyle = isLit ? mix(DIM, AMBER, glow) : isHovered ? "#565663" : DIM;
     ctx.fill();
     if (flash > 0) {
       shape(ctx, node, r);
@@ -284,7 +319,7 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
     }
 
     if (node.kind === "core") {
-      ctx.strokeStyle = isLit ? rgba(AMBER, 0.75) : rgba("#6A6A78", 0.9);
+      ctx.strokeStyle = isLit ? mix("#6A6A78", AMBER, glow) : rgba("#6A6A78", 0.9);
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(x, y, r + 2.6, 0, Math.PI * 2);
@@ -310,10 +345,10 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
     // Names: always for lit, flashing and hovered nodes; for the rest unless zoomed far out.
     if (isLit || isHovered || isSelected || flash > 0 || scale > 1.05) {
       const fontSize = Math.max(10 / scale, 3.2);
-      ctx.font = `${isLit || isHovered ? 600 : 400} ${fontSize}px system-ui, sans-serif`;
+      ctx.font = `${glow > 0.4 || isHovered ? 600 : 400} ${fontSize}px system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.fillStyle = flash > 0 ? GREEN : isLit ? "#FFDCA8" : isHovered ? "#E4E4EA" : "#8A8A96";
+      ctx.fillStyle = flash > 0 ? GREEN : isLit ? mix("#8A8A96", "#FFDCA8", glow) : isHovered ? "#E4E4EA" : "#8A8A96";
       ctx.fillText(node.label, x, y + r + 4);
     }
   }, [flashes]);
