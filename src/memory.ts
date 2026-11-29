@@ -690,3 +690,148 @@ export function deleteMemory(root: string, input: unknown, trash: string): Delet
 
   return { path: target.rel, trashedTo, removedLines, stillLinkedFrom, touched };
 }
+
+// -------------------------------------------------------------------- move
+
+export interface MoveResult {
+  from: string;
+  to: string;
+  /** Index lines firefly added for the memory's new place (and any new folders). */
+  indexLines: IndexLine[];
+  /** Other memories whose [[links]] were rewritten to follow the move. */
+  relinked: string[];
+  /** Every file this move changed or created, not counting the one removed. */
+  touched: string[];
+}
+
+/**
+ * Move one memory to a new place, keeping the memory whole: its entry leaves
+ * the old folder's INDEX.md and joins the new one with the same summary,
+ * missing folders are created, and [[links]] to it elsewhere are rewritten.
+ *
+ * `to` may be a full path ending in .md, or a folder, in which case the file
+ * keeps its name. Folders themselves and the permanent files do not move.
+ */
+export function moveMemory(root: string, fromInput: unknown, toInput: unknown): MoveResult {
+  const before = listFiles(root);
+  const from = resolvePath(root, fromInput);
+  if (!before.includes(from.rel)) throw new MemoryNotFoundError(from.rel, nearestPaths(from.rel, before));
+  if (PERMANENT.has(from.rel)) throw new MemoryInputError(`${from.rel} is part of every session and stays where it is.`);
+  if (baseName(from.rel) === INDEX) {
+    throw new MemoryInputError("A folder's INDEX.md does not move. Move the memories inside the folder instead.");
+  }
+
+  // A destination without .md is a folder: the memory keeps its file name.
+  const wanted = normalizePath(toInput);
+  const to = resolvePath(root, wanted.endsWith(".md") ? wanted : `${wanted ? `${wanted}/` : ""}${baseName(from.rel)}`);
+  if (to.rel === from.rel) throw new MemoryInputError("That is where the memory already is.");
+  if (baseName(to.rel) === INDEX) throw new MemoryInputError("A memory cannot become a folder's INDEX.md.");
+  if (fs.existsSync(to.abs)) {
+    throw new MemoryInputError(`There is already a memory at "${to.rel}". Choose another name, or merge the two.`);
+  }
+
+  // Before anything changes: the memory's summary, and every link that points at it.
+  const pointsHere = (link: string) => {
+    const resolved = resolveLink(link, before);
+    return resolved.ok && resolved.path === from.rel;
+  };
+  const oldIndex = indexPathOf(parentFolder(from.rel));
+  let summary = "";
+  if (before.includes(oldIndex)) {
+    for (const line of fs.readFileSync(absOf(root, oldIndex), "utf8").split("\n")) {
+      const bullet = LINK_BULLET.exec(line);
+      if (bullet?.[2] && pointsHere((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim())) {
+        summary = bullet[2].replace(/^\s+[—–-]\s/, "").trim();
+        break;
+      }
+    }
+  }
+  const linking = before.filter(
+    (file) => file !== from.rel && extractLinks(fs.readFileSync(absOf(root, file), "utf8")).some(pointsHere),
+  );
+
+  // Put the memory in its new place (this creates folders and index entries), then take the old file away.
+  const content = fs.readFileSync(from.abs, "utf8");
+  // The old file goes first so the new index entry can use the memory's plain name.
+  fs.rmSync(from.abs);
+  let written: WriteResult;
+  try {
+    written = writeMemory(root, to.rel, content, summary || baseName(from.rel).replace(/\.md$/, ""));
+  } catch (err) {
+    fs.writeFileSync(from.abs, content); // put it back: a failed move must lose nothing
+    throw err;
+  }
+
+  // Now follow the move everywhere else.
+  const after = listFiles(root);
+  const newName = linkNameFor(to.rel, after);
+  const touched = new Set(written.touched);
+  const relinked: string[] = [];
+  for (const file of linking) {
+    const abs = absOf(root, file);
+    const current = fs.readFileSync(abs, "utf8");
+    const lines = current.split("\n").filter((line) => {
+      // The old folder's index loses its entry; the new folder's index already has one.
+      if (file !== oldIndex) return true;
+      const bullet = LINK_BULLET.exec(line);
+      return !(bullet && pointsHere((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim()));
+    });
+    const next = lines
+      .join("\n")
+      .replace(/\[\[([^\[\]\n]+?)\]\]/g, (whole, inner: string) => {
+        const target = (inner.split("|")[0] ?? "").split("#")[0]!.trim();
+        if (!pointsHere(target)) return whole;
+        // Keep any "#heading" or "|alias" the link carried.
+        const rest = inner.slice(inner.indexOf(target) + target.length);
+        return `[[${newName}${rest}]]`;
+      });
+    if (next !== current) {
+      fs.writeFileSync(abs, next);
+      touched.add(file);
+      if (file !== oldIndex) relinked.push(file);
+    }
+  }
+
+  return { from: from.rel, to: to.rel, indexLines: written.indexLines, relinked, touched: [...touched] };
+}
+
+// ------------------------------------------------------------------ review
+
+/** Where firefly keeps track of when the memory was last reviewed. The app's, not memory. */
+export function reviewFile(home: string): string {
+  return path.join(home, "review.json");
+}
+
+/**
+ * The whole memory at a glance, for a review: every folder with what its
+ * index says is in it, plus anything the index has missed.
+ */
+export function memoryOverview(root: string): string {
+  const files = listFiles(root);
+  const folders = foldersOf(files);
+  const memories = files.filter((f) => baseName(f) !== INDEX);
+  const out: string[] = [`${memories.length} memories in ${folders.length} ${folders.length === 1 ? "folder" : "folders"}.`, ""];
+
+  for (const folder of folders) {
+    const index = indexPathOf(folder);
+    const inside = files.filter((f) => parentFolder(f) === folder && baseName(f) !== INDEX);
+    const subfolders = folders.filter((f) => f && parentFolder(f) === folder);
+    out.push(`${folder ? `${folder}/` : "(top level)"} — ${inside.length + subfolders.length} things`);
+
+    const listed = new Set<string>();
+    if (files.includes(index)) {
+      for (const line of fs.readFileSync(absOf(root, index), "utf8").split("\n")) {
+        const bullet = LINK_BULLET.exec(line);
+        if (!bullet) continue;
+        const resolved = resolveLink((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim(), files);
+        if (resolved.ok) listed.add(resolved.path);
+        out.push(`  ${line.trim()}`);
+      }
+    }
+    for (const file of inside) {
+      if (!listed.has(file)) out.push(`  - ${file} (not listed in ${index})`);
+    }
+    out.push("");
+  }
+  return out.join("\n").trimEnd();
+}

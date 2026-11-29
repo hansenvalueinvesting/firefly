@@ -104,6 +104,7 @@ If the button says "Disconnected" while your agent is open, either no session ha
 │       └── ...
 ├── activity-log.md       everything that has happened, as a readable table
 ├── stats.json            how many enlightens are waiting to be added to the global count
+├── review.json           when the memory was last reviewed
 └── trash/                deleted memories, kept in case one was deleted by mistake
 ```
 
@@ -111,7 +112,7 @@ Each folder has an `INDEX.md` listing what is inside it, and memories point to e
 
 **The agent loads only the path it needs.** At the start of a session it loads `INDEX.md` and `CORE.md`, then follows pointers one step at a time (index, then folder index, then file) and stops as soon as it has what the task needs. Loading a memory is called *enlightening* it.
 
-**The agent has five tools.** It touches memory only through them, which is how the map sees everything:
+**The agent has seven tools.** It touches memory only through them, which is how the map sees everything:
 
 | Tool | What it does |
 |---|---|
@@ -119,9 +120,13 @@ Each folder has an `INDEX.md` listing what is inside it, and memories point to e
 | `write` | Create a memory, or replace all of one. firefly adds a new memory to its folder's index |
 | `modify` | Change part of a memory |
 | `delete` | Remove a memory. firefly takes it out of its folder's index and tells the agent what else still mentions it |
+| `move` | Move a memory to another folder, or rename it. firefly updates both indexes and any links to it |
+| `review` | Look over the whole memory in one go, to sort it |
 | `link` | Connect two related memories |
 
 You can also just ask your agent: "remember that we deploy every Friday", or "forget the old deploy schedule."
+
+**The agent keeps its memory sorted.** From time to time it reviews the whole memory and groups memories that naturally belong together, such as everything about one project or one person, into a folder named for what they share. There is no size at which a folder must be split: unrelated memories stay where they are, however many there are. firefly suggests a review after ten new memories have been saved, and the agent does it once it has finished what you asked. You can also ask for one: "review your memory and tidy it."
 
 **The map shows it live.**
 
@@ -155,6 +160,11 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 **Edits made outside firefly still work.** If you change a memory file directly, firefly notices and records it in the activity log as an outside edit.
 
 ## Change Log
+
+**0.2.0** — 29 November 2026.
+
+- The agent keeps its memory sorted. A new `review` tool shows the whole memory at a glance, and firefly suggests a review after ten new memories. The agent groups memories that naturally belong together and leaves unrelated ones alone; there is no fixed limit on how much a folder holds.
+- A new `move` tool moves or renames a memory, updating both folders' indexes and any links to it.
 
 **0.1.2** — 29 November 2026.
 

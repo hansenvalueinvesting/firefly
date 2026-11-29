@@ -27,7 +27,17 @@ export interface TrailEdge {
 export interface FireflyEvent {
   ts: string;
   session: string | null;
-  type: "session-start" | "session-end" | "enlighten" | "write" | "modify" | "delete" | "link" | "external-edit";
+  type:
+    | "session-start"
+    | "session-end"
+    | "enlighten"
+    | "write"
+    | "modify"
+    | "delete"
+    | "move"
+    | "review"
+    | "link"
+    | "external-edit";
   /** Set when a person did this from the map. */
   actor?: "user";
   path?: string;
@@ -176,6 +186,7 @@ export function useFirefly(): FireflyData {
         event.type === "write" ||
         event.type === "modify" ||
         event.type === "delete" ||
+        event.type === "move" ||
         event.type === "link" ||
         event.type === "external-edit";
       if (changesGraph) void loadGraph();
@@ -187,7 +198,12 @@ export function useFirefly(): FireflyData {
       }
       const mine = event.session === shown.current;
       // What the shown session changed flashes green, and so does what you change yourself.
-      const flashes_ = event.type === "write" || event.type === "modify" || event.type === "link" || event.type === "delete";
+      const flashes_ =
+        event.type === "write" ||
+        event.type === "modify" ||
+        event.type === "link" ||
+        event.type === "delete" ||
+        event.type === "move";
       if (flashes_ && (mine || event.actor === "user")) {
         // A deleted memory has no node left to flash; the indexes that lost its entry do.
         const changed = event.type === "delete" ? (event.indexes ?? []) : [event.path, event.to, ...(event.indexes ?? [])];

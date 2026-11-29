@@ -147,6 +147,8 @@ describe("session state", () => {
       { ts: "2026-11-29T05:00:05.000Z", session: null, type: "external-edit", path: "CORE.md", change: "remove" },
       { ts: "2026-11-29T05:00:06.000Z", session: "s1", type: "modify", path: "CORE.md" },
       { ts: "2026-11-29T05:00:07.000Z", session: "s1", type: "delete", path: "x/y.md", indexes: ["x/INDEX.md"] },
+      { ts: "2026-11-29T05:00:07.500Z", session: "s1", type: "move", path: "x/y.md", from: "y.md", indexes: ["x/INDEX.md", "INDEX.md"] },
+      { ts: "2026-11-29T05:00:07.800Z", session: "s1", type: "review" },
       { ts: "2026-11-29T05:00:08.000Z", session: null, actor: "user", type: "modify", path: "CORE.md" },
       { ts: "2026-11-29T05:00:09.000Z", session: null, actor: "user", type: "delete", path: "x/z.md" },
     ];

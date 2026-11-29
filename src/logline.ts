@@ -12,6 +12,8 @@ const ICONS: Record<FireflyEvent["type"], string> = {
   write: "✎",
   modify: "✐",
   delete: "✕",
+  move: "➜",
+  review: "☰",
   link: "↔",
   "external-edit": "!",
 };
@@ -45,6 +47,8 @@ const TYPE_COLORS: Record<FireflyEvent["type"], readonly [number, number, number
   write: GREEN,
   modify: GREEN,
   delete: RED,
+  move: GREEN,
+  review: MUTED,
   link: GREEN,
   "external-edit": RED,
 };
@@ -70,6 +74,10 @@ function describe(event: FireflyEvent): string {
       return `${event.path} (changed)`;
     case "delete":
       return `${event.path} (deleted)`;
+    case "move":
+      return `${event.from} → ${event.path}`;
+    case "review":
+      return "looked over the whole memory";
     case "link":
       return `${event.path} → ${event.to}`;
     case "external-edit":

@@ -14,7 +14,9 @@ import {
   linkMemory,
   listFiles,
   memoryRoot,
+  memoryOverview,
   modifyMemory,
+  moveMemory,
   readMemory,
   trashDir,
   writeMemory,
@@ -263,6 +265,82 @@ describe("delete", () => {
   });
 });
 
+describe("move", () => {
+  beforeEach(() => {
+    writeMemory(root, "peripheral/atlas-app.md", "# Atlas\n\nLogin is in [[atlas-auth]].\n", "The Atlas app");
+    writeMemory(root, "peripheral/atlas-auth.md", "# Atlas login\n", "How Atlas login works");
+    writeMemory(root, "peripheral/outage.md", "Token refresh failed. See [[atlas-auth|the login notes]] and [[atlas-auth#Gotchas]].\n", "The outage");
+    writeMemory(root, "peripheral/reading-list.md", "# Reading\n", "Books to read");
+  });
+
+  it("moves a memory into a folder, carrying its index entry and summary with it", () => {
+    const result = moveMemory(root, "peripheral/atlas-auth.md", "peripheral/atlas");
+    expect(result).toMatchObject({ from: "peripheral/atlas-auth.md", to: "peripheral/atlas/atlas-auth.md" });
+    expect(listFiles(root)).toContain("peripheral/atlas/atlas-auth.md");
+    expect(listFiles(root)).not.toContain("peripheral/atlas-auth.md");
+
+    expect(read("peripheral/atlas/INDEX.md")).toBe("# Atlas\n\n- [[atlas-auth]] — How Atlas login works\n");
+    expect(read("peripheral/INDEX.md")).not.toContain("[[atlas-auth]]");
+    expect(read("peripheral/INDEX.md")).toContain("- [[atlas]] — How Atlas login works (folder)");
+    expect(read("peripheral/atlas/atlas-auth.md")).toBe("# Atlas login\n");
+    // Links elsewhere still lead to it, and nothing on the map is broken.
+    expect(buildGraph(root).broken).toEqual([]);
+    expect(buildGraph(root).edges).toContainEqual({
+      source: "peripheral/atlas-app.md",
+      target: "peripheral/atlas/atlas-auth.md",
+      type: "reference",
+    });
+  });
+
+  it("rewrites links when the memory is renamed, keeping aliases and headings", () => {
+    const result = moveMemory(root, "peripheral/atlas-auth.md", "peripheral/atlas/login.md");
+    expect(result.relinked.sort()).toEqual(["peripheral/atlas-app.md", "peripheral/outage.md"]);
+    expect(read("peripheral/atlas-app.md")).toContain("Login is in [[login]].");
+    expect(read("peripheral/outage.md")).toBe("Token refresh failed. See [[login|the login notes]] and [[login#Gotchas]].\n");
+    expect(read("peripheral/atlas/INDEX.md")).toContain("- [[login]] — How Atlas login works");
+    expect(buildGraph(root).broken).toEqual([]);
+  });
+
+  it("groups several memories into one folder", () => {
+    moveMemory(root, "peripheral/atlas-app.md", "peripheral/atlas");
+    moveMemory(root, "peripheral/atlas-auth.md", "peripheral/atlas");
+    expect(read("peripheral/atlas/INDEX.md")).toBe(
+      "# Atlas\n\n- [[atlas-app]] — The Atlas app\n- [[atlas-auth]] — How Atlas login works\n",
+    );
+    expect(read("peripheral/INDEX.md").match(/\[\[atlas\]\]/g)).toHaveLength(1);
+    expect(read("peripheral/INDEX.md")).toContain("[[reading-list]]");
+    expect(buildGraph(root).broken).toEqual([]);
+  });
+
+  it("refuses moves that would lose or break something, and changes nothing", () => {
+    const before = listFiles(root);
+    expect(() => moveMemory(root, "peripheral/atlas-auth.md", "peripheral/atlas-app.md")).toThrow(/already a memory/);
+    expect(() => moveMemory(root, "peripheral/atlas-auth.md", "peripheral")).toThrow(/already is/);
+    expect(() => moveMemory(root, "CORE.md", "peripheral")).toThrow(/stays where it is/);
+    expect(() => moveMemory(root, "peripheral/INDEX.md", "peripheral/x/INDEX.md")).toThrow(MemoryInputError);
+    expect(() => moveMemory(root, "peripheral/nope.md", "peripheral/atlas")).toThrow(MemoryNotFoundError);
+    expect(() => moveMemory(root, "peripheral/atlas-auth.md", "../outside")).toThrow(MemoryPathError);
+    expect(listFiles(root)).toEqual(before);
+    expect(read("peripheral/atlas-auth.md")).toBe("# Atlas login\n");
+  });
+});
+
+describe("review", () => {
+  it("shows the whole memory at a glance, including what an index has missed", () => {
+    writeMemory(root, "peripheral/atlas/app.md", "x", "The Atlas app");
+    writeMemory(root, "peripheral/reading-list.md", "x", "Books to read");
+    fs.writeFileSync(path.join(root, "peripheral", "stray.md"), "added by hand");
+
+    const overview = memoryOverview(root);
+    expect(overview).toContain("4 memories in 3 folders.");
+    expect(overview).toContain("peripheral/ — 3 things");
+    expect(overview).toContain("  - [[reading-list]] — Books to read");
+    expect(overview).toContain("  - peripheral/stray.md (not listed in peripheral/INDEX.md)");
+    expect(overview).toContain("peripheral/atlas/ — 1 things");
+    expect(overview).toContain("  - [[app]] — The Atlas app");
+  });
+});
+
 describe("MCP server", () => {
   let server: RunningServer;
   let client: Client;
@@ -287,7 +365,9 @@ describe("MCP server", () => {
     expect(client.getInstructions()).toContain('enlighten("INDEX.md"), then enlighten("CORE.md")');
     expect(client.getInstructions()).not.toContain("name: firefly");
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["delete", "enlighten", "link", "modify", "write"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["delete", "enlighten", "link", "modify", "move", "review", "write"]);
+    // Sorting is by what naturally belongs together, never by a size limit.
+    expect(client.getInstructions()).toContain("There is no size at which a folder must be split");
     // firefly presents itself as the agent's whole memory, in terms any agent can follow.
     expect(client.getInstructions()).toContain("Do not use any other memory");
     expect(client.getInstructions()).toContain("Before your first reply");
@@ -392,6 +472,56 @@ describe("MCP server", () => {
     ]) {
       expect(result.text).not.toMatch(/Reminder from firefly|Next: enlighten/);
     }
+  });
+
+  it("asks for a review after enough new memories, and lets the agent sort by what belongs together", async () => {
+    await call("enlighten", { path: "INDEX.md" });
+    await call("enlighten", { path: "CORE.md" });
+    const names = [
+      "atlas-app", "atlas-auth", "atlas-pricing", "reading-list", "team",
+      "writing-style", "deploy", "tooling", "billing", "newsletter",
+    ];
+    const replies = [];
+    for (const name of names) {
+      replies.push(await call("write", { path: `peripheral/${name}.md`, content: `# ${name}\n`, summary: `About ${name}` }));
+    }
+    // Nothing is said until there is enough to sort; then it is said once.
+    expect(replies.slice(0, 9).every((r) => !r.text.includes("review"))).toBe(true);
+    expect(replies[9]!.text).toContain("A memory review is due: 10 new memories have been saved since the last one.");
+    expect(replies[9]!.text).toContain("Once you have finished what the user asked");
+    const ninth = await call("write", { path: "peripheral/clients.md", content: "x", summary: "Clients" });
+    expect(ninth.text).not.toContain("review is due");
+
+    // A new session hears about it when it opens, after CORE.md.
+    const later = new Client({ name: "later", version: "1" });
+    await later.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
+    const text = async (name: string, args: Record<string, unknown>) =>
+      ((await later.callTool({ name, arguments: args })).content as Array<{ text: string }>).map((c) => c.text).join("\n");
+    expect(await text("enlighten", { path: "INDEX.md" })).not.toContain("review is due");
+    expect(await text("enlighten", { path: "CORE.md" })).toContain("A memory review is due: 11 new memories");
+
+    // The review shows everything, says how to sort, and never names a size limit.
+    const overview = await text("review", {});
+    expect(overview).toContain("12 memories in 2 folders."); // eleven new ones and CORE.md
+    expect(overview).toContain("- [[atlas-pricing]] — About atlas-pricing");
+    expect(overview).toContain("Do not force it. Memories that are unrelated stay where they are, however many there are.");
+
+    // The agent groups the three that belong together and leaves the rest.
+    for (const name of ["atlas-app", "atlas-auth", "atlas-pricing"]) {
+      expect(await text("move", { from: `peripheral/${name}.md`, to: "peripheral/atlas" })).toContain(`→ peripheral/atlas/${name}.md.`);
+    }
+    expect(read("peripheral/atlas/INDEX.md").match(/^- /gm)).toHaveLength(3);
+    expect(read("peripheral/INDEX.md").match(/^- /gm)).toHaveLength(9); // eight loose memories and the atlas folder
+    expect(buildGraph(root).broken).toEqual([]);
+
+    // Once reviewed, firefly stops asking until more has been saved.
+    expect(await text("enlighten", { path: "CORE.md" })).not.toContain("review is due");
+    expect(server.sessions.events().filter((e) => e.type === "review" || e.type === "move").map((e) => e.type)).toEqual([
+      "review", "move", "move", "move",
+    ]);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(server.sessions.events().some((e) => e.type === "external-edit")).toBe(false);
+    await later.close();
   });
 
   it("returns tool errors, not crashes, for bad input", async () => {

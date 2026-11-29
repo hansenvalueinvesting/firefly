@@ -375,6 +375,7 @@ button.log-row:hover {
 }
 
 .log-icon.write,
+.log-icon.move,
 .log-icon.modify,
 .log-icon.link {
   color: var(--green);

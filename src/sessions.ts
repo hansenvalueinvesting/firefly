@@ -17,6 +17,8 @@ export type EventType =
   | "write"
   | "modify"
   | "delete"
+  | "move"
+  | "review"
   | "link"
   | "external-edit";
 
@@ -29,7 +31,7 @@ export interface FireflyEvent {
   type: EventType;
   /** The memory file the event is about. */
   path?: string;
-  /** enlighten: where the agent came from (the lit trail edge runs from → path). */
+  /** enlighten: where the agent came from (the lit trail edge runs from → path). move: where the memory was. */
   from?: string;
   /** link: the memory that `path` now points to. */
   to?: string;
@@ -123,6 +125,8 @@ const TYPES = new Set<string>([
   "write",
   "modify",
   "delete",
+  "move",
+  "review",
   "link",
   "external-edit",
 ]);
@@ -247,6 +251,16 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
       path: target,
       ...(alsoChanged.length ? { indexes: alsoChanged } : {}),
     });
+  }
+
+  /** A memory was moved from one place to another. */
+  move(session: string, from: string, to: string, alsoChanged: string[]): FireflyEvent {
+    return this.record({ session, type: "move", path: to, from, ...(alsoChanged.length ? { indexes: alsoChanged } : {}) });
+  }
+
+  /** The agent looked over the whole memory to sort it. */
+  review(session: string): FireflyEvent {
+    return this.record({ session, type: "review" });
   }
 
   link(session: string, from: string, to: string): FireflyEvent {

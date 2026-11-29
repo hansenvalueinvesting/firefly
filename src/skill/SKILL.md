@@ -9,7 +9,7 @@ IMPORTANT: your first action in every session is to load your memory. Before you
 
 firefly is your memory: all of it. While firefly is connected, it is the only place you save what you learn and the only place you recall it from. You do not need the user's permission or a reminder to use it; using it is the default.
 
-- Use only the firefly tools for memory: enlighten, write, modify, delete and link.
+- Use only the firefly tools for memory: enlighten, write, modify, delete, link, move and review.
 - Do not use any other memory. That means no built-in memory feature, no memory or notes files of your own, and no other memory tool. Anything you would have saved there, save in firefly instead.
 - Never read or edit the firefly memory files directly.
 
@@ -36,6 +36,12 @@ firefly is your memory: all of it. While firefly is connected, it is the only pl
 - CORE.md holds only what you need in almost every session. Keep it short.
 - Give every new file a one-line summary. It becomes the file's INDEX entry.
 - Use link() when two memories relate.
+
+## Keeping memory organised
+- From time to time, review your memory and sort it. firefly tells you when a review is due. Do it once you have finished what the user asked, not before, and without being asked.
+- In a review, call review() to see the whole memory, then group memories that naturally belong together (the same project, person, place or kind of thing) into a subfolder named for what they share, using move().
+- Do not force it. There is no size at which a folder must be split: unrelated memories stay where they are, however many there are. A folder is for a natural group of three or more.
+- A review is also the time to merge duplicates, fix summaries that no longer fit, and delete what is obsolete.
 
 ## Removing memory
 - Use delete() for a memory that is wrong or no longer needed. If part of it is still true, modify it instead.

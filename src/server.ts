@@ -26,12 +26,16 @@ import {
   packageRoot,
   legacyLogFile,
   logFile,
+  memoryOverview,
   modifyMemory,
+  moveMemory,
   readMemory,
+  reviewFile,
   statsFile,
   trashDir,
   writeMemory,
 } from "./memory.js";
+import { ReviewClock } from "./review.js";
 import { Sessions, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
 import { MemoryWatcher } from "./watcher.js";
@@ -62,7 +66,13 @@ const failure = (err: unknown) => ({
 });
 
 /** One MCP server per agent session, all sharing the same memory folder. */
-function createMcpServer(root: string, trash: string, sessions: Sessions, watcher: MemoryWatcher): McpServer {
+function createMcpServer(
+  root: string,
+  trash: string,
+  sessions: Sessions,
+  watcher: MemoryWatcher,
+  reviews: ReviewClock,
+): McpServer {
   const server = new McpServer(
     { name: "firefly", title: "firefly", version: packageVersion() },
     { instructions: loadInstructions() },
@@ -87,10 +97,16 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
       'Every session starts with enlighten("INDEX.md") and then enlighten("CORE.md"), before anything else. Do that now.'
     );
   };
-  const reply = (body: string, extra: { sessionId?: string }) => {
-    const note = reminder(extra);
-    return { content: [{ type: "text" as const, text: body }, ...(note ? [{ type: "text" as const, text: note }] : [])] };
+  const reply = (body: string, extra: { sessionId?: string }, alsoSay?: string) => {
+    const notes = [reminder(extra), alsoSay].filter((n): n is string => Boolean(n));
+    return { content: [body, ...notes].map((t) => ({ type: "text" as const, text: t })) };
   };
+  /** Said at a calm moment (the session's opening, or the write that tips it over) when a review is due. */
+  const reviewDue = () =>
+    reviews.due
+      ? `A memory review is due: ${reviews.due} new memories have been saved since the last one. ` +
+        "Once you have finished what the user asked, call review() and sort the memories that naturally belong together."
+      : undefined;
 
   server.registerTool(
     "enlighten",
@@ -111,7 +127,11 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
       try {
         const result = readMemory(root, target);
         sessions.enlighten(sessionOf(extra), result.path);
-        return reply(result.content === "" ? `(${result.path} is empty)` : result.content, extra);
+        return reply(
+          result.content === "" ? `(${result.path} is empty)` : result.content,
+          extra,
+          result.path === CORE ? reviewDue() : undefined,
+        );
       } catch (err) {
         return failure(err);
       }
@@ -148,7 +168,10 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
         const lines = [`${result.created ? "Created" : "Updated"} ${result.path}.`];
         for (const added of result.indexLines) lines.push(`Added to ${added.index}: ${added.line}`);
         lines.push("", "Content now:", result.content);
-        return reply(lines.join("\n"), extra);
+        // Say a review is due on the write that makes it so, not on every write after.
+        const wasDue = reviews.due > 0;
+        if (result.created) reviews.created();
+        return reply(lines.join("\n"), extra, !wasDue ? reviewDue() : undefined);
       } catch (err) {
         return failure(err);
       }
@@ -204,6 +227,76 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
           lines.push(`Still mentioned in: ${result.stillLinkedFrom.join(", ")}. Update those so the link is not left broken.`);
         }
         return reply(lines.join("\n"), extra);
+      } catch (err) {
+        return failure(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "move",
+    {
+      title: "Move",
+      description:
+        "Move one memory to a new place, for example into a subfolder with related memories. " +
+        "firefly updates both folders' INDEX.md files, creates the folder if it is new, and rewrites [[links]] to the memory. " +
+        "Give `to` as a folder to keep the file's name, or as a full path ending in .md to rename it too.",
+      inputSchema: {
+        from: z.string().describe('Path of the memory to move, e.g. "peripheral/atlas-auth.md".'),
+        to: z.string().describe('Where it should go: a folder such as "peripheral/atlas", or a full path such as "peripheral/atlas/auth.md".'),
+      },
+    },
+    async ({ from, to }, extra) => {
+      try {
+        try {
+          watcher.expectRemoval(readMemory(root, from).path);
+        } catch {
+          // moveMemory reports what is wrong with the path.
+        }
+        const result = moveMemory(root, from, to);
+        watcher.markOwn(result.touched);
+        sessions.move(sessionOf(extra), result.from, result.to, result.touched.filter((p) => p !== result.to));
+        const lines = [`Moved ${result.from} → ${result.to}.`];
+        for (const added of result.indexLines) lines.push(`Added to ${added.index}: ${added.line}`);
+        if (result.relinked.length) lines.push(`Links updated in: ${result.relinked.join(", ")}.`);
+        return reply(lines.join("\n"), extra);
+      } catch (err) {
+        try {
+          watcher.cancelRemoval(readMemory(root, from).path);
+        } catch {
+          // Nothing was expected.
+        }
+        return failure(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "review",
+    {
+      title: "Review",
+      description:
+        "Look over the whole memory in one call, to tidy it. Returns every folder with what its index lists. " +
+        "Use it when firefly says a review is due, or when the memory feels disorganised: then group memories that naturally belong together with move(). " +
+        "There is no size at which a folder must be split; unrelated memories stay where they are.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async (_args, extra) => {
+      try {
+        const overview = memoryOverview(root);
+        reviews.done();
+        sessions.review(sessionOf(extra));
+        return reply(
+          `${overview}\n\n` +
+            "How to review:\n" +
+            "- Look for memories that naturally belong together: the same project, person, place or kind of thing. Three or more make a group worth a folder.\n" +
+            '- Move each group into a subfolder named for what they share, with move(). For example move("peripheral/atlas-auth.md", "peripheral/atlas").\n' +
+            "- Do not force it. Memories that are unrelated stay where they are, however many there are.\n" +
+            "- While you are here: merge duplicates, fix a summary that no longer fits, and delete what is obsolete.\n" +
+            "- If nothing needs sorting, that is a fine result. Do nothing.",
+          extra,
+        );
       } catch (err) {
         return failure(err);
       }
@@ -290,6 +383,7 @@ export async function startServer(opts: {
   initMemory(opts.home);
   const root = memoryRoot(opts.home);
   const trash = trashDir(opts.home);
+  const reviews = new ReviewClock(reviewFile(opts.home));
   const sessions = new Sessions(logFile(opts.home), root, legacyLogFile(opts.home));
   const watcher = new MemoryWatcher(root, (rel, change) => sessions.externalEdit(rel, change));
   await watcher.start();
@@ -393,7 +487,7 @@ export async function startServer(opts: {
         // is not the agents leaving: they reconnect when it is back.
         if (!away.delete(id) && !shuttingDown) sessions.end(id);
       };
-      const mcp = createMcpServer(root, trash, sessions, watcher);
+      const mcp = createMcpServer(root, trash, sessions, watcher, reviews);
       // Once the agent has introduced itself, the session exists (all dim).
       mcp.server.oninitialized = () => {
         if (transport.sessionId) {
