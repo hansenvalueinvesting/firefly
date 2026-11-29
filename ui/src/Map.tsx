@@ -307,8 +307,8 @@ export function MemoryMap({ graph, lit, latest, trail, flashes, selected = null,
       ctx.restore();
     }
 
-    // Names: always for lit, flashing and hovered nodes; for the rest once zoomed in.
-    if (isLit || isHovered || isSelected || flash > 0 || scale > 1.5) {
+    // Names: always for lit, flashing and hovered nodes; for the rest unless zoomed far out.
+    if (isLit || isHovered || isSelected || flash > 0 || scale > 1.05) {
       const fontSize = Math.max(10 / scale, 3.2);
       ctx.font = `${isLit || isHovered ? 600 : 400} ${fontSize}px system-ui, sans-serif`;
       ctx.textAlign = "center";

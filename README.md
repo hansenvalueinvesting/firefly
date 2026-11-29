@@ -6,7 +6,7 @@
 
 firefly is a memory for your AI agent. The agent keeps what it learns in firefly, and at the start of each conversation it loads only the memories that the task in front of it needs. A live map shows every memory as a dot and lights each one up as the agent loads it, so you can see what your agent knows and what it is using right now.
 
-![The firefly map during a session: the memories the agent loaded glow amber, joined by the path it took](docs/screenshots/map-trail.jpg)
+![The firefly map during a session: the memories the agent loaded glow amber, joined by the path it took, with the activity log beside it](docs/screenshots/map.png)
 
 - **Works with any agent that speaks MCP.** Connecting takes one pasted line.
 - **Everything stays on your computer.** There are no accounts, no cloud and no API keys. Your memory is a folder of plain text files. firefly listens only on your own computer, refuses requests from other websites and sends nothing anywhere.
@@ -65,6 +65,8 @@ claude mcp add --scope user --transport http firefly http://localhost:7077/mcp
 
 That is all the setup there is. When an agent connects, firefly tells it how to use its memory, and to use firefly for all of its memory and nothing else.
 
+![The connection panel: the address and config block to copy, and the two sessions connected right now](docs/screenshots/connection.png)
+
 The button shows the state of the connection. It reads **Disconnected**, with a grey dot, until an agent connects; then it reads **Connected**, with a pulsing green dot, and its panel lists the sessions connected right now. Several sessions can be connected at once, and they all share the one memory.
 
 If the button says "Disconnected" while your agent is open, either no session has used firefly since it started, or firefly was stopped. Check that firefly is running, then start a new session in your agent: agents pick up new connections when a session starts. If the agent's memory tools fail, firefly is not running; start it again, nothing is lost, and the agent reconnects by itself.
@@ -116,7 +118,13 @@ You can also just ask your agent: "remember that we deploy every Friday", or "fo
 
 Zoom with the scroll wheel, drag the background to pan, and drag a dot to move it. Each agent session has its own lit dots and path, and the map follows whichever session acted most recently.
 
+![An agent has just saved a new memory and linked it: the new memory, its folder and the linked memory flash green](docs/screenshots/write-flash.png)
+
 **Clicking a dot opens that memory in its own tab.** No memory is open when firefly starts, and you can have several open at once. Links between memories are clickable. In the tab's header, the **pencil** lets you edit the memory, the **bin** deletes it after asking once, and the **✕** closes the tab. `INDEX.md`, `CORE.md` and the `peripheral` folder can be edited but not deleted, so their bin is greyed out.
+
+![Two memories open in their own tabs, each with pencil, bin and close in its header](docs/screenshots/memory-tabs.png)
+
+![Editing a memory from its tab, with Save and Cancel](docs/screenshots/edit-memory.png)
 
 **The Activity tab lists everything that has happened,** across all sessions, newest first, and each entry names who acted: an agent session, you, or an edit made outside firefly. Click an entry to find it on the map and open it. The menu at the top shows one session alone and keeps the map on that session. The same log appears live in the terminal and is saved to `activity-log.md`, which firefly reads when it starts, so leave that table's shape as it is.
 
