@@ -43,6 +43,11 @@ export function logFile(home: string): string {
   return path.join(home, "activity-log.md");
 }
 
+/** The count of enlightens waiting to be added to the global total. The app's, not memory. */
+export function statsFile(home: string): string {
+  return path.join(home, "stats.json");
+}
+
 /** Where the log lived before it became markdown. Read once, to carry it over. */
 export function legacyLogFile(home: string): string {
   return path.join(home, "state", "events.jsonl");

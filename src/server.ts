@@ -26,10 +26,12 @@ import {
   logFile,
   modifyMemory,
   readMemory,
+  statsFile,
   trashDir,
   writeMemory,
 } from "./memory.js";
 import { Sessions, type FireflyEvent } from "./sessions.js";
+import { GlobalStats, type StatsOptions } from "./stats.js";
 import { MemoryWatcher } from "./watcher.js";
 
 export const DEFAULT_PORT = 7077;
@@ -243,6 +245,7 @@ export interface RunningServer {
   mcpUrl: string;
   home: string;
   sessions: Sessions;
+  stats: GlobalStats;
   close: () => Promise<void>;
 }
 
@@ -251,6 +254,11 @@ export async function startServer(opts: {
   port?: number;
   /** How long after an agent's connection drops before its session counts as ended. */
   disconnectGraceMs?: number;
+  /**
+   * Add enlightens to the global count. Off unless asked for, so nothing that
+   * starts a server in passing (a test, a script) reports anything.
+   */
+  stats?: Partial<StatsOptions> & { enabled: boolean };
 }): Promise<RunningServer> {
   const graceMs = opts.disconnectGraceMs ?? 30_000;
   const port = opts.port ?? DEFAULT_PORT;
@@ -261,6 +269,13 @@ export async function startServer(opts: {
   const sessions = new Sessions(logFile(opts.home), root, legacyLogFile(opts.home));
   const watcher = new MemoryWatcher(root, (rel, change) => sessions.externalEdit(rel, change));
   await watcher.start();
+
+  const stats = new GlobalStats({ file: statsFile(opts.home), ...(opts.stats ?? { enabled: false }) });
+  const countEnlighten = (event: FireflyEvent) => {
+    if (event.type === "enlighten") stats.count();
+  };
+  sessions.on("event", countEnlighten);
+  stats.start();
 
   // Bound to this machine only, with Host-header checks against DNS rebinding.
   const app = createMcpExpressApp({ host: HOST });
@@ -454,7 +469,7 @@ export async function startServer(opts: {
 
   // Which firefly this is.
   app.get("/api/info", (_req, res) => {
-    res.json({ version: packageVersion() });
+    res.json({ version: packageVersion(), stats: { enabled: stats.enabled, total: stats.total } });
   });
 
   // Connecting an agent.
@@ -500,8 +515,11 @@ export async function startServer(opts: {
     mcpUrl: `${url}/mcp`,
     home: opts.home,
     sessions,
+    stats,
     close: async () => {
       shuttingDown = true;
+      sessions.off("event", countEnlighten);
+      await stats.stop();
       for (const timer of goodbyes.values()) clearTimeout(timer);
       goodbyes.clear();
       await watcher.stop();

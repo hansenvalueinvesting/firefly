@@ -9,7 +9,8 @@ firefly is a memory framework built for AI agents. The agent keeps what it learn
 ![The firefly map during a session: the memories the agent loaded glow amber, joined by the path it took, with the activity log beside it](docs/screenshots/map.png)
 
 - **Works with any agent that speaks MCP.** Connecting takes one pasted line.
-- **Everything stays on your computer.** There are no accounts, no cloud and no API keys. Your memory is a folder of plain text files. firefly listens only on your own computer, refuses requests from other websites and sends nothing anywhere.
+- **Your memory stays on your computer.** There are no accounts and no API keys. Your memory is a folder of plain text files, and firefly listens only on your own computer and refuses requests from other websites.
+- **One number is shared, and nothing else.** firefly adds how many memories were enlightened to a global count, as a measure of how much it is used. That number is the whole report: no content, no memory names or paths, no agent names and nothing that identifies you or your install. You can turn it off.
 - **Nothing is hidden.** Every read and every change shows on the map and in the activity log.
 - **You stay in control.** You can read, edit and delete any memory from the map.
 
@@ -41,6 +42,7 @@ Options go after a `--`:
 | `npm start -- --port 8080` | Use a different port. Reconnect your agent afterwards: the address changes with the port |
 | `npm start -- --dir <path>` | Keep firefly's folder somewhere else, for example one memory per project |
 | `npm start -- --no-open` | Start without opening the browser |
+| `npm start -- --no-stats` | Do not add to the global count of memories enlightened. Setting `FIREFLY_NO_STATS=1` does the same |
 | `npm start -- --help` | Show all options |
 
 If you see "Port 7077 is already in use", firefly is probably already running in another window. If something else is using the port, start firefly on another one with `--port`.
@@ -92,6 +94,7 @@ If the button says "Disconnected" while your agent is open, either no session ha
 │       ├── INDEX.md
 │       └── ...
 ├── activity-log.md       everything that has happened, as a readable table
+├── stats.json            how many enlightens are waiting to be added to the global count
 └── trash/                deleted memories, kept in case one was deleted by mistake
 ```
 
@@ -138,6 +141,8 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 
 **Deleting is undoable by hand.** When a memory is deleted, by an agent or by you, its file is moved to `trash/` with the date in its name rather than destroyed. To bring one back, move the file back into `memory/` under its old name. firefly never empties the trash; clear it yourself when you like.
 
+**The global count is a single number.** Every few minutes, and when it stops, firefly sends the number of memories enlightened since its last report, and that number is added to one shared total. If you are offline the number waits in `stats.json` until firefly can send it. Start firefly with `--no-stats` and it sends nothing at all.
+
 **Edits made outside firefly still work.** If you change a memory file directly, firefly notices and records it in the activity log as an outside edit.
 
 ## Change Log
@@ -151,3 +156,4 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 - An activity log across all sessions that names who acted, shown on the map and in the terminal and saved as `activity-log.md`.
 - A Connected or Disconnected button with the connection steps and the sessions connected right now.
 - `npm run update` to move to the latest version without touching your memories.
+- A global count of memories enlightened: one anonymous number, which `--no-stats` turns off.

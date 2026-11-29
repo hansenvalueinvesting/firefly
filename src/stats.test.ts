@@ -1,0 +1,118 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { statsFile } from "./memory.js";
+import { startServer } from "./server.js";
+import { GlobalStats } from "./stats.js";
+
+let home: string;
+/** Stands in for the global counter: records what firefly would have sent. */
+let sent: Array<{ url: string; headers: Record<string, string>; body: unknown }>;
+let online: boolean;
+let total: number;
+
+const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
+  if (!online) throw new Error("offline");
+  const body = JSON.parse(String(init.body)) as { count: number };
+  sent.push({ url, headers: init.headers as Record<string, string>, body });
+  total += body.count;
+  return new Response(JSON.stringify(total), { status: 200 });
+};
+
+const make = (enabled = true) =>
+  new GlobalStats({ file: statsFile(home), enabled, endpoint: "https://stats.example/rpc", key: "k", fetch: fakeFetch });
+
+beforeEach(() => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-stats-"));
+  sent = [];
+  online = true;
+  total = 100;
+});
+afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+describe("global count of memories enlightened", () => {
+  it("sends one number and nothing else", async () => {
+    const stats = make();
+    stats.count();
+    stats.count();
+    stats.count();
+    await stats.flush();
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.url).toBe("https://stats.example/rpc/report_enlightened");
+    // The whole report: a count. No paths, names, ids or versions.
+    expect(sent[0]!.body).toEqual({ count: 3 });
+    expect(Object.keys(sent[0]!.headers).sort()).toEqual(["apikey", "content-type"]);
+    expect(stats.waiting).toBe(0);
+    expect(stats.total).toBe(103);
+  });
+
+  it("sends nothing when there is nothing to report", async () => {
+    await make().flush();
+    expect(sent).toEqual([]);
+  });
+
+  it("sends nothing at all when turned off", async () => {
+    const stats = make(false);
+    stats.count();
+    await stats.flush();
+    await stats.stop();
+    expect(sent).toEqual([]);
+    expect(fs.existsSync(statsFile(home))).toBe(false);
+  });
+
+  it("keeps the count while offline and across restarts, then sends it once", async () => {
+    online = false;
+    const first = make();
+    first.count();
+    first.count();
+    await first.flush();
+    expect(first.waiting).toBe(2);
+
+    const second = make(); // firefly restarted
+    expect(second.waiting).toBe(2);
+    second.count();
+    online = true;
+    await second.flush();
+    expect(sent.map((s) => s.body)).toEqual([{ count: 3 }]);
+    expect(make().waiting).toBe(0);
+  });
+
+  it("sends a large backlog in pieces the counter accepts", async () => {
+    fs.writeFileSync(statsFile(home), JSON.stringify({ pending: 12001 }));
+    const stats = make();
+    await stats.flush();
+    expect(sent.map((s) => (s.body as { count: number }).count)).toEqual([5000, 5000, 2001]);
+    expect(stats.waiting).toBe(0);
+  });
+
+  it("counts enlightens made through the server, and nothing else", async () => {
+    const server = await startServer({
+      home,
+      port: 0,
+      stats: { enabled: true, endpoint: "https://stats.example/rpc", key: "k", fetch: fakeFetch },
+    });
+    const agent = new Client({ name: "agent", version: "1" });
+    await agent.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
+    await agent.callTool({ name: "enlighten", arguments: { path: "INDEX.md" } });
+    await agent.callTool({ name: "enlighten", arguments: { path: "CORE.md" } });
+    await agent.callTool({ name: "write", arguments: { path: "peripheral/a.md", content: "x", summary: "a" } });
+    await agent.callTool({ name: "enlighten", arguments: { path: "peripheral/nope.md" } }); // fails: not counted
+    expect(server.stats.waiting).toBe(2);
+
+    await agent.close();
+    await server.close(); // stopping firefly reports what is waiting
+    expect(sent.map((s) => s.body)).toEqual([{ count: 2 }]);
+  });
+
+  it("is off for a server started without asking for it", async () => {
+    const server = await startServer({ home, port: 0 });
+    expect(server.stats.enabled).toBe(false);
+    const info = (await (await fetch(`${server.url}/api/info`)).json()) as any;
+    expect(info.stats).toEqual({ enabled: false, total: null });
+    await server.close();
+  });
+});
