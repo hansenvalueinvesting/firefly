@@ -6,12 +6,12 @@
 
 ## Overview
 
-firefly is a memory framework built for AI agents. Instead of loading everything it knows, the agent finds its way through its memory: it reads a short index, follows the one branch that fits the task, and stops at the memory it needs. Memory can grow as large and detailed as you like, and each task still reads only a few short files. A live map shows every memory as a dot and lights the path as the agent walks it, so you can see what your agent knows and what it is using right now.
+firefly is a memory infrastructure built for AI agents. Instead of loading everything it knows, the agent finds its way through its memory: it reads a short index, follows the one branch that fits the task, and stops at the memory it needs. Memory can grow as large and detailed as you like, and each task still reads only a few short files. A live map shows every memory as a dot and lights the path as the agent walks it, so you can see what your agent knows and what it is using right now.
 
 ![The firefly map during a session: the memories the agent loaded glow amber, joined by the path it took, with the activity log beside it](docs/screenshots/map.png)
 
 - **Navigates memory instead of loading it.** Detail costs nothing to keep: it stays off the path until a task needs it.
-- **Works with any agent that speaks MCP.** Connecting takes one pasted line.
+- **Works with any agent that speaks MCP, and they all share one memory.** Connecting takes one pasted line. Claude Code, Codex and any other agent on your computer can be connected at once, so what one saves, the others can find.
 - **Your memory stays on your computer.** There are no accounts and no API keys. Your memory is a folder of plain text files, and firefly listens only on your own computer and refuses requests from other websites. firefly only keeps a count of how many memories were enlightened to a global counter, as a measure of how much it is used, nothing else leaves your device. 
 - **Nothing is hidden.** Every read and every change shows on the map and in the activity log.
 - **You stay in control.** You can read, edit and delete any memory from the map.
