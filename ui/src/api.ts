@@ -68,7 +68,7 @@ const getJson = async <T,>(url: string): Promise<T> => {
   return (await res.json()) as T;
 };
 
-export interface Firefly {
+export interface FireflyData {
   graph: Graph;
   sessions: SessionSummary[];
   /** Every session's activity together, oldest first. */
@@ -79,7 +79,7 @@ export interface Firefly {
   following: boolean;
   /** Pick a session to show, or null to go back to following the latest. */
   choose: (id: string | null) => void;
-  /** True while this page is in touch with Firefly. */
+  /** True while this page is in touch with firefly. */
   connected: boolean;
   /** True once the list of sessions has arrived for the first time. */
   ready: boolean;
@@ -91,7 +91,7 @@ export interface Firefly {
  * The map's live data: the graph, the sessions, and the lit state of the
  * session being shown, kept current by the server's event stream.
  */
-export function useFirefly(): Firefly {
+export function useFirefly(): FireflyData {
   const [graph, setGraph] = useState<Graph>({ nodes: [], edges: [] });
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [events, setEvents] = useState<FireflyEvent[]>([]);

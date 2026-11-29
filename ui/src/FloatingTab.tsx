@@ -22,39 +22,93 @@ const clamp = (rect: Rect): Rect => {
   return { ...rect, x, y, w, h };
 };
 
-function load(id: string, fallback: Rect): Rect {
-  try {
-    const saved = JSON.parse(localStorage.getItem(`firefly.tab.${id}`) ?? "null") as Partial<Rect> | null;
-    if (saved && typeof saved.x === "number" && typeof saved.y === "number") {
-      return clamp({ ...fallback, ...saved });
+function load(id: string | undefined, fallback: Rect): Rect {
+  if (id) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`firefly.tab.${id}`) ?? "null") as Partial<Rect> | null;
+      if (saved && typeof saved.x === "number" && typeof saved.y === "number") {
+        return clamp({ ...fallback, ...saved });
+      }
+    } catch {
+      // Fall through to the default position.
     }
-  } catch {
-    // Fall through to the default position.
   }
   return clamp(fallback);
 }
 
+/** The small icon buttons that sit in a tab's header. */
+export function TabButton({
+  label,
+  onClick,
+  active,
+  danger,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+  danger?: boolean;
+  /** Shown but unavailable; the label should say why. */
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`tab-button${active ? " active" : ""}${danger ? " danger" : ""}${disabled ? " disabled" : ""}`}
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      aria-disabled={disabled}
+      onClick={disabled ? undefined : onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+const Icon = ({ d }: { d: string }) => (
+  <svg width="13" height="13" viewBox="0 0 12 12" aria-hidden="true">
+    <path d={d} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+export const CloseIcon = () => <Icon d="M3 3l6 6M9 3l-6 6" />;
+export const PencilIcon = () => <Icon d="M2 10l.6-2.5 5.6-5.6a1 1 0 0 1 1.4 0l.5.5a1 1 0 0 1 0 1.4L4.5 9.4 2 10zM7.3 2.8l1.9 1.9" />;
+export const BinIcon = () => <Icon d="M2.2 3.4h7.6M4.6 3.4V2.3h2.8v1.1M3.2 3.4l.5 6.3h4.6l.5-6.3M5.1 5.2v2.8M6.9 5.2v2.8" />;
+
 interface Props {
-  /** Stable name: the tab's position, size and collapsed state are remembered under it. */
-  id: string;
+  /** Stable name: position, size and collapsed state are remembered under it. Leave out for a tab that should not be remembered. */
+  id?: string;
   title: string;
   /** Where the tab opens the first time. */
   initial: { x: number; y: number; w: number; h: number; collapsed?: boolean };
-  /** Small text or controls shown in the header, right of the title. */
+  /** Small text shown in the header, right of the title. */
   extra?: ReactNode;
+  /** Icon buttons shown in the header, left of the close button. */
+  actions?: ReactNode;
+  /** False for a tab that is either open or gone, with no collapsed state. */
+  collapsible?: boolean;
+  /** Change this to bring the tab in front of the others. */
+  raise?: number;
   onClose?: () => void;
   children: ReactNode;
 }
 
-/** A small window that floats over the map: drag the header, resize from the corner, collapse to a bar. */
-export function FloatingTab({ id, title, initial, extra, onClose, children }: Props) {
+/** A small window that floats over the map: drag the header, resize from the corner. */
+export function FloatingTab({ id, title, initial, extra, actions, collapsible = true, raise, onClose, children }: Props) {
   const [rect, setRect] = useState<Rect>(() => load(id, { collapsed: false, ...initial }));
   const [layer, setLayer] = useState(() => ++topLayer);
   const gesture = useRef<{ kind: "move" | "resize"; startX: number; startY: number; from: Rect } | null>(null);
+  const collapsed = collapsible && rect.collapsed;
 
   useEffect(() => {
-    localStorage.setItem(`firefly.tab.${id}`, JSON.stringify(rect));
+    if (id) localStorage.setItem(`firefly.tab.${id}`, JSON.stringify(rect));
   }, [id, rect]);
+
+  useEffect(() => {
+    if (raise !== undefined) setLayer(++topLayer);
+  }, [raise]);
 
   useEffect(() => {
     const onResize = () => setRect((r) => clamp(r));
@@ -63,7 +117,7 @@ export function FloatingTab({ id, title, initial, extra, onClose, children }: Pr
   }, []);
 
   const begin = (kind: "move" | "resize") => (event: PointerEvent<HTMLElement>) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("button, select, a, input")) return;
+    if (event.button !== 0 || (event.target as HTMLElement).closest("button, select, a, input, textarea")) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     gesture.current = { kind, startX: event.clientX, startY: event.clientY, from: rect };
@@ -87,10 +141,12 @@ export function FloatingTab({ id, title, initial, extra, onClose, children }: Pr
     gesture.current = null;
   }, []);
 
+  const toggle = () => setRect((r) => ({ ...r, collapsed: !r.collapsed }));
+
   return (
     <section
-      className={`tab${rect.collapsed ? " collapsed" : ""}`}
-      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.collapsed ? HEADER : rect.h, zIndex: layer }}
+      className={`tab${collapsed ? " collapsed" : ""}`}
+      style={{ left: rect.x, top: rect.y, width: rect.w, height: collapsed ? HEADER : rect.h, zIndex: layer }}
       onPointerDownCapture={() => setLayer(++topLayer)}
       aria-label={title}
     >
@@ -100,37 +156,29 @@ export function FloatingTab({ id, title, initial, extra, onClose, children }: Pr
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={end}
-        onDoubleClick={() => setRect((r) => ({ ...r, collapsed: !r.collapsed }))}
+        onDoubleClick={collapsible ? toggle : undefined}
       >
         <span className="tab-title">{title}</span>
         <span className="tab-extra">{extra}</span>
-        <button
-          type="button"
-          className="tab-button"
-          aria-label={rect.collapsed ? `Expand ${title}` : `Collapse ${title}`}
-          aria-expanded={!rect.collapsed}
-          onClick={() => setRect((r) => ({ ...r, collapsed: !r.collapsed }))}
-        >
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-            <path
-              d={rect.collapsed ? "M4 2.5 8 6 4 9.5" : "M2.5 4 6 8 9.5 4"}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-        {onClose && (
-          <button type="button" className="tab-button" aria-label={`Close ${title}`} onClick={onClose}>
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
+        {actions}
+        {collapsible && (
+          <button
+            type="button"
+            className="tab-button"
+            aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
+            aria-expanded={!collapsed}
+            onClick={toggle}
+          >
+            <Icon d={collapsed ? "M4 2.5 8 6 4 9.5" : "M2.5 4 6 8 9.5 4"} />
           </button>
         )}
+        {onClose && (
+          <TabButton label={`Close ${title}`} onClick={onClose}>
+            <CloseIcon />
+          </TabButton>
+        )}
       </header>
-      {!rect.collapsed && (
+      {!collapsed && (
         <>
           <div className="tab-body">{children}</div>
           <div

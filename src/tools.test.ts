@@ -230,7 +230,17 @@ describe("delete", () => {
     expect(trash().startsWith(root)).toBe(false);
   });
 
-  it("never deletes INDEX.md or CORE.md", () => {
+  it("never deletes INDEX.md, CORE.md or the peripheral folder", () => {
+    // Even when the peripheral folder is empty, it stays.
+    for (const file of listFiles(root)) {
+      if (file.startsWith("peripheral/") && file !== "peripheral/INDEX.md" && !file.endsWith("/INDEX.md")) {
+        deleteMemory(root, file, trash());
+      }
+    }
+    deleteMemory(root, "peripheral/events", trash());
+    expect(() => deleteMemory(root, "peripheral", trash())).toThrow(/cannot be deleted/);
+    expect(() => deleteMemory(root, "peripheral/INDEX.md", trash())).toThrow(/cannot be deleted/);
+    expect(listFiles(root)).toEqual(["CORE.md", "INDEX.md", "peripheral/INDEX.md"]);
     expect(() => deleteMemory(root, "CORE.md", trash())).toThrow(/cannot be deleted/);
     expect(() => deleteMemory(root, "INDEX.md", trash())).toThrow(/cannot be deleted/);
     expect(() => deleteMemory(root, "", trash())).toThrow(/cannot be deleted/);
@@ -278,6 +288,10 @@ describe("MCP server", () => {
     expect(client.getInstructions()).not.toContain("name: firefly");
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(["delete", "enlighten", "link", "modify", "write"]);
+    // firefly presents itself as the agent's whole memory, in terms any agent can follow.
+    expect(client.getInstructions()).toContain("Do not use any other memory");
+    expect(client.getInstructions()).toContain("Before your first reply");
+    expect(client.getInstructions()).not.toMatch(/claude/i);
     expect(client.getInstructions()).toContain("modify()");
     expect(client.getInstructions()).toContain("delete()");
   });
@@ -344,7 +358,7 @@ describe("MCP server", () => {
       "user delete peripheral/notes.md",
     ]);
 
-    // None of Firefly's own changes are mistaken for edits made outside it.
+    // None of firefly's own changes are mistaken for edits made outside it.
     await new Promise((r) => setTimeout(r, 500));
     expect(server.sessions.events().some((e) => e.type === "external-edit")).toBe(false);
   });

@@ -115,12 +115,12 @@ describe("session state", () => {
     const file = path.join(home, "activity-log.md");
     expect(logFile(home)).toBe(file);
     const text = fs.readFileSync(file, "utf8");
-    expect(text.startsWith("# Firefly activity log")).toBe(true);
+    expect(text.startsWith("# firefly activity log")).toBe(true);
     expect(text).toContain("| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |");
     const rows = text.trim().split("\n").slice(-6);
     expect(rows[2]).toMatch(/^\| \S+ \| a \| claude-code \| enlighten \| peripheral\/INDEX\.md \| INDEX\.md \|  \|  \|  \|$/);
     expect(rows[3]).toContain("| write | peripheral/x.md |  |  | new | peripheral/INDEX.md |");
-    expect(rows[5]).toContain("| outside Firefly |  | external-edit | CORE.md |  |  | changed |");
+    expect(rows[5]).toContain("| outside firefly |  | external-edit | CORE.md |  |  | changed |");
 
     // The log is the app's own file: it is not memory and never shows on the map.
     expect(listFiles(root).some((f) => f.includes("activity-log"))).toBe(false);
@@ -155,7 +155,7 @@ describe("session state", () => {
     }
     expect(fromRow("| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |")).toBeUndefined();
     expect(fromRow("|---|---|---|---|---|---|---|---|---|")).toBeUndefined();
-    expect(fromRow("# Firefly activity log")).toBeUndefined();
+    expect(fromRow("# firefly activity log")).toBeUndefined();
   });
 
   it("carries an old events.jsonl over into the markdown log, once", () => {
@@ -202,7 +202,7 @@ describe("terminal activity log", () => {
       "claude-code bea0    ↔ link           CORE.md → peripheral/x.md",
     );
     expect(line({ ts: at, session: null, type: "external-edit", path: "CORE.md", change: "change" })).toBe(
-      "outside Firefly     ! external-edit  CORE.md (edited outside Firefly)",
+      "outside firefly     ! external-edit  CORE.md (edited outside firefly)",
     );
   });
 
@@ -348,10 +348,10 @@ describe("server: sessions and the file watcher", () => {
   it("serves the map page", async () => {
     const page = await fetch(server.url);
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain("Firefly");
+    expect(await page.text()).toContain("firefly");
   });
 
-  it("logs a direct edit as external-edit, but not Firefly's own writes", async () => {
+  it("logs a direct edit as external-edit, but not firefly's own writes", async () => {
     const agent = await connect("agent");
     await agent.callTool({ name: "write", arguments: { path: "peripheral/tool-made.md", content: "t", summary: "by tool" } });
     await agent.callTool({ name: "link", arguments: { from: "peripheral/tool-made.md", to: "CORE.md" } });

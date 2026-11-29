@@ -6,17 +6,17 @@ import { formatEvent, logHeader } from "./logline.js";
 import { initMemory, resolveHome } from "./memory.js";
 import { DEFAULT_PORT, startServer } from "./server.js";
 
-const HELP = `Firefly — Lighting the path onwards
+const HELP = `firefly — lighting the path onwards
 A memory any AI agent can plug into, with a live map of what it loads.
 
 Usage:
-  firefly                 Start Firefly and open the map (same as "firefly serve")
-  firefly serve           Start Firefly and open the map
-  firefly init            Create Firefly's folder and starter memory without starting
-                          (optional: starting Firefly does this too)
+  firefly                 Start firefly and open the map (same as "firefly serve")
+  firefly serve           Start firefly and open the map
+  firefly init            Create firefly's folder and starter memory without starting
+                          (optional: starting firefly does this too)
 
 Options:
-  --dir <path>    Where Firefly keeps its folder (default: ~/.firefly)
+  --dir <path>    Where firefly keeps its folder (default: ~/.firefly)
   --port <n>      Port to run on (default: 7077)
   --no-open       Do not open the map in the browser when starting
   -h, --help      Show this help
@@ -45,7 +45,7 @@ async function main(): Promise<number> {
     console.log(HELP);
     return 0;
   }
-  // With no command, Firefly just starts.
+  // With no command, firefly just starts.
   const command = parsed.positionals[0] ?? "serve";
 
   if (command === "init") return runInit(resolveHome(parsed.values.dir));
@@ -87,16 +87,16 @@ async function runServe(home: string, port: number, open: boolean): Promise<numb
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EADDRINUSE") {
       console.error(
-        `Port ${port} is already in use. Firefly may already be running; otherwise try: firefly serve --port ${port + 1}`,
+        `Port ${port} is already in use. firefly may already be running; otherwise try: firefly serve --port ${port + 1}`,
       );
       return 1;
     }
     throw err;
   }
 
-  console.log("Firefly — Lighting the path onwards\n");
+  console.log("firefly — lighting the path onwards\n");
   console.log(`  Memory folder:  ${home}`);
-  console.log(`  Open Firefly:   ${server.url}`);
+  console.log(`  Open firefly:   ${server.url}`);
   console.log(`  MCP endpoint:   ${server.mcpUrl}\n`);
   console.log(`Connect your agent: add an HTTP MCP server at ${server.mcpUrl}`);
   console.log("(the button at the top right of the map has a config block to copy)\n");
@@ -122,7 +122,7 @@ async function runServe(home: string, port: number, open: boolean): Promise<numb
 
 function runInit(home: string): number {
   const result = initMemory(home);
-  console.log(`Firefly folder: ${result.home}`);
+  console.log(`firefly folder: ${result.home}`);
   console.log(`Memory:         ${result.memory}`);
   for (const file of result.created) console.log(`  created  ${file}`);
   for (const file of result.kept) console.log(`  kept     ${file} (already there)`);

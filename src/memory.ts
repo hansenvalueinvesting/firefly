@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * Firefly's on-disk layout.
+ * firefly's on-disk layout.
  *
  *   <home>/                 the app's own folder (default ~/.firefly, or --dir)
  *   ├── memory/             the memory: INDEX.md, CORE.md, peripheral/
@@ -15,6 +15,10 @@ import { fileURLToPath } from "node:url";
 
 export const INDEX = "INDEX.md";
 export const CORE = "CORE.md";
+/** The folder every other memory lives in. */
+export const PERIPHERAL_INDEX = "peripheral/INDEX.md";
+/** The memory's skeleton: these can be changed but never deleted. */
+export const PERMANENT: ReadonlySet<string> = new Set([INDEX, CORE, PERIPHERAL_INDEX]);
 
 export class MemoryPathError extends Error {
   constructor(message: string) {
@@ -418,7 +422,7 @@ export interface WriteResult {
   path: string;
   created: boolean;
   content: string;
-  /** Lines Firefly added to INDEX.md files so the new memory can be found. */
+  /** Lines firefly added to INDEX.md files so the new memory can be found. */
   indexLines: IndexLine[];
   /** Every file this write touched, including the indexes. */
   touched: string[];
@@ -593,7 +597,7 @@ export interface DeleteResult {
   path: string;
   /** Where the deleted file was moved. */
   trashedTo: string;
-  /** Link lines Firefly removed from other files, so nothing lists the deleted memory. */
+  /** Link lines firefly removed from other files, so nothing lists the deleted memory. */
   removedLines: IndexLine[];
   /** Files whose text still mentions the deleted memory with a [[link]]. */
   stillLinkedFrom: string[];
@@ -616,8 +620,12 @@ export function deleteMemory(root: string, input: unknown, trash: string): Delet
   if (!files.includes(target.rel)) {
     throw new MemoryNotFoundError(target.rel, nearestPaths(target.rel, files));
   }
-  if (target.rel === INDEX || target.rel === CORE) {
-    throw new MemoryInputError(`${target.rel} is part of every session and cannot be deleted. Change it instead.`);
+  if (PERMANENT.has(target.rel)) {
+    throw new MemoryInputError(
+      target.rel === PERIPHERAL_INDEX
+        ? "The peripheral folder holds all other memories and cannot be deleted. Delete the memories inside it instead."
+        : `${target.rel} is part of every session and cannot be deleted. Change it instead.`,
+    );
   }
 
   const isFolder = baseName(target.rel) === INDEX;

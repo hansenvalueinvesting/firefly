@@ -4,8 +4,8 @@ import path from "node:path";
 import { packageRoot } from "./memory.js";
 
 /**
- * Connecting an agent to Firefly. The steps are the same for every agent:
- * add an HTTP MCP server at Firefly's address.
+ * Connecting an agent to firefly. The steps are the same for every agent:
+ * add an HTTP MCP server at firefly's address.
  */
 
 export interface ConnectInfo {

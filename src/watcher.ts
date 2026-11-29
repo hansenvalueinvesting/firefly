@@ -8,8 +8,8 @@ import { listFiles } from "./memory.js";
  * Watches the memory folder for changes that did not come through a tool, so
  * a direct edit is never silent.
  *
- * Firefly tells the watcher what it wrote itself (`markOwn`). A change whose
- * content matches what Firefly last wrote is its own; anything else is an
+ * firefly tells the watcher what it wrote itself (`markOwn`). A change whose
+ * content matches what firefly last wrote is its own; anything else is an
  * outside edit.
  */
 export class MemoryWatcher {
@@ -22,7 +22,7 @@ export class MemoryWatcher {
     private readonly onExternalEdit: (rel: string, change: "add" | "change" | "remove") => void,
   ) {}
 
-  /** Record files Firefly just wrote, so their change events are not reported. */
+  /** Record files firefly just wrote, so their change events are not reported. */
   markOwn(paths: string[]): void {
     for (const rel of paths) {
       const digest = this.digest(rel);
@@ -30,7 +30,7 @@ export class MemoryWatcher {
     }
   }
 
-  /** Record a file Firefly is about to delete, so its disappearance is not reported. */
+  /** Record a file firefly is about to delete, so its disappearance is not reported. */
   expectRemoval(rel: string): void {
     this.removing.add(rel);
     this.own.delete(rel);
@@ -43,7 +43,7 @@ export class MemoryWatcher {
 
   async start(): Promise<void> {
     // Take stock of what is already there, so a late notification about a file
-    // that existed before Firefly started is not mistaken for a new edit.
+    // that existed before firefly started is not mistaken for a new edit.
     this.markOwn(listFiles(this.root));
     const watcher = chokidar.watch(this.root, {
       ignoreInitial: true,
@@ -68,7 +68,7 @@ export class MemoryWatcher {
       const rel = this.rel(abs);
       if (!rel) return;
       this.own.delete(rel);
-      if (this.removing.delete(rel)) return; // Firefly's own delete
+      if (this.removing.delete(rel)) return; // firefly's own delete
       this.onExternalEdit(rel, "remove");
     });
 

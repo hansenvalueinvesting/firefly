@@ -61,7 +61,7 @@ const failure = (err: unknown) => ({
 /** One MCP server per agent session, all sharing the same memory folder. */
 function createMcpServer(root: string, trash: string, sessions: Sessions, watcher: MemoryWatcher): McpServer {
   const server = new McpServer(
-    { name: "firefly", title: "Firefly", version: packageVersion() },
+    { name: "firefly", title: "firefly", version: packageVersion() },
     { instructions: loadInstructions() },
   );
   // Tool calls arrive with the session they belong to.
@@ -72,8 +72,9 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
     {
       title: "Enlighten",
       description:
-        "Load one memory. Returns the file's content. A folder path returns that folder's INDEX.md. " +
-        'Start every session with enlighten("INDEX.md") then enlighten("CORE.md"), then follow pointers one step at a time.',
+        "Load one memory from firefly, which is your only memory. Returns the file's content; a folder path returns that folder's INDEX.md. " +
+        'Before your first reply in every session, enlighten("INDEX.md") then enlighten("CORE.md"), then follow pointers one step at a time. ' +
+        "Check here before answering anything you may have saved something about.",
       inputSchema: {
         path: z
           .string()
@@ -97,8 +98,8 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
     {
       title: "Write",
       description:
-        "Create or overwrite one memory file with the full new content. " +
-        "A new file needs a one-line summary, which Firefly adds to the parent folder's INDEX.md for you. " +
+        "Save a memory to firefly, which is the only place you save things to remember: create or overwrite one memory file with the full new content. " +
+        "A new file needs a one-line summary, which firefly adds to the parent folder's INDEX.md for you. " +
         "Missing folders are created with their own INDEX.md.",
       inputSchema: {
         path: z.string().describe('Path ending in .md, relative to the memory folder, e.g. "peripheral/auth-system.md".'),
@@ -160,9 +161,9 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
     {
       title: "Delete",
       description:
-        "Delete one memory that is wrong or no longer needed. Firefly removes its entry from the parent INDEX.md " +
+        "Delete one memory that is wrong or no longer needed. firefly removes its entry from the parent INDEX.md " +
         "and tells you which other memories still mention it, so you can tidy them. " +
-        "INDEX.md and CORE.md cannot be deleted. A folder is deleted by its path, once it is empty.",
+        "INDEX.md, CORE.md and the peripheral folder cannot be deleted. Any other folder is deleted by its path, once it is empty.",
       inputSchema: {
         path: z.string().describe('Path of the memory to delete, e.g. "peripheral/old-plan.md".'),
       },
@@ -217,7 +218,7 @@ function createMcpServer(root: string, trash: string, sessions: Sessions, watche
   return server;
 }
 
-/** Delete a memory and keep the file watcher from reporting Firefly's own changes. */
+/** Delete a memory and keep the file watcher from reporting firefly's own changes. */
 function removeMemory(root: string, trash: string, watcher: MemoryWatcher, target: unknown) {
   // Tell the watcher first: the file is gone the moment deleteMemory returns.
   let expected: string | undefined;
@@ -253,7 +254,7 @@ export async function startServer(opts: {
 }): Promise<RunningServer> {
   const graceMs = opts.disconnectGraceMs ?? 30_000;
   const port = opts.port ?? DEFAULT_PORT;
-  // Firefly owns its folder: create the starter memory if this is the first run.
+  // firefly owns its folder: create the starter memory if this is the first run.
   initMemory(opts.home);
   const root = memoryRoot(opts.home);
   const trash = trashDir(opts.home);
@@ -268,7 +269,7 @@ export async function startServer(opts: {
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin && !LOCAL_ORIGIN.test(origin)) {
-      res.status(403).json({ error: "Firefly only accepts requests from this computer." });
+      res.status(403).json({ error: "firefly only accepts requests from this computer." });
       return;
     }
     next();
@@ -321,7 +322,7 @@ export async function startServer(opts: {
         return;
       }
       if (typeof sessionId === "string") {
-        // Unknown session (e.g. Firefly restarted): 404 tells the agent to reconnect.
+        // Unknown session (e.g. firefly restarted): 404 tells the agent to reconnect.
         rpcError(res, 404, "Session not found. Reconnect to start a new one.");
         return;
       }
@@ -342,7 +343,7 @@ export async function startServer(opts: {
         if (timer) clearTimeout(timer);
         goodbyes.delete(id);
         streams.delete(id);
-        // Already marked as away: its leaving is on record. And stopping Firefly
+        // Already marked as away: its leaving is on record. And stopping firefly
         // is not the agents leaving: they reconnect when it is back.
         if (!away.delete(id) && !shuttingDown) sessions.end(id);
       };
@@ -356,7 +357,7 @@ export async function startServer(opts: {
       await mcp.connect(transport);
       await transport.handleRequest(req, res, req.body);
     } catch (err) {
-      console.error("Firefly MCP error:", err);
+      console.error("firefly MCP error:", err);
       if (!res.headersSent) rpcError(res, 500, "Internal error.");
     }
   });
@@ -515,7 +516,7 @@ export async function startServer(opts: {
 function placeholderPage(mcpUrl: string, root: string): string {
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Firefly</title>
+<html lang="en"><head><meta charset="utf-8"><title>firefly</title>
 <style>
   body{background:#0B0B0F;color:#d8d8de;font:15px/1.6 system-ui,sans-serif;max-width:40rem;margin:12vh auto;padding:0 1.5rem}
   h1{color:#FFB347;font-weight:600;margin:0}
@@ -523,8 +524,8 @@ function placeholderPage(mcpUrl: string, root: string): string {
   code{background:#17171d;padding:.15rem .4rem;border-radius:4px;color:#FFB347}
   pre{background:#17171d;padding:.8rem 1rem;border-radius:6px;overflow-x:auto}
 </style></head><body>
-<h1>Firefly</h1><p class="tag">Lighting the path onwards</p>
-<p>Firefly is running. The map is not built yet; agents can already connect.</p>
+<h1>firefly</h1><p class="tag">lighting the path onwards</p>
+<p>firefly is running. The map is not built yet; agents can already connect.</p>
 <p>MCP endpoint: <code>${esc(mcpUrl)}</code></p>
 <p>Connect Claude Code:</p>
 <pre>claude mcp add --transport http firefly ${esc(mcpUrl)}</pre>

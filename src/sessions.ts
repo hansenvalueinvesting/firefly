@@ -35,7 +35,7 @@ export interface FireflyEvent {
   to?: string;
   /** write: true when the file was new. */
   created?: boolean;
-  /** write and delete: other files Firefly updated alongside (mostly INDEX.md files). */
+  /** write and delete: other files firefly updated alongside (mostly INDEX.md files). */
   indexes?: string[];
   /** external-edit: what happened to the file. */
   change?: "add" | "change" | "remove";
@@ -104,9 +104,9 @@ export function inferFrom(
 
 // ------------------------------------------------------- the markdown log
 
-const LOG_HEADER = `# Firefly activity log
+const LOG_HEADER = `# firefly activity log
 
-Everything that has happened to the memory, oldest first. Firefly adds a row
+Everything that has happened to the memory, oldest first. firefly adds a row
 for each action and reads this file when it starts, so leave the table's shape
 as it is. This file belongs to the app; it is not part of the memory.
 
@@ -127,7 +127,7 @@ const TYPES = new Set<string>([
   "external-edit",
 ]);
 const USER = "you (on the map)";
-const OUTSIDE = "outside Firefly";
+const OUTSIDE = "outside firefly";
 
 const cell = (value: string | undefined) => (value ?? "").replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\s+/g, " ");
 
@@ -169,7 +169,7 @@ export function fromRow(line: string): FireflyEvent | undefined {
 
   const event: FireflyEvent = {
     ts,
-    session: !session || session === OUTSIDE || session === USER ? null : session,
+    session: !session || session.toLowerCase() === OUTSIDE || session === USER ? null : session,
     type: type as EventType,
   };
   if (session === USER) event.actor = "user";

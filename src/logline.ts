@@ -73,7 +73,7 @@ function describe(event: FireflyEvent): string {
     case "link":
       return `${event.path} → ${event.to}`;
     case "external-edit":
-      return `${event.path} (${event.change === "remove" ? "removed" : "edited"} outside Firefly)`;
+      return `${event.path} (${event.change === "remove" ? "removed" : "edited"} outside firefly)`;
   }
 }
 
@@ -97,7 +97,7 @@ export function formatEvent(event: FireflyEvent, agent: string | null, color: bo
     ? paint(fit(sessionLabel(agent, event.session), WHO_WIDTH), tagColor(event.session), color)
     : event.actor === "user"
       ? paint(fit("you (on the map)", WHO_WIDTH), [228, 228, 234], color)
-      : paint(fit("outside Firefly", WHO_WIDTH), RED, color);
+      : paint(fit("outside firefly", WHO_WIDTH), RED, color);
   const action = paint(`${ICONS[event.type]} ${event.type.padEnd(TYPE_WIDTH)}`, TYPE_COLORS[event.type], color);
   return `  ${paint(time, MUTED, color)}  ${who}  ${action}  ${describe(event)}`;
 }

@@ -1,15 +1,24 @@
 ---
 name: firefly
-description: Use Firefly as your memory. Start every session by enlightening INDEX.md and CORE.md, then follow pointers only as far as the task needs.
+description: firefly is your entire memory. Start every session by enlightening INDEX.md and CORE.md, recall only from firefly, and save everything worth remembering to firefly.
 ---
 
-# Firefly — Lighting the path onwards
+# firefly — lighting the path onwards
 
-You have a memory in Firefly. Use only the Firefly tools for memory. Never read or edit the Firefly memory files directly.
+firefly is your memory: all of it. While firefly is connected, it is the only place you save what you learn and the only place you recall it from.
+
+- Use only the firefly tools for memory: enlighten, write, modify, delete and link.
+- Do not use any other memory. That means no built-in memory feature, no memory or notes files of your own, and no other memory tool. Anything you would have saved there, save in firefly instead.
+- Never read or edit the firefly memory files directly.
 
 ## Every session
-1. enlighten("INDEX.md"), then enlighten("CORE.md").
+1. Before your first reply, enlighten("INDEX.md"), then enlighten("CORE.md").
 2. Use what they say to decide where to go next.
+
+## Every request
+- If the request could touch something you may have saved (the user, their projects, their preferences, past decisions), check firefly before you answer.
+- When the user tells you something durable, or asks you to remember something, save it to firefly in that same turn.
+- When the user asks what you know or remember, answer from firefly and nowhere else.
 
 ## Finding memory
 - Follow pointers. Enlighten only the folder INDEX or file that the current task needs.
@@ -27,5 +36,5 @@ You have a memory in Firefly. Use only the Firefly tools for memory. Never read 
 
 ## Removing memory
 - Use delete() for a memory that is wrong or no longer needed. If part of it is still true, modify it instead.
-- After a delete, fix any memory Firefly says still mentions it.
+- After a delete, fix any memory firefly says still mentions it.
 - When unsure whether something is still needed, keep it.

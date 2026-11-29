@@ -50,7 +50,7 @@ export function Connect({ connected, shown }: Props) {
     <div className="connect">
       <h3>Connect an agent</h3>
       <p>
-        In your agent's settings, add Firefly as an MCP server of type HTTP with this address. Then start a
+        In your agent's settings, add firefly as an MCP server of type HTTP with this address. Then start a
         new session in the agent.
       </p>
       {info ? (
@@ -63,8 +63,8 @@ export function Connect({ connected, shown }: Props) {
         <p className="small">Loading…</p>
       )}
       <p className="small">
-        The agent gets its instructions from Firefly when it connects. Firefly has to be running for the
-        agent to reach its memory.
+        firefly tells the agent how to use it when it connects, and to use nothing else for memory. firefly
+        has to be running for the agent to reach its memory.
       </p>
 
       <h3>Connected sessions{connected.length > 0 ? ` (${connected.length})` : ""}</h3>

@@ -42,7 +42,7 @@ function describe(event: FireflyEvent): string {
     case "link":
       return `${event.path} → ${event.to}`;
     case "external-edit":
-      return `${event.path} (${event.change === "remove" ? "removed" : "edited"} outside Firefly)`;
+      return `${event.path} (${event.change === "remove" ? "removed" : "edited"} outside firefly)`;
     default:
       return event.path ?? "";
   }
@@ -103,7 +103,7 @@ export function ActivityLog({ events, sessions, current, following, onChoose, on
                   ) : event.actor === "user" ? (
                     <span className="log-who you">you</span>
                   ) : (
-                    <span className="log-who outside">outside Firefly</span>
+                    <span className="log-who outside">outside firefly</span>
                   )}
                 </span>
                 <span className="log-path">{describe(event)}</span>

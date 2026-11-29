@@ -1,4 +1,4 @@
-/** The Firefly mark: a small firefly whose light is the only bright thing on it. */
+/** The firefly mark: a small firefly whose light is the only bright thing on it. */
 export function Logo({ size = 30 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">

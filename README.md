@@ -1,10 +1,10 @@
-# Firefly
+# firefly
 
-**Lighting the path onwards.**
+**lighting the path onwards.**
 
-Firefly is a memory for your AI agent. The agent keeps what it learns in Firefly, and at the start of each conversation it loads only the memories that the task in front of it needs. A live map shows every memory as a dot and lights each one up as the agent loads it, so you can see what your agent knows and what it is using right now.
+firefly is a memory for your AI agent. The agent keeps what it learns in firefly, and at the start of each conversation it loads only the memories that the task in front of it needs. A live map shows every memory as a dot and lights each one up as the agent loads it, so you can see what your agent knows and what it is using right now.
 
-![The Firefly map during a session: the memories the agent loaded glow amber, joined by the path it took](docs/screenshots/map-trail.jpg)
+![The firefly map during a session: the memories the agent loaded glow amber, joined by the path it took](docs/screenshots/map-trail.jpg)
 
 - **Works with any agent that speaks MCP**, including Claude Code. Connecting takes one pasted line.
 - **Everything stays on your computer.** There are no accounts, no cloud and no API keys. Your memory is a folder of plain text files.
@@ -20,9 +20,9 @@ cd firefly
 npm install
 ```
 
-`npm install` also builds Firefly, so this can take a minute.
+`npm install` also builds firefly, so this can take a minute.
 
-## Start Firefly
+## Start firefly
 
 From the `firefly` folder:
 
@@ -30,11 +30,11 @@ From the `firefly` folder:
 npm start
 ```
 
-Firefly starts, creates its memory folder the first time, and opens the map in your browser at <http://localhost:7077>. Leave this terminal window open: Firefly has to be running for your agent to reach its memory. Press Ctrl+C to stop it.
+firefly starts, creates its memory folder the first time, and opens the map in your browser at <http://localhost:7077>. Leave this terminal window open: firefly has to be running for your agent to reach its memory. Press Ctrl+C to stop it.
 
 ## Connect your agent
 
-The steps are the same for every agent: add Firefly to the agent as an MCP server of type HTTP, at this address:
+The steps are the same for every agent: add firefly to the agent as an MCP server of type HTTP, at this address:
 
 ```
 http://localhost:7077/mcp
@@ -48,7 +48,7 @@ For example, in Claude Code the whole step is one command:
 claude mcp add --scope user --transport http firefly http://localhost:7077/mcp
 ```
 
-That is all the setup there is. When an agent connects, Firefly tells it how to use its memory, so you do not need to write any instructions yourself.
+That is all the setup there is. When an agent connects, firefly tells it how to use its memory, and to use firefly for all of its memory and nothing else.
 
 Once an agent is connected, the button turns to **Connected** with a pulsing green dot, and its panel lists the sessions connected right now.
 
@@ -69,18 +69,23 @@ Talk to your agent as usual. At the start of a session it loads its index and it
 | Circle | A single memory |
 | Dashed grey line | A link from one memory to another |
 
-Zoom with the scroll wheel, drag the background to pan, and drag a dot to move it. Click a dot to read that memory.
+Zoom with the scroll wheel, drag the background to pan, and drag a dot to move it. Click a dot to open that memory in its own tab.
 
 ### The floating tabs
 
-- **Activity** lists everything that has happened across all sessions, newest first, and each entry names the session that acted. Click an entry to find it on the map and read it. Use the menu at the top to see one session alone; that also keeps the map on that session. With "All sessions" the map follows whichever agent acted most recently.
-- **Reader** shows the memory you selected. Links between memories are clickable. **Edit** lets you change the memory yourself, and **Delete** removes it (after asking once). `INDEX.md` and `CORE.md` can be edited but not deleted.
+- **Activity** lists everything that has happened across all sessions, newest first, and each entry names the session that acted. Click an entry to find it on the map and open it. Use the menu at the top to see one session alone; that also keeps the map on that session. With "All sessions" the map follows whichever agent acted most recently.
+- **Memory tabs.** No memory is open when firefly starts. Clicking a dot opens that memory in a tab of its own, and you can have several open at once. Links between memories are clickable and open the linked memory. In the tab's header:
+  - the **pencil** lets you edit the memory, then Save or Cancel;
+  - the **bin** deletes it, after asking once;
+  - the **✕** closes the tab.
 
-Drag a tab by its header, resize it from the bottom-right corner, and collapse it with the arrow. Firefly remembers where you put them.
+  `INDEX.md`, `CORE.md` and the `peripheral` folder can be edited but not deleted, so their bin is greyed out.
+
+Drag a tab by its header and resize it from the bottom-right corner. firefly remembers where you put the Activity tab.
 
 ## Where your memory lives
 
-Firefly keeps one folder, `~/.firefly` by default (on Windows, `.firefly` in your user folder):
+firefly keeps one folder, `~/.firefly` by default (on Windows, `.firefly` in your user folder):
 
 ```
 .firefly/
@@ -96,11 +101,11 @@ Firefly keeps one folder, `~/.firefly` by default (on Windows, `.firefly` in you
 
 Every memory is a markdown file, so you can read it, back it up or put it in version control. Each folder has an `INDEX.md` listing what is inside it, and memories point to each other with `[[name]]` links.
 
-`activity-log.md` is Firefly's own record, kept beside the memory rather than in it: one row per action, with the time, the session, the agent and the memory involved. You can open it in any text editor. Firefly reads it when it starts, so leave the table's shape as it is.
+`activity-log.md` is firefly's own record, kept beside the memory rather than in it: one row per action, with the time, the session, the agent and the memory involved. You can open it in any text editor. firefly reads it when it starts, so leave the table's shape as it is.
 
-When a memory is deleted, by an agent or by you, its file is moved to `trash/` with the date in its name rather than destroyed. To bring one back, move the file back into `memory/` under its old name. Firefly never empties the trash; clear it yourself when you like.
+When a memory is deleted, by an agent or by you, its file is moved to `trash/` with the date in its name rather than destroyed. To bring one back, move the file back into `memory/` under its old name. firefly never empties the trash; clear it yourself when you like.
 
-Agents change memory only through Firefly, which is how the map sees everything. If you edit a file by hand, that works too, and Firefly notes it in the activity log as an outside edit.
+Agents change memory only through firefly, which is how the map sees everything. If you edit a file by hand, that works too, and firefly notes it in the activity log as an outside edit.
 
 To keep the folder somewhere else, for example one memory per project:
 
@@ -112,7 +117,7 @@ npm start -- --dir /path/to/folder
 
 | Command | What it does |
 |---|---|
-| `npm start` | Start Firefly and open the map |
+| `npm start` | Start firefly and open the map |
 | `npm start -- --port 8080` | Use a different port. Reconnect your agent afterwards: the address changes with the port |
 | `npm start -- --dir <path>` | Use a different folder |
 | `npm start -- --no-open` | Start without opening the browser |
@@ -122,24 +127,24 @@ Options go after the `--`.
 
 ## If something goes wrong
 
-**"Port 7077 is already in use."** Firefly is probably already running in another window. If something else is using the port, start Firefly on another one with `--port`.
+**"Port 7077 is already in use."** firefly is probably already running in another window. If something else is using the port, start firefly on another one with `--port`.
 
-**The agent does not seem to have Firefly.** Check that Firefly is running, then start a new agent session: agents pick up new connections when a session starts. In Claude Code, `/mcp` lists `firefly` when it is connected.
+**The agent does not seem to have firefly.** Check that firefly is running, then start a new agent session: agents pick up new connections when a session starts. In Claude Code, `/mcp` lists `firefly` when it is connected.
 
-**The agent's memory tools fail.** Firefly is not running. Start it again; nothing is lost, and the agent reconnects by itself.
+**The agent's memory tools fail.** firefly is not running. Start it again; nothing is lost, and the agent reconnects by itself.
 
-**The button says "Disconnected" but my agent is open.** Either no session has used Firefly since it started, or Firefly was stopped. Check that Firefly is running, then start a new session in your agent.
+**The button says "Disconnected" but my agent is open.** Either no session has used firefly since it started, or firefly was stopped. Check that firefly is running, then start a new session in your agent.
 
 ## Privacy
 
-Firefly listens only on your own computer and refuses requests from other websites. It sends nothing anywhere. What your agent does with a memory after loading it is up to the agent and its provider.
+firefly listens only on your own computer and refuses requests from other websites. It sends nothing anywhere. What your agent does with a memory after loading it is up to the agent and its provider.
 
 ## For developers
 
 ```bash
 npm test          # run the tests
 npm run build     # build the server and the map
-npm run dev:ui    # work on the map with hot reload (needs Firefly running on 7077)
+npm run dev:ui    # work on the map with hot reload (needs firefly running on 7077)
 ```
 
 The server is in `src/` (the five tools `enlighten`, `write`, `modify`, `delete` and `link`; sessions; the event log; the file watcher) and the map is a React app in `ui/`. The instructions agents receive are in `src/skill/SKILL.md`.

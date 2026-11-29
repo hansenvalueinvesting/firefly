@@ -5,12 +5,15 @@ import { Connect } from "./Connect";
 import { FloatingTab } from "./FloatingTab";
 import { Logo } from "./Logo";
 import { MemoryMap } from "./Map";
-import { Reader } from "./Reader";
+import { ReaderTab } from "./Reader";
 
 export function App() {
   const firefly = useFirefly();
   const { session, connected, graph } = firefly;
 
+  /** The memories open in reader tabs. Nothing is open until a node is clicked. */
+  const [readers, setReaders] = useState<Array<{ path: string; slot: number; raise: number }>>([]);
+  /** The memory most recently opened: outlined on the map. */
   const [selected, setSelected] = useState<string | null>(null);
   /** Bumped to ask the map to bring the selected node into view. */
   const [focus, setFocus] = useState(0);
@@ -20,12 +23,36 @@ export function App() {
   // The reader reloads when the memory changes underneath it.
   useEffect(() => setVersion((v) => v + 1), [graph]);
 
-  const open = useCallback((path: string) => {
+  /** Open a memory in its own tab, or bring its tab forward if it is already open. */
+  const read = useCallback((path: string) => {
     setSelected(path);
-    setFocus((n) => n + 1);
+    setReaders((tabs) => {
+      if (tabs.some((t) => t.path === path)) {
+        return tabs.map((t) => (t.path === path ? { ...t, raise: t.raise + 1 } : t));
+      }
+      // Each new tab opens a little further down and left, so none hides another's header.
+      const used = new Set(tabs.map((t) => t.slot));
+      let slot = 0;
+      while (used.has(slot)) slot++;
+      return [...tabs, { path, slot, raise: 0 }];
+    });
   }, []);
 
-  // Agents connected right now. If this page has lost Firefly, it cannot vouch for any.
+  /** As above, and bring its node into view on the map (a log entry or a [[link]] was clicked). */
+  const open = useCallback(
+    (path: string) => {
+      read(path);
+      setFocus((n) => n + 1);
+    },
+    [read],
+  );
+
+  const close = useCallback((path: string) => {
+    setReaders((tabs) => tabs.filter((t) => t.path !== path));
+    setSelected((current) => (current === path ? null : current));
+  }, []);
+
+  // Agents connected right now. If this page has lost firefly, it cannot vouch for any.
   const live = connected ? firefly.sessions.filter((s) => s.connected) : [];
   const anyConnected = live.length > 0;
 
@@ -59,14 +86,14 @@ export function App() {
         flashes={firefly.flashes}
         selected={selected}
         focus={focus}
-        onSelect={setSelected}
+        onSelect={read}
       />
 
       <header className="brand">
         <Logo />
         <div>
-          <h1>Firefly</h1>
-          <p>Lighting the path onwards</p>
+          <h1>firefly</h1>
+          <p>lighting the path onwards</p>
         </div>
       </header>
 
@@ -100,19 +127,22 @@ export function App() {
         />
       </FloatingTab>
 
-      <FloatingTab
-        id="reader"
-        title="Reader"
-        initial={{ x: width - 400 - 22, y: 72, w: 400, h: Math.min(480, height - 112) }}
-        extra={selected ?? undefined}
-      >
-        <Reader
-          path={selected}
+      {readers.map((tab) => (
+        <ReaderTab
+          key={tab.path}
+          path={tab.path}
           version={version}
+          raise={tab.raise}
+          initial={{
+            x: width - 400 - 22 - (tab.slot % 6) * 28,
+            y: 72 + (tab.slot % 6) * 28,
+            w: 400,
+            h: Math.min(460, height - 112),
+          }}
           onOpen={open}
-          onDeleted={(path) => setSelected((current) => (current === path ? null : current))}
+          onClose={() => close(tab.path)}
         />
-      </FloatingTab>
+      ))}
 
       {connectOpen && (
         <FloatingTab
