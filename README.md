@@ -45,6 +45,14 @@ Options go after a `--`:
 
 If you see "Port 7077 is already in use", firefly is probably already running in another window. If something else is using the port, start firefly on another one with `--port`.
 
+**Updating.** To move to the latest version, run this in the `firefly` folder, then restart firefly (Ctrl+C, then `npm start`):
+
+```bash
+npm run update
+```
+
+It downloads the newest version, rebuilds it, and tells you which version you are now on. Your memories are kept in a separate folder (`~/.firefly`) and an update never touches them. When a new version stores something in that folder differently, firefly converts what is there the first time it starts. The version you are running is shown in the terminal when firefly starts and in the bottom-left corner of the map.
+
 To work on firefly itself: `npm test` runs the tests, `npm run build` rebuilds the server and the map, and `npm run dev:ui` serves the map with hot reload against a running firefly.
 
 ## Connecting Agents
@@ -134,16 +142,12 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 
 ## Change Log
 
-**2026-11-29**
+**0.1.0** — 29 November 2026. The first prototype.
 
-- Memories open in their own closable tabs when you click a dot, with pencil, bin and close in the header. Nothing is open at start.
-- Added the `modify` and `delete` tools, and editing and deleting from the map. Deleted memories go to a trash folder.
-- `INDEX.md`, `CORE.md` and the `peripheral` folder cannot be deleted.
-- The activity log shows all sessions together and names who acted. It is saved as a markdown table, `activity-log.md`, and also appears live in the terminal.
-- The top-right button shows Connected or Disconnected and opens a panel with the connection steps and the connected sessions.
-- firefly now tells every agent to use it as its entire memory.
-- The name and tagline are written in lowercase.
-
-**2026-11-28**
-
-- First version: the memory folder, the `enlighten`, `write` and `link` tools, per-session lit state and trails, the live map, the activity log and the reader.
+- A memory kept as a folder of markdown files: `INDEX.md`, `CORE.md` and a `peripheral` folder for everything else.
+- Five tools for agents: `enlighten`, `write`, `modify`, `delete` and `link`. firefly tells every agent that connects to use it as its entire memory.
+- A live map with per-session lit memories and trails, and a green flash for writes, changes and links.
+- Memories open in their own tabs on the map, where you can edit and delete them. Deleted memories go to a trash folder. `INDEX.md`, `CORE.md` and the `peripheral` folder cannot be deleted.
+- An activity log across all sessions that names who acted, shown on the map and in the terminal and saved as `activity-log.md`.
+- A Connected or Disconnected button with the connection steps and the sessions connected right now.
+- `npm run update` to move to the latest version without touching your memories.

@@ -43,7 +43,7 @@ export function loadInstructions(): string {
   return skill.replace(/^---\n[\s\S]*?\n---\n+/, "").trim();
 }
 
-function packageVersion(): string {
+export function packageVersion(): string {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(packageRoot(), "package.json"), "utf8"));
     return String(pkg.version ?? "0.0.0");
@@ -450,6 +450,11 @@ export async function startServer(opts: {
     } catch (err) {
       problem(res, err);
     }
+  });
+
+  // Which firefly this is.
+  app.get("/api/info", (_req, res) => {
+    res.json({ version: packageVersion() });
   });
 
   // Connecting an agent.

@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { installSkill } from "./connect.js";
 import { formatEvent, logHeader } from "./logline.js";
 import { initMemory, resolveHome } from "./memory.js";
-import { DEFAULT_PORT, startServer } from "./server.js";
+import { DEFAULT_PORT, packageVersion, startServer } from "./server.js";
 
 const HELP = `firefly — lighting the path onwards
 A memory any AI agent can plug into, with a live map of what it loads.
@@ -19,9 +19,11 @@ Options:
   --dir <path>    Where firefly keeps its folder (default: ~/.firefly)
   --port <n>      Port to run on (default: 7077)
   --no-open       Do not open the map in the browser when starting
+  -v, --version   Show which version of firefly this is
   -h, --help      Show this help
 
-Then connect your agent from the Connect button on the map.
+To update firefly to the latest version, run "npm run update" in its folder.
+Your memories are kept separately and are not touched by an update.
 `;
 
 async function main(): Promise<number> {
@@ -33,6 +35,7 @@ async function main(): Promise<number> {
         dir: { type: "string" },
         port: { type: "string" },
         "no-open": { type: "boolean" },
+        version: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -41,6 +44,10 @@ async function main(): Promise<number> {
     return 1;
   }
 
+  if (parsed.values.version) {
+    console.log(`firefly ${packageVersion()}`);
+    return 0;
+  }
   if (parsed.values.help) {
     console.log(HELP);
     return 0;
@@ -94,7 +101,7 @@ async function runServe(home: string, port: number, open: boolean): Promise<numb
     throw err;
   }
 
-  console.log("firefly — lighting the path onwards\n");
+  console.log(`firefly ${packageVersion()} — lighting the path onwards\n`);
   console.log(`  Memory folder:  ${home}`);
   console.log(`  Open firefly:   ${server.url}`);
   console.log(`  MCP endpoint:   ${server.mcpUrl}\n`);

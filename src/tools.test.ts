@@ -391,6 +391,11 @@ describe("MCP server", () => {
     expect((await fetch(`${server.url}/api/file?path=peripheral/nope.md`)).status).toBe(404);
   });
 
+  it("reports which version is running", async () => {
+    const info = (await (await fetch(`${server.url}/api/info`)).json()) as any;
+    expect(info.version).toMatch(/^\d+\.\d+\.\d+/);
+  });
+
   it("describes how to connect an agent", async () => {
     const info = (await (await fetch(`${server.url}/api/connect`)).json()) as any;
     expect(info.mcpUrl).toBe(server.mcpUrl);

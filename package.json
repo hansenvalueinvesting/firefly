@@ -27,7 +27,8 @@
     "test": "vitest run",
     "prepare": "npm run build",
     "prepublishOnly": "npm test",
-    "start": "node dist/cli.js"
+    "start": "node dist/cli.js",
+    "update": "node scripts/update.mjs"
   },
   "engines": {
     "node": ">=20"

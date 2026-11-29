@@ -89,6 +89,18 @@ body {
   }
 }
 
+.release {
+  position: fixed;
+  left: 22px;
+  bottom: 14px;
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: #55555f;
+  pointer-events: none;
+  user-select: none;
+}
+
 .connection {
   position: fixed;
   top: 18px;

@@ -19,6 +19,14 @@ export function App() {
   const [focus, setFocus] = useState(0);
   const [connectOpen, setConnectOpen] = useState(false);
   const [version, setVersion] = useState(0);
+  /** Which firefly is running, shown quietly in the corner. */
+  const [release, setRelease] = useState<string | null>(null);
+  useEffect(() => {
+    fetch("/api/info")
+      .then((res) => res.json())
+      .then((info: { version?: string }) => setRelease(info.version ?? null))
+      .catch(() => setRelease(null));
+  }, [connected]);
 
   // The reader reloads when the memory changes underneath it.
   useEffect(() => setVersion((v) => v + 1), [graph]);
@@ -96,6 +104,8 @@ export function App() {
           <p>lighting the path onwards</p>
         </div>
       </header>
+
+      {release && <p className="release">firefly {release}</p>}
 
       <button
         type="button"
