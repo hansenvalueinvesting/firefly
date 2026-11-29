@@ -15,7 +15,7 @@ firefly is a memory for your AI agent. The agent keeps what it learns in firefly
 You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```bash
-git clone https://github.com/OWNER/firefly.git
+git clone https://github.com/hansenvalueinvesting/firefly.git
 cd firefly
 npm install
 ```
