@@ -150,11 +150,15 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 
 **Deleting is undoable by hand.** When a memory is deleted, by an agent or by you, its file is moved to `trash/` with the date in its name rather than destroyed. To bring one back, move the file back into `memory/` under its old name. firefly never empties the trash; clear it yourself when you like.
 
-**The global count is a single number.** Every few minutes, and when it stops, firefly sends the number of memories enlightened since its last report, and that number is added to one shared total. If you are offline the number waits in `stats.json` until firefly can send it. Start firefly with `--no-stats` and it sends nothing at all.
+**The global count is a single number.** Every few minutes, and when it stops, firefly sends the number of memories enlightened since its last report, and that number is added to one shared total. The first time it runs, it also adds the memories enlightened earlier, from the activity log, so nothing from before is left out. If you are offline the number waits in `stats.json` until firefly can send it. Start firefly with `--no-stats` and it sends nothing at all.
 
 **Edits made outside firefly still work.** If you change a memory file directly, firefly notices and records it in the activity log as an outside edit.
 
 ## Change Log
+
+**0.1.1** — 29 November 2026.
+
+- The global count now includes memories enlightened before counting began. Each install adds them once, from its activity log, the first time this version starts.
 
 **0.1.0** — 29 November 2026. The first prototype.
 

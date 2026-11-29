@@ -34,6 +34,10 @@ export interface StatsOptions {
 export class GlobalStats {
   readonly enabled: boolean;
   private pending = 0;
+  /** True once this install's earlier enlightens have been added (see countPast). */
+  private pastCounted = false;
+  /** When this install first counted an enlighten, if it ever has. */
+  private countingSince: number | null = null;
   /** The global total as of the last successful report, if there has been one. */
   private lastTotal: number | null = null;
   private timers: Array<ReturnType<typeof setTimeout>> = [];
@@ -57,6 +61,25 @@ export class GlobalStats {
     if (!this.enabled) return;
     this.pending++;
     this.save();
+  }
+
+  /**
+   * Add the enlightens that happened before counting began on this install.
+   * Done once, ever: afterwards every enlighten is counted as it happens.
+   *
+   * @param enlightenedAt when each enlighten in the activity log happened
+   */
+  countPast(enlightenedAt: string[]): number {
+    if (!this.enabled || this.pastCounted) return 0;
+    // If counting had already started here, only what came before it is "past";
+    // the rest was counted when it happened.
+    const since = this.countingSince;
+    const past =
+      since === null ? enlightenedAt.length : enlightenedAt.filter((ts) => Date.parse(ts) < since).length;
+    this.pending += past;
+    this.pastCounted = true;
+    this.save();
+    return past;
   }
 
   /** How many enlightens are waiting to be reported. */
@@ -121,17 +144,22 @@ export class GlobalStats {
 
   private load(): void {
     try {
-      const saved = JSON.parse(fs.readFileSync(this.file, "utf8")) as { pending?: unknown };
+      const saved = JSON.parse(fs.readFileSync(this.file, "utf8")) as { pending?: unknown; pastCounted?: unknown };
       if (typeof saved.pending === "number" && saved.pending > 0) this.pending = Math.floor(saved.pending);
+      this.pastCounted = saved.pastCounted === true;
+      // The file is created by the first enlighten counted, so its age says when counting began.
+      // Where the system cannot say when a file was created, treat counting as having always been on.
+      const born = fs.statSync(this.file).birthtimeMs;
+      this.countingSince = born > 0 ? born : 0;
     } catch {
-      // Nothing waiting.
+      // No file: nothing waiting, and nothing has been counted here yet.
     }
   }
 
   private save(): void {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, `${JSON.stringify({ pending: this.pending })}\n`);
+      fs.writeFileSync(this.file, `${JSON.stringify({ pending: this.pending, pastCounted: this.pastCounted })}\n`);
     } catch {
       // Counting must never get in the way of the memory.
     }

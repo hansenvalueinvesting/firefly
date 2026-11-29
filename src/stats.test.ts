@@ -89,6 +89,56 @@ describe("global count of memories enlightened", () => {
     expect(stats.waiting).toBe(0);
   });
 
+  it("adds enlightens from before counting began, once", async () => {
+    const earlier = ["2026-11-29T05:00:00.000Z", "2026-11-29T05:01:00.000Z", "2026-11-29T05:02:00.000Z"];
+    const stats = make();
+    expect(stats.countPast(earlier)).toBe(3);
+    stats.count(); // a new one, counted as it happens
+    await stats.flush();
+    expect(sent.map((s) => s.body)).toEqual([{ count: 4 }]);
+
+    // Never again: not on the next start, and not with a longer log.
+    expect(stats.countPast(earlier)).toBe(0);
+    expect(make().countPast([...earlier, "2026-11-29T05:03:00.000Z"])).toBe(0);
+    await make().flush();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("does not count twice what an earlier counting version already counted", () => {
+    // An install on the first counting version: it has counted before, but never looked back.
+    const before = new Date(Date.now() - 60_000).toISOString();
+    fs.writeFileSync(statsFile(home), JSON.stringify({ pending: 0 }));
+    const after = new Date(Date.now() + 60_000).toISOString();
+    expect(make().countPast([before, before, after])).toBe(2);
+  });
+
+  it("adds nothing from the past when the count is off", () => {
+    expect(make(false).countPast(["2026-11-29T05:00:00.000Z"])).toBe(0);
+  });
+
+  it("picks up past enlightens from the activity log when firefly starts", async () => {
+    const options = { enabled: true, endpoint: "https://stats.example/rpc", key: "k", fetch: fakeFetch };
+    // A first run with the count off leaves two enlightens in the log, uncounted.
+    const quiet = await startServer({ home, port: 0 });
+    const agent = new Client({ name: "agent", version: "1" });
+    await agent.connect(new StreamableHTTPClientTransport(new URL(quiet.mcpUrl)));
+    await agent.callTool({ name: "enlighten", arguments: { path: "INDEX.md" } });
+    await agent.callTool({ name: "enlighten", arguments: { path: "CORE.md" } });
+    await agent.close();
+    await quiet.close();
+    expect(sent).toEqual([]);
+
+    const counting = await startServer({ home, port: 0, stats: options });
+    expect(counting.stats.waiting).toBe(2);
+    await counting.close();
+    expect(sent.map((s) => s.body)).toEqual([{ count: 2 }]);
+
+    const again = await startServer({ home, port: 0, stats: options });
+    expect(again.stats.waiting).toBe(0);
+    await again.close();
+    expect(sent).toHaveLength(1);
+  });
+
   it("counts enlightens made through the server, and nothing else", async () => {
     const server = await startServer({
       home,

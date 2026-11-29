@@ -274,6 +274,13 @@ export async function startServer(opts: {
   const countEnlighten = (event: FireflyEvent) => {
     if (event.type === "enlighten") stats.count();
   };
+  // Once per install: enlightens from before counting began join the count.
+  stats.countPast(
+    sessions
+      .events()
+      .filter((e) => e.type === "enlighten")
+      .map((e) => e.ts),
+  );
   sessions.on("event", countEnlighten);
   stats.start();
 
