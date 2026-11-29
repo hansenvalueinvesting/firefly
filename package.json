@@ -1,0 +1,58 @@
+{
+  "name": "firefly-memory",
+  "version": "0.1.0",
+  "description": "Firefly — Lighting the path onwards. A memory layer any AI agent can plug into.",
+  "keywords": [
+    "ai",
+    "agent",
+    "memory",
+    "mcp",
+    "claude",
+    "knowledge-graph"
+  ],
+  "type": "module",
+  "bin": {
+    "firefly": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "templates",
+    "ui/dist",
+    "src/skill"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && vite build ui",
+    "build:server": "tsc -p tsconfig.json",
+    "dev:ui": "vite ui",
+    "test": "vitest run",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm test",
+    "start": "node dist/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-force-graph-2d": "^1.29.3",
+    "react-markdown": "^10.1.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "chokidar": "^6.0.0",
+    "express": "^5.3.0",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  }
+}
