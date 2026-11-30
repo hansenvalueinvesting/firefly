@@ -120,4 +120,4 @@ To work on firefly itself: `npm test` runs the tests, `npm run build` rebuilds i
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
-Benchmark testing in [BENCHMARK_TESTING.md](BENCHMARK_TESTING.md). 
+Experimental testing in [TESTING.md](TESTING.md). 
