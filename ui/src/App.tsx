@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityLog } from "./ActivityLog";
-import { FIREFLY, MAIN, useFirefly, type FireflySummary } from "./api";
+import { FIREFLIES_CHANGED, FIREFLY, MAIN, useFirefly, type FireflySummary } from "./api";
 import { Connect } from "./Connect";
 import { Fireflies } from "./Fireflies";
 import { FloatingTab } from "./FloatingTab";
@@ -50,6 +50,11 @@ export function App() {
     const timer = setInterval(loadFireflies, 3000);
     return () => clearInterval(timer);
   }, [loadFireflies, firefliesOpen, connected]);
+  // Added or deleted from the terminal, by an agent or in another window.
+  useEffect(() => {
+    window.addEventListener(FIREFLIES_CHANGED, loadFireflies);
+    return () => window.removeEventListener(FIREFLIES_CHANGED, loadFireflies);
+  }, [loadFireflies]);
   useEffect(() => {
     document.title = FIREFLY === MAIN ? "firefly" : `${FIREFLY} · firefly`;
   }, []);

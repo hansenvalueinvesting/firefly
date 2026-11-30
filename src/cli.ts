@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { installSkill } from "./connect.js";
 import { formatEvent, logHeader } from "./logline.js";
 import {
+  DEFAULT_STAYS,
   FireflyNameError,
   MAIN,
   fireflyHome,
@@ -11,6 +12,7 @@ import {
   initMemory,
   listFireflies,
   resolveHome,
+  trashFirefly,
 } from "./memory.js";
 import { DEFAULT_PORT, packageVersion, startServer } from "./server.js";
 
@@ -22,6 +24,8 @@ Usage:
   firefly serve           Start firefly and open the map
   firefly add <name>      Add another firefly: a separate memory with its own address.
                           Works while firefly is running, and when it is not
+  firefly delete <name>   Delete a firefly and everything in it. Its folder goes to the
+                          trash. The default one, "firefly", cannot be deleted
   firefly list            List the fireflies on this device and their addresses
   firefly init            Create firefly's folder and starter memory without starting
                           (optional: starting firefly does this too)
@@ -36,7 +40,7 @@ Options:
 
 Every install starts with one firefly, named "firefly", at /mcp/firefly. Add more
 with "firefly add <name>" or from the button at the top right of the map. Each is
-a separate memory at its own address, /mcp/<name>.
+a separate memory at its own address, /mcp/<name>. Delete one the same two ways.
 
 To update firefly to the latest version, run "npm run update" in its folder.
 Your memories are kept separately and are not touched by an update.
@@ -80,6 +84,9 @@ async function main(): Promise<number> {
     return 1;
   }
   if (command === "add") return runAdd(resolveHome(parsed.values.dir), port, parsed.positionals[1]);
+  if (command === "delete" || command === "remove") {
+    return runDelete(resolveHome(parsed.values.dir), port, parsed.positionals[1]);
+  }
   if (command === "list") return runList(resolveHome(parsed.values.dir), port);
 
   if (command === "serve") {
@@ -147,6 +154,10 @@ async function runServe(home: string, port: number, open: boolean, stats: boolea
   // The terminal is the activity log too: every session, as it happens.
   const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
   console.log(`${logHeader(color)}\n`);
+  server.onFireflies((change, name, by) => {
+    const line = `  ${change === "added" ? "+" : "−"} firefly "${name}" ${change} by ${by}`;
+    console.log(color ? `\x1b[1m${line}\x1b[0m` : line);
+  });
   server.onEvent((event, firefly, agent) => {
     console.log(formatEvent(event, agent, color, firefly === MAIN ? undefined : firefly));
   });
@@ -218,12 +229,69 @@ async function runAdd(home: string, port: number, asked: string | undefined): Pr
   return 0;
 }
 
+/**
+ * Delete a firefly from the terminal. A running firefly is asked to do it, so
+ * it stops serving that one first; otherwise the folder is moved to the trash here.
+ */
+async function runDelete(home: string, port: number, asked: string | undefined): Promise<number> {
+  if (!asked) {
+    console.error("Say which firefly to delete, for example: npm start -- delete claude");
+    return 1;
+  }
+  let name: string;
+  try {
+    name = fireflyName(asked);
+  } catch (err) {
+    console.error(err instanceof FireflyNameError ? err.message : String(err));
+    return 1;
+  }
+  if (name === MAIN) {
+    console.error(DEFAULT_STAYS);
+    return 1;
+  }
+  const done = (trashedTo: string) => {
+    console.log(`Deleted "${name}". Its folder is in the trash, in case it was a mistake:\n\n  ${trashedTo}`);
+    return 0;
+  };
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/fireflies/${name}`, {
+      method: "DELETE",
+      signal: AbortSignal.timeout(5000),
+    });
+    const body = (await res.json().catch(() => null)) as { name?: string; trashedTo?: string; error?: string } | null;
+    if (res.ok && body?.trashedTo) return done(body.trashedTo);
+    // A firefly answered and said no: it has the last word on what it is serving.
+    if (body?.error && (res.status === 400 || res.status === 404)) {
+      console.error(body.error);
+      return 1;
+    }
+    // Something is running here that does not know how to delete a firefly: most
+    // likely a firefly started before an update. Moving the folder from under it
+    // would leave it serving a memory that is gone.
+    console.error(
+      `Something on port ${port} answered but could not delete "${name}". If firefly was running before an update, ` +
+        "restart it (Ctrl+C, then npm start) and try again.",
+    );
+    return 1;
+  } catch {
+    // firefly is not running: move the folder here.
+  }
+
+  try {
+    return done(trashFirefly(home, name));
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    return 1;
+  }
+}
+
 function runList(home: string, port: number): number {
   const names = listFireflies(home);
   const width = Math.max(...names.map((n) => n.length));
   console.log(`fireflies in ${home}:\n`);
   for (const name of names) console.log(`  ${name.padEnd(width)}  http://localhost:${port}/mcp/${name}`);
-  console.log("\nAdd another: npm start -- add <name>");
+  console.log("\nAdd another: npm start -- add <name>     Delete one: npm start -- delete <name>");
   return 0;
 }
 

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { WebSocket } from "ws";
-import { FireflyNameError, fireflyHome, fireflyName, listFireflies, memoryRoot } from "./memory.js";
+import { FireflyNameError, fireflyHome, fireflyName, listFireflies, memoryRoot, trashFirefly } from "./memory.js";
 import { startServer, type RunningServer } from "./server.js";
 
 let home: string;
@@ -177,6 +177,84 @@ describe("several fireflies in one firefly", () => {
 
     expect(heard).toContain("claude claude-code enlighten");
     expect(live.filter((m) => m.event.type === "enlighten").map((m) => m.firefly)).toEqual(["claude"]);
+  });
+
+  const remove = (name: string) => fetch(`${server.url}/api/fireflies/${name}`, { method: "DELETE" });
+
+  it("deletes a firefly into the trash, and lets its agents go", async () => {
+    await create("claude");
+    const claude = await connect(`${server.url}/mcp/claude`, "claude-code");
+    await call(claude, "write", { path: "peripheral/kept.md", content: "kept\n", summary: "Kept" });
+    const changes: string[] = [];
+    server.onFireflies((change, name, by) => changes.push(`${change} ${name} by ${by}`));
+
+    const res = await remove("claude");
+    expect(res.status).toBe(200);
+    const { trashedTo } = (await res.json()) as any;
+
+    expect(changes).toEqual(["deleted claude by the terminal"]);
+    expect(fs.existsSync(path.join(home, "fireflies", "claude"))).toBe(false);
+    // Nothing is destroyed: the whole folder is in the trash.
+    expect(trashedTo.startsWith(path.join(home, "trash", "fireflies"))).toBe(true);
+    expect(fs.readFileSync(path.join(trashedTo, "memory", "peripheral", "kept.md"), "utf8")).toBe("kept\n");
+    expect((await get("/api/fireflies")).fireflies.map((f: any) => f.name)).toEqual(["firefly"]);
+    expect((await fetch(`${server.url}/api/graph?firefly=claude`)).status).toBe(404);
+    // Its agent can no longer reach it.
+    await expect(call(claude, "enlighten", { path: "INDEX.md" })).rejects.toThrow();
+    // The name is free again, and the new one starts empty.
+    expect((await create("claude")).status).toBe(201);
+    expect(fs.existsSync(path.join(home, "fireflies", "claude", "memory", "peripheral", "kept.md"))).toBe(false);
+  });
+
+  it("never deletes the default firefly", async () => {
+    const agent = await connect(server.mcpUrl);
+    await call(agent, "write", { path: "peripheral/safe.md", content: "safe\n", summary: "Safe" });
+
+    const res = await remove("firefly");
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as any).error).toContain("cannot be deleted");
+    expect(() => trashFirefly(home, "firefly")).toThrow(FireflyNameError);
+    const tool = await call(agent, "delete_firefly", { name: "firefly" });
+    expect(tool.isError).toBe(true);
+    expect(tool.text).toContain("cannot be deleted");
+
+    expect((await call(agent, "enlighten", { path: "peripheral/safe.md" })).text).toContain("safe");
+    expect((await remove("nobody")).status).toBe(404);
+    expect((await remove("..")).status).not.toBe(200);
+    expect(fs.existsSync(path.join(home, "memory", "CORE.md"))).toBe(true);
+  });
+
+  it("lets an agent list, add and delete fireflies", async () => {
+    const agent = await connect(server.mcpUrl, "jinx");
+    const changes: string[] = [];
+    server.onFireflies((change, name, by) => changes.push(`${change} ${name} by ${by.replace(/ \w{4}$/, "")}`));
+
+    const added = await call(agent, "add_firefly", { name: "Research" });
+    expect(added.isError).toBe(false);
+    expect(added.text).toContain(`${server.url}/mcp/research`);
+    expect((await call(agent, "add_firefly", { name: "research" })).isError).toBe(true);
+    expect((await call(agent, "add_firefly", { name: "../x" })).isError).toBe(true);
+
+    const listed = await call(agent, "list_fireflies", {});
+    expect(listed.text).toContain("- firefly (the one you are connected to) (the default; cannot be deleted)");
+    expect(listed.text).toContain("- research: 1 memory, 0 connected");
+
+    // The new one is a real, separate firefly, and the agent stays in its own.
+    const other = await connect(`${server.url}/mcp/research`, "researcher");
+    await call(other, "write", { path: "peripheral/r.md", content: "r\n", summary: "R" });
+    expect((await call(agent, "enlighten", { path: "peripheral/r.md" })).isError).toBe(true);
+
+    // An agent cannot delete the firefly it is using.
+    const own = await call(other, "delete_firefly", { name: "research" });
+    expect(own.isError).toBe(true);
+    expect(own.text).toContain("you cannot delete it");
+
+    const gone = await call(agent, "delete_firefly", { name: "research" });
+    expect(gone.isError).toBe(false);
+    expect(gone.text).toContain(path.join(home, "trash", "fireflies"));
+    expect((await call(agent, "delete_firefly", { name: "research" })).isError).toBe(true);
+    expect(server.fireflies().map((f) => f.name)).toEqual(["firefly"]);
+    expect(changes).toEqual(["added research by jinx", "deleted research by jinx"]);
   });
 
   it("serves them all again after a restart", async () => {

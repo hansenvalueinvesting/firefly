@@ -14,6 +14,7 @@ import { connectInfo } from "./connect.js";
 import { buildGraph } from "./graph.js";
 import {
   CORE,
+  DEFAULT_STAYS,
   FireflyNameError,
   INDEX,
   MAIN,
@@ -38,6 +39,7 @@ import {
   reviewFile,
   statsFile,
   trashDir,
+  trashFirefly,
   writeMemory,
 } from "./memory.js";
 import { ReviewClock } from "./review.js";
@@ -56,19 +58,46 @@ export function loadInstructions(): string {
   return skill.replace(/^---\n[\s\S]*?\n---\n+/, "").trim();
 }
 
+/**
+ * The version of the code that is running. Read once: after an update the
+ * files on disk are newer than a firefly that has not been restarted, and it
+ * should go on saying what it is, not what is on disk.
+ */
+let runningVersion: string | undefined;
 export function packageVersion(): string {
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(packageRoot(), "package.json"), "utf8"));
-    return String(pkg.version ?? "0.0.0");
-  } catch {
-    return "0.0.0";
+  if (runningVersion === undefined) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(packageRoot(), "package.json"), "utf8"));
+      runningVersion = String(pkg.version ?? "0.0.0");
+    } catch {
+      runningVersion = "0.0.0";
+    }
   }
+  return runningVersion;
 }
 
 const failure = (err: unknown) => ({
   content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }],
   isError: true,
 });
+
+export interface FireflySummary {
+  name: string;
+  /** True for the default firefly, which cannot be deleted. */
+  main: boolean;
+  mcpUrl: string;
+  memories: number;
+  connected: number;
+}
+
+/** What an agent may do about the fireflies on this device, from inside the one it is connected to. */
+interface Fireflies {
+  /** The firefly this session is connected to. */
+  here: string;
+  list: () => FireflySummary[];
+  add: (name: unknown, by: string) => Promise<FireflySummary>;
+  remove: (name: unknown, by: string) => Promise<{ name: string; trashedTo: string }>;
+}
 
 /** One MCP server per agent session, all sharing the same memory folder. */
 function createMcpServer(
@@ -77,6 +106,7 @@ function createMcpServer(
   sessions: Sessions,
   watcher: MemoryWatcher,
   reviews: ReviewClock,
+  fireflies: Fireflies,
 ): McpServer {
   const server = new McpServer(
     { name: "firefly", title: "firefly", version: packageVersion() },
@@ -339,6 +369,96 @@ function createMcpServer(
     },
   );
 
+  const who = (extra: { sessionId?: string }) => {
+    const id = sessionOf(extra);
+    return `${sessions.state(id)?.client ?? "Agent"} ${id.slice(0, 4)}`;
+  };
+
+  server.registerTool(
+    "list_fireflies",
+    {
+      title: "List fireflies",
+      description:
+        "List the fireflies on this device. Each firefly is a separate memory with its own address; you are connected to one of them and your other tools only reach that one. " +
+        "Use this when the user asks which fireflies exist, or before adding or deleting one.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async (_args, extra) => {
+      try {
+        const lines = fireflies.list().map(
+          (f) =>
+            `- ${f.name}${f.name === fireflies.here ? " (the one you are connected to)" : ""}${f.main ? " (the default; cannot be deleted)" : ""}: ` +
+            `${f.memories} ${f.memories === 1 ? "memory" : "memories"}, ${f.connected} connected, ${f.mcpUrl}`,
+        );
+        return reply(`fireflies on this device:\n${lines.join("\n")}`, extra);
+      } catch (err) {
+        return failure(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "add_firefly",
+    {
+      title: "Add a firefly",
+      description:
+        "Add a new firefly: a separate, empty memory with its own address, for an agent that should not share this one. " +
+        "Only do this when the user asks for it. It does not move you: you stay connected to your own firefly. " +
+        "Tell the user the new address, since they connect an agent to it themselves.",
+      inputSchema: {
+        name: z
+          .string()
+          .describe('A short name using letters, digits and hyphens, e.g. "claude". It becomes part of the address.'),
+      },
+    },
+    async ({ name }, extra) => {
+      try {
+        const made = await fireflies.add(name, who(extra));
+        return reply(
+          `Added the firefly "${made.name}". It is empty and ready now.\nIts address for agents: ${made.mcpUrl}\n` +
+            "You are still connected to your own firefly. Give the user that address so they can connect an agent to it.",
+          extra,
+        );
+      } catch (err) {
+        return failure(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_firefly",
+    {
+      title: "Delete a firefly",
+      description:
+        "Delete a whole firefly: every memory in it, its activity log and its trash. Agents connected to it are disconnected. " +
+        "Only do this when the user asks for that firefly by name to be deleted; never on your own judgment. " +
+        'The default firefly, "firefly", can never be deleted, and you cannot delete the one you are connected to. ' +
+        "The folder is moved to firefly's trash rather than destroyed, so the user can restore it by hand.",
+      inputSchema: {
+        name: z.string().describe("The name of the firefly to delete, exactly as list_fireflies shows it."),
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ name }, extra) => {
+      try {
+        if (String(name).trim().toLowerCase() === fireflies.here && fireflies.here !== MAIN) {
+          return failure(
+            `You are connected to "${fireflies.here}", so you cannot delete it: it is the memory you are using. ` +
+              "The user can delete it from the map or the terminal.",
+          );
+        }
+        const gone = await fireflies.remove(name, who(extra));
+        return reply(
+          `Deleted the firefly "${gone.name}". Its folder was moved to the trash, where the user can restore it by hand: ${gone.trashedTo}`,
+          extra,
+        );
+      } catch (err) {
+        return failure(err);
+      }
+    },
+  );
+
   return server;
 }
 
@@ -382,6 +502,8 @@ export interface RunningServer {
   stats: GlobalStats;
   /** Every firefly being served, the main one first. */
   fireflies: () => Array<{ name: string; mcpUrl: string }>;
+  /** Hear when a firefly is added or deleted, and by whom ("you (on the map)", "the terminal", or an agent session). */
+  onFireflies: (listener: (change: "added" | "deleted", name: string, by: string) => void) => void;
   /** Hear everything that happens, in any firefly. */
   onEvent: (listener: (event: FireflyEvent, firefly: string, agent: string | null) => void) => void;
   close: () => Promise<void>;
@@ -544,7 +666,12 @@ export async function startServer(opts: {
         if (!away.delete(id) && !shuttingDown) space.sessions.end(id);
         owner.delete(id);
       };
-      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews);
+      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, {
+        here: space.name,
+        list: () => [...spaces.values()].map(describe),
+        add: addFirefly,
+        remove: removeFirefly,
+      });
       // Once the agent has introduced itself, the session exists (all dim).
       mcp.server.oninitialized = () => {
         if (transport.sessionId) {
@@ -579,7 +706,7 @@ export async function startServer(opts: {
   app.delete(MCP_PATHS, bySession);
 
   const mcpUrlOf = (space: Space) => `${url}/mcp/${space.name}`;
-  const describe = (space: Space) => ({
+  const describe = (space: Space): FireflySummary => ({
     name: space.name,
     main: space === main,
     mcpUrl: mcpUrlOf(space),
@@ -591,23 +718,65 @@ export async function startServer(opts: {
   app.get("/api/fireflies", (_req, res) => {
     res.json({ fireflies: [...spaces.values()].map(describe) });
   });
-  let creating = Promise.resolve();
-  app.post("/api/fireflies", (req, res) => {
-    // One at a time, so two requests for the same name cannot both succeed.
-    creating = creating.then(async () => {
-      try {
-        const name = fireflyName((req.body as { name?: unknown } | undefined)?.name);
-        if (spaces.has(name)) {
-          res.status(409).json({ error: `There is already a firefly named "${name}".` });
-          return;
-        }
-        res.status(201).json(describe(await openSpace(name)));
-      } catch (err) {
-        res
-          .status(err instanceof FireflyNameError ? 400 : 500)
-          .json({ error: err instanceof Error ? err.message : String(err) });
-      }
+
+  // Adding and deleting happen one at a time, so two requests about the same name cannot cross.
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <T,>(job: () => Promise<T>): Promise<T> => {
+    const result = queue.then(job, job);
+    queue = result.catch(() => {});
+    return result;
+  };
+  const changeListeners = new Set<(change: "added" | "deleted", name: string, by: string) => void>();
+  const changed = (change: "added" | "deleted", name: string, by: string) => {
+    for (const listener of changeListeners) listener(change, name, by);
+  };
+
+  const addFirefly = (input: unknown, by: string) =>
+    inTurn(async () => {
+      const name = fireflyName(input);
+      if (spaces.has(name)) throw new FireflyNameError(`There is already a firefly named "${name}".`, 409);
+      const made = describe(await openSpace(name));
+      changed("added", name, by);
+      return made;
     });
+
+  const removeFirefly = (input: unknown, by: string) =>
+    inTurn(async () => {
+      const name = fireflyName(input);
+      if (name === MAIN) throw new FireflyNameError(DEFAULT_STAYS);
+      const space = spaces.get(name);
+      if (!space) throw new FireflyNameError(`There is no firefly named "${name}" here.`, 404);
+      // Stop serving it before its folder moves: new requests find nothing, and
+      // the agents connected to it are let go.
+      spaces.delete(name);
+      await space.watcher.stop();
+      const theirs = [...owner].filter(([, s]) => s === space).map(([id]) => id);
+      await Promise.all(theirs.map((id) => transports.get(id)?.close().catch(() => {})));
+      const trashedTo = trashFirefly(opts.home, name);
+      changed("deleted", name, by);
+      return { name, trashedTo };
+    });
+
+  const fireflyProblem = (res: Response, err: unknown) =>
+    res
+      .status(err instanceof FireflyNameError ? err.status : 500)
+      .json({ error: err instanceof Error ? err.message : String(err) });
+  /** Who is asking: the map sends an Origin header, a terminal command does not. */
+  const asker = (req: Request) => (req.headers.origin ? "you (on the map)" : "the terminal");
+
+  app.post("/api/fireflies", async (req, res) => {
+    try {
+      res.status(201).json(await addFirefly((req.body as { name?: unknown } | undefined)?.name, asker(req)));
+    } catch (err) {
+      fireflyProblem(res, err);
+    }
+  });
+  app.delete("/api/fireflies/:name", async (req, res) => {
+    try {
+      res.json(await removeFirefly(String(req.params.name), asker(req)));
+    } catch (err) {
+      fireflyProblem(res, err);
+    }
   });
 
   // Everything else under /api is about one firefly: the main one, or ?firefly=<name>.
@@ -743,6 +912,13 @@ export async function startServer(opts: {
     }
   };
   listeners.add(broadcast);
+  // Every open map hears when the list of fireflies changes.
+  changeListeners.add((change, name) => {
+    const message = JSON.stringify({ fireflies: { change, name } });
+    for (const client of live.clients) {
+      if (client.readyState === client.OPEN) client.send(message);
+    }
+  });
 
   const address = http.address();
   url = `http://localhost:${typeof address === "object" && address ? address.port : port}`;
@@ -754,6 +930,9 @@ export async function startServer(opts: {
     sessions,
     stats,
     fireflies: () => [...spaces.values()].map((space) => ({ name: space.name, mcpUrl: mcpUrlOf(space) })),
+    onFireflies: (listener) => {
+      changeListeners.add(listener);
+    },
     onEvent: (listener) => {
       listeners.add((event, space) =>
         listener(event, space.name, event.session ? (space.sessions.state(event.session)?.client ?? null) : null),
@@ -762,6 +941,7 @@ export async function startServer(opts: {
     close: async () => {
       shuttingDown = true;
       listeners.clear();
+      changeListeners.clear();
       await stats.stop();
       for (const timer of goodbyes.values()) clearTimeout(timer);
       goodbyes.clear();

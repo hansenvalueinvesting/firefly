@@ -43,6 +43,12 @@ firefly is your memory: all of it. While firefly is connected, it is the only pl
 - Do not force it. There is no size at which a folder must be split: unrelated memories stay where they are, however many there are. A folder is for a natural group of three or more.
 - A review is also the time to merge duplicates, fix summaries that no longer fit, and delete what is obsolete.
 
+## Other fireflies
+- A device can hold several fireflies. Each is a separate memory with its own address, and you are connected to one. Your memory tools only reach that one.
+- list_fireflies() shows them. add_firefly() and delete_firefly() add and delete whole fireflies.
+- Only add or delete a firefly when the user asks you to. Deleting one removes every memory in it, so never do it on your own judgment, and confirm the name with the user if there is any doubt.
+- The default firefly, named "firefly", can never be deleted. You cannot delete the one you are connected to.
+
 ## Removing memory
 - Use delete() for a memory that is wrong or no longer needed. If part of it is still true, modify it instead.
 - After a delete, fix any memory firefly says still mentions it.

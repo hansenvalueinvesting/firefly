@@ -46,6 +46,7 @@ Options go after a `--`:
 | `npm start -- --no-open` | Start without opening the browser |
 | `npm start -- --no-stats` | Do not add to the global count of memories enlightened. Setting `FIREFLY_NO_STATS=1` does the same |
 | `npm start -- add <name>` | Add another firefly: a separate memory with its own address. See [Connecting Agents](#connecting-agents) |
+| `npm start -- delete <name>` | Delete a firefly and everything in it. Its folder goes to the trash |
 | `npm start -- list` | List the fireflies on this device and their addresses |
 | `npm start -- --help` | Show all options |
 
@@ -110,6 +111,16 @@ http://localhost:7077/mcp/claude     a firefly named "claude"
 
 Connect each agent to the address of the firefly it should use; each firefly's Connection panel shows its own. Each keeps its own memories, activity log, trash and review count. What separates them is the address alone: an agent uses whichever firefly it was connected to, so check the address when you connect one. `npm start -- list` prints them all.
 
+To delete a firefly, use the bin beside it in that list on the map, which asks once, or the terminal:
+
+```bash
+npm start -- delete claude
+```
+
+Deleting a firefly removes every memory in it and disconnects the agents using it. Its folder is moved to `trash/fireflies/` rather than destroyed. The firefly every install starts with, `firefly`, can never be deleted: its bin is greyed out, and the terminal and the agent tools refuse.
+
+You can also ask an agent: "add a firefly called research", or "delete the research firefly". An agent adds or deletes a firefly only when you ask, and it cannot delete the one it is connected to.
+
 The button shows the state of the connection. It reads **Disconnected**, with a grey dot, until an agent connects; then it reads **Connected**, with a pulsing green dot, and its panel lists the sessions connected right now. Several sessions can be connected to one firefly at once, and they all share its memory.
 
 If the button says "Disconnected" while your agent is open, either no session has used firefly since it started, or firefly was stopped. Check that firefly is running, then start a new session in your agent: agents pick up new connections when a session starts. If the agent's memory tools fail, firefly is not running; start it again, nothing is lost, and the agent reconnects by itself.
@@ -154,7 +165,7 @@ Everything else in memory, such as the team, clients, pricing and past decisions
 - **The agent groups memories into folders.** Reviews, described below, keep a short list to read and a branch to follow.
 - **Links let it step sideways.** Memories point to related memories with `[[name]]` links, so the agent can follow one directly instead of starting again from the top.
 
-**The agent has seven tools.** It touches memory only through them, which is how the map sees everything:
+**The agent has ten tools.** Seven are for its memory. It touches memory only through them, which is how the map sees everything:
 
 | Tool | What it does |
 |---|---|
@@ -165,6 +176,14 @@ Everything else in memory, such as the team, clients, pricing and past decisions
 | `move` | Move a memory to another folder, or rename it. firefly updates both indexes and any links to it |
 | `review` | Look over the whole memory in one go, to sort it |
 | `link` | Connect two related memories |
+
+The other three are for fireflies as a whole, and the agent uses them only when you ask:
+
+| Tool | What it does |
+|---|---|
+| `list_fireflies` | List the fireflies on this device and their addresses |
+| `add_firefly` | Add a new, empty firefly |
+| `delete_firefly` | Delete a firefly other than its own and the default one. The folder goes to the trash |
 
 You can also just ask your agent: "remember that we deploy every Friday", or "forget the old deploy schedule."
 
@@ -195,13 +214,20 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 
 **The Activity tab lists everything that has happened,** across all sessions, newest first, and each entry names who acted: an agent session, you, or an edit made outside firefly. Click an entry to find it on the map and open it. The menu at the top shows one session alone and keeps the map on that session. The same log appears live in the terminal and is saved to `activity-log.md`, which firefly reads when it starts, so leave that table's shape as it is.
 
-**Deleting is undoable by hand.** When a memory is deleted, by an agent or by you, its file is moved to `trash/` with the date in its name rather than destroyed. To bring one back, move the file back into `memory/` under its old name. firefly never empties the trash; clear it yourself when you like.
+**Deleting is undoable by hand.** When a memory is deleted, by an agent or by you, its file is moved to `trash/` with the date in its name rather than destroyed. To bring one back, move the file back into `memory/` under its old name. A deleted firefly is kept the same way, as a whole folder in `trash/fireflies/`; to bring it back, stop firefly and move the folder into `fireflies/` under its old name. firefly never empties the trash; clear it yourself when you like.
 
 **The global count is a single number.** Every few minutes, and when it stops, firefly sends the number of memories enlightened since its last report, and that number is added to one shared total. The first time it runs, it also adds the memories enlightened earlier, from the activity log, so nothing from before is left out. If you are offline the number waits in `stats.json` until firefly can send it. Start firefly with `--no-stats` and it sends nothing at all.
 
 **Edits made outside firefly still work.** If you change a memory file directly, firefly notices and records it in the activity log as an outside edit.
 
 ## Change Log
+
+**0.2.2** — 29 November 2026.
+
+- Fireflies can be deleted: from the map, with a bin beside each one that asks once, or from the terminal with `npm start -- delete <name>`. The folder is moved to the trash, not destroyed. The default firefly, `firefly`, can never be deleted.
+- Agents can add and delete fireflies when you ask them to, with three new tools: `list_fireflies`, `add_firefly` and `delete_firefly`. An agent cannot delete the firefly it is connected to.
+- The terminal shows when a firefly is added or deleted, and by whom.
+- After an update, restart firefly. If you do not, the map says so when you ask for something the running firefly is too old to do, instead of showing an error.
 
 **0.2.1** — 29 November 2026.
 

@@ -365,7 +365,18 @@ describe("MCP server", () => {
     expect(client.getInstructions()).toContain('enlighten("INDEX.md"), then enlighten("CORE.md")');
     expect(client.getInstructions()).not.toContain("name: firefly");
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["delete", "enlighten", "link", "modify", "move", "review", "write"]);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "add_firefly",
+      "delete",
+      "delete_firefly",
+      "enlighten",
+      "link",
+      "list_fireflies",
+      "modify",
+      "move",
+      "review",
+      "write",
+    ]);
     // Sorting is by what naturally belongs together, never by a size limit.
     expect(client.getInstructions()).toContain("There is no size at which a folder must be split");
     // firefly presents itself as the agent's whole memory, in terms any agent can follow.

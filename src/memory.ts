@@ -63,11 +63,37 @@ export function firefliesDir(home: string): string {
   return path.join(home, "fireflies");
 }
 
+/** Something asked of a firefly that cannot be done: a bad name, a taken one, one that is not there. */
 export class FireflyNameError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** 400 for a request that makes no sense, 404 for a firefly that is not there, 409 for a taken name. */
+    public readonly status: 400 | 404 | 409 = 400,
+  ) {
     super(message);
     this.name = "FireflyNameError";
   }
+}
+
+/** Why the default firefly stays: it is what every install, and every agent connected at /mcp, relies on. */
+export const DEFAULT_STAYS = 'The default firefly, "firefly", cannot be deleted.';
+
+/**
+ * Delete a firefly: its whole folder (memories, activity log, its own trash)
+ * is moved into the trash rather than destroyed. Returns where it went.
+ * The caller must have stopped serving it first.
+ */
+export function trashFirefly(home: string, input: unknown): string {
+  const name = fireflyName(input);
+  if (name === MAIN) throw new FireflyNameError(DEFAULT_STAYS);
+  const from = fireflyHome(home, name);
+  if (!fs.existsSync(from)) throw new FireflyNameError(`There is no firefly named "${name}" here.`, 404);
+  const trash = path.join(trashDir(home), "fireflies");
+  fs.mkdirSync(trash, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const to = path.join(trash, `${stamp}__${name}`);
+  fs.renameSync(from, to);
+  return to;
 }
 
 /**

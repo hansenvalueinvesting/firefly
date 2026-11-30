@@ -1,20 +1,40 @@
 import { useState, type FormEvent } from "react";
 import { FIREFLY, mapUrl, type FireflySummary } from "./api";
+import { BinIcon, TabButton } from "./FloatingTab";
+
+/**
+ * firefly's answer to a request. The map is read from disk each time the page
+ * loads, so after an update it can be newer than a firefly that has not been
+ * restarted, which then answers a request it does not know with a web page.
+ */
+async function answer<T>(res: Response): Promise<T> {
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new Error(
+      "The firefly that is running is older than this page, so it cannot do this yet. Restart it (Ctrl+C in its terminal, then npm start) and try again.",
+    );
+  }
+}
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 interface Props {
-  /** Every firefly on this device, the main one first. */
+  /** Every firefly on this device, the default one first. */
   fireflies: FireflySummary[];
   /** Ask for the list again, after something changed. */
   onChanged: () => void;
 }
 
-/** The fireflies on this device: go into one, or start a new one. */
+/** The fireflies on this device: go into one, start a new one, or delete one. */
 export function Fireflies({ fireflies, onChanged }: Props) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The firefly being asked about before it is deleted. */
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -27,7 +47,7 @@ export function Fireflies({ fireflies, onChanged }: Props) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name }),
       });
-      const data = (await res.json()) as { name?: string; error?: string };
+      const data = await answer<{ name?: string; error?: string }>(res);
       if (!res.ok || !data.name) throw new Error(data.error ?? "firefly could not start it.");
       onChanged();
       // Go straight into it: its Connection tab has the address for its agent.
@@ -35,6 +55,24 @@ export function Fireflies({ fireflies, onChanged }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setBusy(false);
+    }
+  };
+
+  const remove = async (target: string) => {
+    setDeleting(true);
+    setProblem(null);
+    try {
+      const res = await fetch(`/api/fireflies/${encodeURIComponent(target)}`, { method: "DELETE" });
+      const data = await answer<{ error?: string }>(res);
+      if (!res.ok) throw new Error(data.error ?? "firefly could not delete it.");
+      setConfirming(null);
+      // The one on screen is gone: go back to the default.
+      if (target === FIREFLY) location.assign("/");
+      else onChanged();
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -60,15 +98,52 @@ export function Fireflies({ fireflies, onChanged }: Props) {
             </>
           );
           return (
-            <li key={f.name}>
-              {here ? (
-                <div className="firefly-row here" aria-current="page">
-                  {body}
+            <li key={f.name} className={here ? "here" : undefined}>
+              <div className="firefly-item">
+                {here ? (
+                  <div className="firefly-row" aria-current="page">
+                    {body}
+                  </div>
+                ) : (
+                  <a className="firefly-row" href={mapUrl(f.name)}>
+                    {body}
+                  </a>
+                )}
+                <TabButton
+                  label={
+                    f.main
+                      ? "The default firefly cannot be deleted"
+                      : `Delete the firefly ${f.name}`
+                  }
+                  active={confirming === f.name}
+                  danger
+                  disabled={f.main}
+                  onClick={() => {
+                    setProblem(null);
+                    setConfirming((current) => (current === f.name ? null : f.name));
+                  }}
+                >
+                  <BinIcon />
+                </TabButton>
+              </div>
+              {confirming === f.name && (
+                <div className="firefly-confirm">
+                  <span className="reader-ask">
+                    Delete {f.name} and its {count(f.memories, "memory", "memories")}?
+                    {f.connected > 0 ? ` ${count(f.connected, "agent is", "agents are")} connected to it.` : ""}
+                  </span>
+                  <button type="button" className="mini danger" onClick={() => remove(f.name)} disabled={deleting}>
+                    {deleting ? "Deleting…" : "Delete"}
+                  </button>
+                  <button type="button" className="mini" onClick={() => setConfirming(null)} disabled={deleting}>
+                    Keep
+                  </button>
+                  {problem && (
+                    <span className="firefly-error" role="alert">
+                      {problem}
+                    </span>
+                  )}
                 </div>
-              ) : (
-                <a className="firefly-row" href={mapUrl(f.name)}>
-                  {body}
-                </a>
               )}
             </li>
           );

@@ -85,6 +85,9 @@ export const api = (url: string) =>
 /** The map's address for one firefly. */
 export const mapUrl = (name: string) => (name === MAIN ? "/" : `/?firefly=${encodeURIComponent(name)}`);
 
+/** Sent on the window when the list of fireflies changes. */
+export const FIREFLIES_CHANGED = "firefly:list-changed";
+
 export interface FireflySummary {
   name: string;
   main: boolean;
@@ -251,7 +254,13 @@ export function useFirefly(): FireflyData {
       };
       socket.onmessage = (message) => {
         try {
-          const data = JSON.parse(String(message.data)) as { firefly?: string; event?: FireflyEvent };
+          const data = JSON.parse(String(message.data)) as {
+            firefly?: string;
+            event?: FireflyEvent;
+            fireflies?: unknown;
+          };
+          // A firefly was added or deleted somewhere: the switcher should look again.
+          if (data.fireflies) window.dispatchEvent(new Event(FIREFLIES_CHANGED));
           // The feed carries every firefly's events; this page shows one.
           if (data.event && (data.firefly ?? MAIN) === FIREFLY) onEvent(data.event);
         } catch {
