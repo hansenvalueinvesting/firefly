@@ -16,7 +16,7 @@
 | Read `INDEX.md` and `CORE.md` before answering | 0 |
 | Answered correctly | 20 |
 
-**Conclusion:** Agents connected to firefly on start in every session, and do not call anything for requests that do not need memory in all sessions tested.
+**Conclusion:** Agents connected to firefly on start in every session, and did not call anything for requests that did not need memory in all sessions tested.
 
 ## Simple Memory Load and Recall Test
 
