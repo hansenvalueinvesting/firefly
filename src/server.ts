@@ -14,6 +14,7 @@ import { connectInfo } from "./connect.js";
 import { buildGraph } from "./graph.js";
 import {
   CORE,
+  DEFAULT_KEEPS_NAME,
   DEFAULT_STAYS,
   FireflyNameError,
   INDEX,
@@ -25,6 +26,7 @@ import {
   fireflyName,
   initMemory,
   listFireflies,
+  renameFirefly,
   linkMemory,
   listFiles,
   resolveLink,
@@ -80,6 +82,8 @@ const failure = (err: unknown) => ({
   content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }],
   isError: true,
 });
+
+export type FireflyChange = "added" | "deleted" | "renamed";
 
 export interface FireflySummary {
   name: string;
@@ -502,8 +506,11 @@ export interface RunningServer {
   stats: GlobalStats;
   /** Every firefly being served, the main one first. */
   fireflies: () => Array<{ name: string; mcpUrl: string }>;
-  /** Hear when a firefly is added or deleted, and by whom ("you (on the map)", "the terminal", or an agent session). */
-  onFireflies: (listener: (change: "added" | "deleted", name: string, by: string) => void) => void;
+  /**
+   * Hear when a firefly is added, deleted or renamed, and by whom ("you (on the map)",
+   * "the terminal", or an agent session). For a rename, `name` is the old name and `to` the new one.
+   */
+  onFireflies: (listener: (change: FireflyChange, name: string, by: string, to?: string) => void) => void;
   /** Hear everything that happens, in any firefly. */
   onEvent: (listener: (event: FireflyEvent, firefly: string, agent: string | null) => void) => void;
   close: () => Promise<void>;
@@ -726,9 +733,17 @@ export async function startServer(opts: {
     queue = result.catch(() => {});
     return result;
   };
-  const changeListeners = new Set<(change: "added" | "deleted", name: string, by: string) => void>();
-  const changed = (change: "added" | "deleted", name: string, by: string) => {
-    for (const listener of changeListeners) listener(change, name, by);
+  const changeListeners = new Set<(change: FireflyChange, name: string, by: string, to?: string) => void>();
+  const changed = (change: FireflyChange, name: string, by: string, to?: string) => {
+    for (const listener of changeListeners) listener(change, name, by, to);
+  };
+
+  /** Stop serving a firefly and let its agents go, before its folder moves. */
+  const release = async (space: Space) => {
+    spaces.delete(space.name);
+    await space.watcher.stop();
+    const theirs = [...owner].filter(([, s]) => s === space).map(([id]) => id);
+    await Promise.all(theirs.map((id) => transports.get(id)?.close().catch(() => {})));
   };
 
   const addFirefly = (input: unknown, by: string) =>
@@ -746,15 +761,34 @@ export async function startServer(opts: {
       if (name === MAIN) throw new FireflyNameError(DEFAULT_STAYS);
       const space = spaces.get(name);
       if (!space) throw new FireflyNameError(`There is no firefly named "${name}" here.`, 404);
-      // Stop serving it before its folder moves: new requests find nothing, and
-      // the agents connected to it are let go.
-      spaces.delete(name);
-      await space.watcher.stop();
-      const theirs = [...owner].filter(([, s]) => s === space).map(([id]) => id);
-      await Promise.all(theirs.map((id) => transports.get(id)?.close().catch(() => {})));
+      await release(space);
       const trashedTo = trashFirefly(opts.home, name);
       changed("deleted", name, by);
       return { name, trashedTo };
+    });
+
+  // A firefly's address ends in its name, so renaming it changes its address:
+  // its agents are let go and reconnect at the new one.
+  const renameTo = (from: unknown, to: unknown, by: string) =>
+    inTurn(async () => {
+      const old = fireflyName(from);
+      const name = fireflyName(to);
+      if (old === MAIN) throw new FireflyNameError(DEFAULT_KEEPS_NAME);
+      const space = spaces.get(old);
+      if (!space) throw new FireflyNameError(`There is no firefly named "${old}" here.`, 404);
+      if (name === old) throw new FireflyNameError(`It is already named "${name}".`);
+      if (spaces.has(name)) throw new FireflyNameError(`There is already a firefly named "${name}".`, 409);
+      await release(space);
+      try {
+        renameFirefly(opts.home, old, name);
+      } catch (err) {
+        // Nothing moved: serve it again under its old name.
+        await openSpace(old);
+        throw err;
+      }
+      const renamed = describe(await openSpace(name));
+      changed("renamed", old, by, name);
+      return renamed;
     });
 
   const fireflyProblem = (res: Response, err: unknown) =>
@@ -767,6 +801,13 @@ export async function startServer(opts: {
   app.post("/api/fireflies", async (req, res) => {
     try {
       res.status(201).json(await addFirefly((req.body as { name?: unknown } | undefined)?.name, asker(req)));
+    } catch (err) {
+      fireflyProblem(res, err);
+    }
+  });
+  app.patch("/api/fireflies/:name", async (req, res) => {
+    try {
+      res.json(await renameTo(String(req.params.name), (req.body as { name?: unknown } | undefined)?.name, asker(req)));
     } catch (err) {
       fireflyProblem(res, err);
     }
@@ -913,8 +954,8 @@ export async function startServer(opts: {
   };
   listeners.add(broadcast);
   // Every open map hears when the list of fireflies changes.
-  changeListeners.add((change, name) => {
-    const message = JSON.stringify({ fireflies: { change, name } });
+  changeListeners.add((change, name, _by, to) => {
+    const message = JSON.stringify({ fireflies: { change, name, to } });
     for (const client of live.clients) {
       if (client.readyState === client.OPEN) client.send(message);
     }

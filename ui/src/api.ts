@@ -257,10 +257,10 @@ export function useFirefly(): FireflyData {
           const data = JSON.parse(String(message.data)) as {
             firefly?: string;
             event?: FireflyEvent;
-            fireflies?: unknown;
+            fireflies?: { change?: string; name?: string; to?: string };
           };
           // A firefly was added or deleted somewhere: the switcher should look again.
-          if (data.fireflies) window.dispatchEvent(new Event(FIREFLIES_CHANGED));
+          if (data.fireflies) window.dispatchEvent(new CustomEvent(FIREFLIES_CHANGED, { detail: data.fireflies }));
           // The feed carries every firefly's events; this page shows one.
           if (data.event && (data.firefly ?? MAIN) === FIREFLY) onEvent(data.event);
         } catch {

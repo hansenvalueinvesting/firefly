@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { WebSocket } from "ws";
-import { FireflyNameError, fireflyHome, fireflyName, listFireflies, memoryRoot, trashFirefly } from "./memory.js";
+import { FireflyNameError, fireflyHome, fireflyName, listFireflies, memoryRoot, renameFirefly, trashFirefly } from "./memory.js";
 import { startServer, type RunningServer } from "./server.js";
 
 let home: string;
@@ -204,6 +204,54 @@ describe("several fireflies in one firefly", () => {
     // The name is free again, and the new one starts empty.
     expect((await create("claude")).status).toBe(201);
     expect(fs.existsSync(path.join(home, "fireflies", "claude", "memory", "peripheral", "kept.md"))).toBe(false);
+  });
+
+  const rename = (from: string, to: unknown) =>
+    fetch(`${server.url}/api/fireflies/${from}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: to }),
+    });
+
+  it("renames a firefly, keeping its memories and moving its address", async () => {
+    await create("claude");
+    await create("other");
+    const agent = await connect(`${server.url}/mcp/claude`, "claude-code");
+    await call(agent, "write", { path: "peripheral/kept.md", content: "kept\n", summary: "Kept" });
+    const changes: string[] = [];
+    server.onFireflies((change, name, by, to) => changes.push(`${change} ${name} -> ${to} by ${by}`));
+
+    const res = await rename("claude", "Papers");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ name: "papers", mcpUrl: `${server.url}/mcp/papers`, memories: 2 });
+    expect(changes).toEqual(["renamed claude -> papers by the terminal"]);
+    expect(server.fireflies().map((f) => f.name).sort()).toEqual(["firefly", "other", "papers"]);
+    expect(fs.existsSync(path.join(home, "fireflies", "claude"))).toBe(false);
+    expect(fs.existsSync(path.join(home, "fireflies", "papers", "memory", "peripheral", "kept.md"))).toBe(true);
+
+    // The old address is gone, the agent connected there was let go, and the new one has everything.
+    expect((await fetch(`${server.url}/api/graph?firefly=claude`)).status).toBe(404);
+    await expect(call(agent, "enlighten", { path: "INDEX.md" })).rejects.toThrow();
+    const again = await connect(`${server.url}/mcp/papers`, "claude-code");
+    expect((await call(again, "enlighten", { path: "peripheral/kept.md" })).text).toContain("kept");
+    // Its history came with it.
+    expect((await get("/api/events?firefly=papers")).events.some((e: any) => e.path === "peripheral/kept.md")).toBe(true);
+  });
+
+  it("refuses to rename the default, onto a taken name, or to a bad one", async () => {
+    await create("claude");
+    await create("other");
+    expect((await rename("firefly", "mine")).status).toBe(400);
+    expect((await rename("claude", "other")).status).toBe(409);
+    expect((await rename("claude", "firefly")).status).toBe(409);
+    expect((await rename("claude", "../x")).status).toBe(400);
+    expect((await rename("claude", "claude")).status).toBe(400);
+    expect((await rename("nobody", "somebody")).status).toBe(404);
+    expect(() => renameFirefly(home, "firefly", "mine")).toThrow(FireflyNameError);
+    // Nothing moved, and the one that was refused is still served.
+    expect(server.fireflies().map((f) => f.name).sort()).toEqual(["claude", "firefly", "other"]);
+    expect((await fetch(`${server.url}/api/graph?firefly=claude`)).status).toBe(200);
+    expect(fs.existsSync(path.join(home, "memory", "CORE.md"))).toBe(true);
   });
 
   it("never deletes the default firefly", async () => {

@@ -78,6 +78,27 @@ export class FireflyNameError extends Error {
 /** Why the default firefly stays: it is what every install, and every agent connected at /mcp, relies on. */
 export const DEFAULT_STAYS = 'The default firefly, "firefly", cannot be deleted.';
 
+/** Why the default firefly keeps its name: its address, /mcp/firefly, is the one every install shares. */
+export const DEFAULT_KEEPS_NAME = 'The default firefly, "firefly", cannot be renamed.';
+
+/**
+ * Rename a firefly by moving its folder. Its address changes with its name.
+ * The caller must have stopped serving it first. Returns the new name.
+ */
+export function renameFirefly(home: string, from: unknown, to: unknown): string {
+  const old = fireflyName(from);
+  const name = fireflyName(to);
+  if (old === MAIN) throw new FireflyNameError(DEFAULT_KEEPS_NAME);
+  const source = fireflyHome(home, old);
+  if (!fs.existsSync(source)) throw new FireflyNameError(`There is no firefly named "${old}" here.`, 404);
+  if (name === old) throw new FireflyNameError(`It is already named "${name}".`);
+  if (name === MAIN || fs.existsSync(fireflyHome(home, name))) {
+    throw new FireflyNameError(`There is already a firefly named "${name}".`, 409);
+  }
+  fs.renameSync(source, fireflyHome(home, name));
+  return name;
+}
+
 /**
  * Delete a firefly: its whole folder (memories, activity log, its own trash)
  * is moved into the trash rather than destroyed. Returns where it went.

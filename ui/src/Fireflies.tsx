@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { FIREFLY, mapUrl, type FireflySummary } from "./api";
-import { BinIcon, TabButton } from "./FloatingTab";
+import { BinIcon, PencilIcon, TabButton } from "./FloatingTab";
 
 /**
  * firefly's answer to a request. The map is read from disk each time the page
@@ -26,7 +26,7 @@ interface Props {
   onChanged: () => void;
 }
 
-/** The fireflies on this device: go into one, start a new one, or delete one. */
+/** The fireflies on this device: go into one, start a new one, rename one or delete one. */
 export function Fireflies({ fireflies, onChanged }: Props) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,6 +35,34 @@ export function Fireflies({ fireflies, onChanged }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The firefly being renamed, and the name typed so far. */
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const rename = async (event: FormEvent, target: string) => {
+    event.preventDefault();
+    if (saving || newName.trim() === "") return;
+    setSaving(true);
+    setProblem(null);
+    try {
+      const res = await fetch(`/api/fireflies/${encodeURIComponent(target)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: newName }),
+      });
+      const data = await answer<{ name?: string; error?: string }>(res);
+      if (!res.ok || !data.name) throw new Error(data.error ?? "firefly could not rename it.");
+      setRenaming(null);
+      // The one on screen has a new address: follow it there.
+      if (target === FIREFLY) location.assign(mapUrl(data.name));
+      else onChanged();
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -110,6 +138,19 @@ export function Fireflies({ fireflies, onChanged }: Props) {
                   </a>
                 )}
                 <TabButton
+                  label={f.main ? "The default firefly cannot be renamed" : `Rename the firefly ${f.name}`}
+                  active={renaming === f.name}
+                  disabled={f.main}
+                  onClick={() => {
+                    setProblem(null);
+                    setConfirming(null);
+                    setNewName(f.name);
+                    setRenaming((current) => (current === f.name ? null : f.name));
+                  }}
+                >
+                  <PencilIcon />
+                </TabButton>
+                <TabButton
                   label={
                     f.main
                       ? "The default firefly cannot be deleted"
@@ -120,12 +161,48 @@ export function Fireflies({ fireflies, onChanged }: Props) {
                   disabled={f.main}
                   onClick={() => {
                     setProblem(null);
+                    setRenaming(null);
                     setConfirming((current) => (current === f.name ? null : f.name));
                   }}
                 >
                   <BinIcon />
                 </TabButton>
               </div>
+              {renaming === f.name && (
+                <form className="firefly-confirm" onSubmit={(event) => rename(event, f.name)}>
+                  <span className="reader-ask">
+                    Rename {f.name}. Its address changes with its name
+                    {f.connected > 0 ? `, and ${count(f.connected, "agent", "agents")} will need reconnecting.` : "."}
+                  </span>
+                  <input
+                    type="text"
+                    className="firefly-rename"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="firefly name"
+                    aria-label={`New name for ${f.name}`}
+                    maxLength={32}
+                    spellCheck={false}
+                    autoComplete="off"
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    className="mini primary"
+                    disabled={saving || newName.trim() === "" || newName.trim() === f.name}
+                  >
+                    {saving ? "Renaming…" : "Rename"}
+                  </button>
+                  <button type="button" className="mini" onClick={() => setRenaming(null)} disabled={saving}>
+                    Cancel
+                  </button>
+                  {problem && (
+                    <span className="firefly-error" role="alert">
+                      {problem}
+                    </span>
+                  )}
+                </form>
+              )}
               {confirming === f.name && (
                 <div className="firefly-confirm">
                   <span className="reader-ask">
@@ -156,7 +233,7 @@ export function Fireflies({ fireflies, onChanged }: Props) {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="its name, for example research"
+          placeholder="firefly name"
           aria-label="Name of the new firefly"
           maxLength={32}
           spellCheck={false}

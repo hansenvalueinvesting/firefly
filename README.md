@@ -2,7 +2,7 @@
 
 **lighting the path onwards.**
 
-Current version: **0.2.2**
+Current version: **0.2.3**
 
 ![memories enlightened, worldwide](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.enlightened&label=memories%20enlightened&color=FFB347&labelColor=0B0B0F&cacheSeconds=300)
 
@@ -48,6 +48,7 @@ Options go after a `--`:
 | `npm start -- --no-open` | Start without opening the browser |
 | `npm start -- --no-stats` | Do not add to the global count of memories enlightened. Setting `FIREFLY_NO_STATS=1` does the same |
 | `npm start -- add <name>` | Add another firefly: a separate memory with its own address. See [Connecting Agents](#connecting-agents) |
+| `npm start -- rename <name> <new name>` | Rename a firefly. Its address changes with its name |
 | `npm start -- delete <name>` | Delete a firefly and everything in it. Its folder goes to the trash |
 | `npm start -- list` | List the fireflies on this device and their addresses |
 | `npm start -- --help` | Show all options |
@@ -109,7 +110,15 @@ http://localhost:7077/mcp/research   a firefly named "research"
 
 Connect each agent to the address of the firefly it should use; each firefly's Connection panel shows its own. Each keeps its own memories, activity log, trash and review count. What separates them is the address alone: an agent uses whichever firefly it was connected to, so check the address when you connect one. `npm start -- list` prints them all.
 
-![The list of fireflies on the map: the default one and one named research, each with its memory count, connected agents and address, and a field to start a new one](docs/screenshots/fireflies.png)
+![The list of fireflies on the map: the default one and one named research, each with its memory count, connected agents and address, with a pencil to rename it and a bin to delete it, and a field to start a new one](docs/screenshots/fireflies.png)
+
+To rename a firefly, use the pencil beside it in that list on the map, or the terminal:
+
+```bash
+npm start -- rename firefly_name new_firefly_name
+```
+
+Its memories and activity log stay as they are, but its address changes with its name, so the agents connected to it are disconnected and need connecting again at the new address. The default firefly keeps its name.
 
 To delete a firefly, use the bin beside it in that list on the map, which asks once, or the terminal:
 
@@ -221,6 +230,10 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 **Edits made outside firefly still work.** If you change a memory file directly, firefly notices and records it in the activity log as an outside edit.
 
 ## Change Log
+
+**0.2.3** — 29 November 2026.
+
+- Fireflies can be renamed: from the map, with a pencil beside each one, or from the terminal with `npm start -- rename <name> <new name>`. A firefly's address changes with its name, so its agents need connecting again. The default firefly keeps its name.
 
 **0.2.2** — 29 November 2026.
 

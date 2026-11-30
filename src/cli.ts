@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { installSkill } from "./connect.js";
 import { formatEvent, logHeader } from "./logline.js";
 import {
+  DEFAULT_KEEPS_NAME,
   DEFAULT_STAYS,
   FireflyNameError,
   MAIN,
@@ -11,6 +12,7 @@ import {
   fireflyName,
   initMemory,
   listFireflies,
+  renameFirefly,
   resolveHome,
   trashFirefly,
 } from "./memory.js";
@@ -24,6 +26,9 @@ Usage:
   firefly serve           Start firefly and open the map
   firefly add <name>      Add another firefly: a separate memory with its own address.
                           Works while firefly is running, and when it is not
+  firefly rename <name> <new name>
+                          Rename a firefly. Its address changes with its name, so
+                          reconnect its agents. The default one cannot be renamed
   firefly delete <name>   Delete a firefly and everything in it. Its folder goes to the
                           trash. The default one, "firefly", cannot be deleted
   firefly list            List the fireflies on this device and their addresses
@@ -86,6 +91,9 @@ async function main(): Promise<number> {
   if (command === "add") return runAdd(resolveHome(parsed.values.dir), port, parsed.positionals[1]);
   if (command === "delete" || command === "remove") {
     return runDelete(resolveHome(parsed.values.dir), port, parsed.positionals[1]);
+  }
+  if (command === "rename") {
+    return runRename(resolveHome(parsed.values.dir), port, parsed.positionals[1], parsed.positionals[2]);
   }
   if (command === "list") return runList(resolveHome(parsed.values.dir), port);
 
@@ -154,8 +162,11 @@ async function runServe(home: string, port: number, open: boolean, stats: boolea
   // The terminal is the activity log too: every session, as it happens.
   const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
   console.log(`${logHeader(color)}\n`);
-  server.onFireflies((change, name, by) => {
-    const line = `  ${change === "added" ? "+" : "−"} firefly "${name}" ${change} by ${by}`;
+  server.onFireflies((change, name, by, to) => {
+    const line =
+      change === "renamed"
+        ? `  ~ firefly "${name}" renamed to "${to}" by ${by}`
+        : `  ${change === "added" ? "+" : "−"} firefly "${name}" ${change} by ${by}`;
     console.log(color ? `\x1b[1m${line}\x1b[0m` : line);
   });
   server.onEvent((event, firefly, agent) => {
@@ -280,6 +291,67 @@ async function runDelete(home: string, port: number, asked: string | undefined):
 
   try {
     return done(trashFirefly(home, name));
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    return 1;
+  }
+}
+
+/** Rename a firefly from the terminal: through a running firefly if there is one, otherwise on disk. */
+async function runRename(
+  home: string,
+  port: number,
+  asked: string | undefined,
+  wanted: string | undefined,
+): Promise<number> {
+  if (!asked || !wanted) {
+    console.error("Give the firefly's name and its new name, for example: npm start -- rename research papers");
+    return 1;
+  }
+  let old: string;
+  let name: string;
+  try {
+    old = fireflyName(asked);
+    name = fireflyName(wanted);
+  } catch (err) {
+    console.error(err instanceof FireflyNameError ? err.message : String(err));
+    return 1;
+  }
+  if (old === MAIN) {
+    console.error(DEFAULT_KEEPS_NAME);
+    return 1;
+  }
+  const done = () => {
+    console.log(`Renamed "${old}" to "${name}". Its address has changed, so reconnect its agents:\n`);
+    console.log(`  MCP endpoint:  http://localhost:${port}/mcp/${name}`);
+    return 0;
+  };
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/fireflies/${old}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+      signal: AbortSignal.timeout(5000),
+    });
+    const body = (await res.json().catch(() => null)) as { name?: string; error?: string } | null;
+    if (res.ok && body?.name) return done();
+    if (body?.error && [400, 404, 409].includes(res.status)) {
+      console.error(body.error);
+      return 1;
+    }
+    console.error(
+      `Something on port ${port} answered but could not rename "${old}". If firefly was running before an update, ` +
+        "restart it (Ctrl+C, then npm start) and try again.",
+    );
+    return 1;
+  } catch {
+    // firefly is not running: move the folder here.
+  }
+
+  try {
+    renameFirefly(home, old, name);
+    return done();
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     return 1;

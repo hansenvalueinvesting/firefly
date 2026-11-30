@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityLog } from "./ActivityLog";
-import { FIREFLIES_CHANGED, FIREFLY, MAIN, useFirefly, type FireflySummary } from "./api";
+import { FIREFLIES_CHANGED, FIREFLY, MAIN, mapUrl, useFirefly, type FireflySummary } from "./api";
 import { Connect } from "./Connect";
 import { Fireflies } from "./Fireflies";
 import { FloatingTab } from "./FloatingTab";
@@ -52,8 +52,14 @@ export function App() {
   }, [loadFireflies, firefliesOpen, connected]);
   // Added or deleted from the terminal, by an agent or in another window.
   useEffect(() => {
-    window.addEventListener(FIREFLIES_CHANGED, loadFireflies);
-    return () => window.removeEventListener(FIREFLIES_CHANGED, loadFireflies);
+    const onChange = (event: Event) => {
+      const what = (event as CustomEvent<{ change?: string; name?: string; to?: string } | undefined>).detail;
+      // The firefly on screen was renamed: follow it to its new address.
+      if (what?.change === "renamed" && what.name === FIREFLY && what.to) location.replace(mapUrl(what.to));
+      else loadFireflies();
+    };
+    window.addEventListener(FIREFLIES_CHANGED, onChange);
+    return () => window.removeEventListener(FIREFLIES_CHANGED, onChange);
   }, [loadFireflies]);
   useEffect(() => {
     document.title = FIREFLY === MAIN ? "firefly" : `${FIREFLY} · firefly`;
