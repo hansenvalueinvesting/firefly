@@ -4,7 +4,7 @@
 
 **Question:** Whether agents connect to firefly when sessions are started, and whether thry load or use firefly when given a request that does not need memory at all.
 
-**Method:** 20 fresh Claude Code sessions, each with firefly 0.2.4 available. Each received one request that did not need memory. Results were read from firefly's activity log. 30 November 2026.
+**Method:** 20 fresh sessions with CC Opus 5.5, each with firefly 0.2.4 available. Each received one request that did not need memory. Results were read from firefly's activity log. 30 November 2026.
 
 **Data:**
 
@@ -22,7 +22,7 @@
 
 **Question:** Whether the agent loads its memory, reaches the right memory by pathfinding, and answers correctly when given a request that can only be answered from memory.
 
-**Method:** 20 fresh Claude Code sessions, each with firefly 0.2.4 available and a memory of 7 files. Each received one request whose answer was held in a single memory. Results were read from firefly's activity log. 30 November 2026.
+**Method:** 20 fresh CC Opus 5.5 sessions, each with firefly 0.2.4 available and a memory of 7 files. Each received one request whose answer was held in a single memory. Results were read from firefly's activity log. 30 November 2026.
 
 **Data:**
 
