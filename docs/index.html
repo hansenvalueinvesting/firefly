@@ -108,15 +108,16 @@
   .claims h3 { margin: 0 0 0.5rem; font: 400 1.55rem/1.15 var(--serif); }
   .claims p { margin: 0; font-size: 1rem; color: var(--muted); max-width: 26rem; }
 
-  /* pathfinding: one worked walk */
-  .walk-intro { margin-top: 3.6rem !important; }
-  .walk { margin: 1.6rem 0 0; padding: 0; list-style: none; counter-reset: read; max-width: 44rem; }
-  .walk li { counter-increment: read; display: grid; grid-template-columns: 2.2rem 1fr; gap: 0 0.9rem; padding: 0.95rem 0; border-top: 1px solid var(--line); }
-  .walk li::before { content: counter(read); font: 400 1.6rem/1 var(--serif); color: var(--amber); }
-  .walk code { color: #F1D9B4; font-size: 0.9rem; }
-  .walk p { margin: 0.25rem 0 0; font-size: 0.98rem; color: var(--muted); }
-  .walk q { display: block; margin-top: 0.2rem; color: #CFCBC3; quotes: none; font-family: var(--mono); font-size: 0.86rem; }
-  .walk .stop code { color: var(--amber); }
+  /* the memory's layout */
+  .layout { display: grid; gap: 3rem 4rem; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); align-items: start; }
+  pre { font-family: var(--mono); }
+  .tree {
+    margin: 0; padding: 1.4rem 1.5rem; border-radius: 10px;
+    background: var(--raised); border: 1px solid var(--line);
+    font-size: 0.8rem; line-height: 1.75; color: #B9B6C0; overflow-x: auto;
+  }
+  .tree b { color: var(--amber); font-weight: 500; }
+  .tree i { color: #6E6C77; font-style: normal; }
   .after { margin-top: 1.4rem !important; }
 
   /* screenshots */
@@ -216,18 +217,27 @@
 <main>
   <section id="how">
     <div class="wrap">
-      <h2>Navigate memory. Don’t load it.</h2>
-      <p>Most agent memory is loaded all at once, so every fact you keep costs context in every session. firefly keeps memory as a tree of short indexes. The agent reads the top index, follows the one branch that fits the task, and stops at the memory it needs.</p>
-
-      <p class="walk-intro">Asked to fix a login bug in a project called Atlas, the agent reads:</p>
-      <ol class="walk">
-        <li><div><code>INDEX.md</code><p>Read at the start of every session. <q>peripheral — everything else, one topic per file</q></p></div></li>
-        <li><div><code>CORE.md</code><p>The few facts every session needs. <q>Atlas is the main project this year.</q></p></div></li>
-        <li><div><code>peripheral/INDEX.md</code><p>One line per topic. <q>projects — one folder per project</q></p></div></li>
-        <li><div><code>peripheral/projects/INDEX.md</code><p>One line per memory. <q>atlas-auth — how login and token refresh work</q></p></div></li>
-        <li class="stop"><div><code>peripheral/projects/atlas-auth.md</code><p>The memory the task needs. The agent stops here.</p></div></li>
-      </ol>
-      <p class="after">Everything else stays unread. As memory grows, the agent groups related memories into folders so every index stays short, and links between memories let it step sideways without starting over.</p>
+      <h2>How the memory is laid out.</h2>
+      <div class="layout">
+        <div>
+          <p>Memory is a tree of folders. Every folder has an index that says what is inside it in one line each. The agent reads the top index, then the core file, then walks down only the branch it needs, so each task reads a few short files however large the memory grows.</p>
+          <p>As the memory grows, the agent reviews it from time to time and groups memories that belong together into folders, so there is always a short list to read and a path to follow.</p>
+          <p>You can do everything the agent can. Click a memory on the map to read it, edit it, or delete it. Deleted memories go to a trash folder, not into thin air.</p>
+        </div>
+        <pre class="tree" aria-label="The firefly folder">~/.firefly/
+├── memory/
+│   ├── <b>INDEX.md</b>        <i>what is where; read first</i>
+│   ├── <b>CORE.md</b>         <i>the few facts every session needs</i>
+│   └── peripheral/     <i>everything else, one topic per file</i>
+│       ├── INDEX.md
+│       ├── projects/
+│       │   ├── INDEX.md
+│       │   └── atlas-auth.md
+│       └── reading-list.md
+├── activity-log.md     <i>everything that has happened</i>
+├── trash/              <i>deleted memories, kept just in case</i>
+└── fireflies/          <i>any further fireflies you add</i></pre>
+      </div>
     </div>
   </section>
 

@@ -1,0 +1,48 @@
+# Change Log
+
+Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
+
+**0.2.4** — 29 November 2026.
+
+- A new memory folder no longer picks up hidden system files, such as the `.DS_Store` a Mac leaves in folders.
+
+**0.2.3** — 29 November 2026.
+
+- Fireflies can be renamed: from the map, with a pencil beside each one, or from the terminal with `npm start -- rename <name> <new name>`. A firefly's address changes with its name, so its agents need connecting again. The default firefly keeps its name.
+
+**0.2.2** — 29 November 2026.
+
+- Fireflies can be deleted: from the map, with a bin beside each one that asks once, or from the terminal with `npm start -- delete <name>`. The folder is moved to the trash, not destroyed. The default firefly, `firefly`, can never be deleted.
+- Agents can add and delete fireflies when you ask them to, with three new tools: `list_fireflies`, `add_firefly` and `delete_firefly`. An agent cannot delete the firefly it is connected to.
+- The terminal shows when a firefly is added or deleted, and by whom.
+- After an update, restart firefly. If you do not, the map says so when you ask for something the running firefly is too old to do, instead of showing an error.
+
+**0.2.1** — 29 November 2026.
+
+- More than one firefly. Every install starts with one, named `firefly`, at `/mcp/firefly`, and you can add more, each a separate memory with its own address, `/mcp/<name>`. Add them from the terminal with `npm start -- add <name>` or from a new button on the map, which also lists them and switches between them. Agents already connected at `/mcp` keep working.
+- On the map, reading a memory now lights the whole path to it, from INDEX down through each folder, and the path fades together. Before, a folder could be lit with nothing lit leading to it, and the start of a path went dark before the end.
+
+**0.2.0** — 29 November 2026.
+
+- The agent keeps its memory sorted. A new `review` tool shows the whole memory at a glance, and firefly suggests a review after ten new memories. The agent groups memories that naturally belong together and leaves unrelated ones alone; there is no fixed limit on how much a folder holds.
+- A new `move` tool moves or renames a memory, updating both folders' indexes and any links to it.
+
+**0.1.2** — 29 November 2026.
+
+- firefly is firmer with agents about loading their memory at the start of every session: the instructions sent on connect put it first, and a session that skips it is reminded in the reply to its next memory tool call.
+- On the map, a memory's light now goes off a few seconds after it is read, instead of staying on for the whole session. The activity log still keeps the full history.
+
+**0.1.1** — 29 November 2026.
+
+- The global count now includes memories enlightened before counting began. Each install adds them once, from its activity log, the first time this version starts.
+
+**0.1.0** — 29 November 2026. The first prototype.
+
+- A memory kept as a folder of markdown files: `INDEX.md`, `CORE.md` and a `peripheral` folder for everything else.
+- Five tools for agents: `enlighten`, `write`, `modify`, `delete` and `link`. firefly tells every agent that connects to use it as its entire memory.
+- A live map with per-session lit memories and trails, and a green flash for writes, changes and links.
+- Memories open in their own tabs on the map, where you can edit and delete them. Deleted memories go to a trash folder. `INDEX.md`, `CORE.md` and the `peripheral` folder cannot be deleted.
+- An activity log across all sessions that names who acted, shown on the map and in the terminal and saved as `activity-log.md`.
+- A Connected or Disconnected button with the connection steps and the sessions connected right now.
+- `npm run update` to move to the latest version without touching your memories.
+- A global count of memories enlightened: one anonymous number, which `--no-stats` turns off.
