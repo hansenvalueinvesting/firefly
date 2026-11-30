@@ -2,7 +2,7 @@
 
 **lighting the path onwards.**
 
-Current version: **0.2.3**
+Current version: **0.2.4**
 
 ![memories enlightened, worldwide](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.enlightened&label=memories%20enlightened&color=FFB347&labelColor=0B0B0F&cacheSeconds=300)
 
@@ -230,6 +230,10 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 **Edits made outside firefly still work.** If you change a memory file directly, firefly notices and records it in the activity log as an outside edit.
 
 ## Change Log
+
+**0.2.4** — 29 November 2026.
+
+- A new memory folder no longer picks up hidden system files, such as the `.DS_Store` a Mac leaves in folders.
 
 **0.2.3** — 29 November 2026.
 

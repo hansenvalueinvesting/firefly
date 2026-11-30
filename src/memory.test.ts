@@ -40,6 +40,25 @@ describe("init", () => {
     expect(fs.readdirSync(home)).toEqual(["memory"]);
   });
 
+  it("leaves hidden system files out of a new memory", () => {
+    const templates = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-templates-"));
+    fs.mkdirSync(path.join(templates, "peripheral"));
+    fs.writeFileSync(path.join(templates, "INDEX.md"), "# Index\n");
+    fs.writeFileSync(path.join(templates, ".DS_Store"), "junk");
+    fs.writeFileSync(path.join(templates, "peripheral", "INDEX.md"), "# Peripheral\n");
+    fs.writeFileSync(path.join(templates, "peripheral", ".DS_Store"), "junk");
+    const fresh = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-fresh-"));
+    try {
+      const result = initMemory(fresh, templates);
+      expect(result.created).toEqual(["INDEX.md", "peripheral/INDEX.md"]);
+      expect(fs.readdirSync(memoryRoot(fresh)).sort()).toEqual(["INDEX.md", "peripheral"]);
+      expect(fs.readdirSync(path.join(memoryRoot(fresh), "peripheral"))).toEqual(["INDEX.md"]);
+    } finally {
+      fs.rmSync(templates, { recursive: true, force: true });
+      fs.rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
   it("never overwrites existing memory when run again", () => {
     put("CORE.md", "my facts");
     const again = initMemory(home);

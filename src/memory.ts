@@ -394,6 +394,8 @@ export function initMemory(
   const copy = (fromDir: string, toDir: string, rel: string) => {
     fs.mkdirSync(toDir, { recursive: true });
     for (const entry of fs.readdirSync(fromDir, { withFileTypes: true })) {
+      // Hidden files are the system's (.DS_Store and the like), never part of a memory.
+      if (entry.name.startsWith(".")) continue;
       const from = path.join(fromDir, entry.name);
       const to = path.join(toDir, entry.name);
       const childRel = rel ? `${rel}/${entry.name}` : entry.name;
