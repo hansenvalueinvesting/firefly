@@ -133,6 +133,13 @@
   .steps p { margin: 0 0 0.9rem; font-size: 1rem; color: var(--muted); }
   .steps li > div > :last-child { margin-bottom: 0; }
 
+  /* commands: a plain list, the command and what it does */
+  .commands { margin: 2.6rem 0 0; padding: 0; list-style: none; max-width: 52rem; }
+  .commands li { display: grid; grid-template-columns: minmax(0, 28rem) 1fr; gap: 0.3rem 2rem; align-items: baseline; padding: 0.85rem 0; border-top: 1px solid var(--line); }
+  .commands code { font-size: 0.88rem; color: #F1D9B4; overflow-wrap: anywhere; }
+  .commands span { font-size: 0.98rem; color: var(--muted); }
+  @media (max-width: 720px) { .commands li { grid-template-columns: 1fr; } }
+
   .cmd {
     display: flex; align-items: flex-start; gap: 0.75rem;
     padding: 0.8rem 0.8rem 0.8rem 1.05rem; margin: 0 0 0.6rem;
@@ -184,6 +191,7 @@
       <a href="#how">How it works</a>
       <a href="#see">The map</a>
       <a href="#install">Install</a>
+      <a href="#commands">Commands</a>
       <a class="keep" href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
     </nav>
   </div>
@@ -276,6 +284,31 @@ npm install</code><button type="button">Copy</button></div>
           <p>Tell it something worth keeping, such as “remember that we deploy every Friday”, and watch the map. To update later, run <code style="color:#F1D9B4;font-size:.9rem">npm run update</code>; your memories are never touched.</p>
         </div></li>
       </ol>
+    </div>
+  </section>
+
+  <section id="commands">
+    <div class="wrap">
+      <h2>Every command.</h2>
+      <p>Run these in the <code style="color:#F1D9B4;font-size:.9rem">firefly</code> folder.</p>
+
+      <ul class="commands">
+        <li><code>npm install</code><span>Install firefly, once, after downloading it</span></li>
+        <li><code>npm start</code><span>Start firefly and open the map</span></li>
+        <li><code>Ctrl+C</code><span>Stop firefly</span></li>
+        <li><code>npm run update</code><span>Update to the latest version. Your memories are not touched. Restart firefly afterwards</span></li>
+        <li><code>npm start -- add new_firefly_name</code><span>Add a firefly: a separate memory with its own address</span></li>
+        <li><code>npm start -- rename firefly_name new_firefly_name</code><span>Rename a firefly. Its address changes with its name</span></li>
+        <li><code>npm start -- delete firefly_name</code><span>Delete a firefly. Its folder goes to the trash</span></li>
+        <li><code>npm start -- list</code><span>List the fireflies on this device and their addresses</span></li>
+        <li><code>npm start -- --port 8080</code><span>Start on a different port. Addresses change with the port</span></li>
+        <li><code>npm start -- --dir path/to/folder</code><span>Start with firefly's folder somewhere other than <code>~/.firefly</code></span></li>
+        <li><code>npm start -- --no-open</code><span>Start without opening the browser</span></li>
+        <li><code>npm start -- --no-stats</code><span>Start without adding to the global count of memories enlightened</span></li>
+        <li><code>npm start -- init</code><span>Create firefly's folder and starter memory without starting it</span></li>
+        <li><code>npm start -- --version</code><span>Show which version is installed</span></li>
+        <li><code>npm start -- --help</code><span>Show this list in the terminal</span></li>
+      </ul>
     </div>
   </section>
 </main>
