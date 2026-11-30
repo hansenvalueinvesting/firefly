@@ -1,4 +1,4 @@
-# Benchmark Testing
+# Testing
 
 Every test run on firefly, with the numbers that came back. Newest results are added at the bottom of the Results section.
 
