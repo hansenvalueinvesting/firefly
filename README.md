@@ -109,6 +109,8 @@ http://localhost:7077/mcp/research   a firefly named "research"
 
 Connect each agent to the address of the firefly it should use; each firefly's Connection panel shows its own. Each keeps its own memories, activity log, trash and review count. What separates them is the address alone: an agent uses whichever firefly it was connected to, so check the address when you connect one. `npm start -- list` prints them all.
 
+![The list of fireflies on the map: the default one and one named research, each with its memory count, connected agents and address, and a field to start a new one](docs/screenshots/fireflies.png)
+
 To delete a firefly, use the bin beside it in that list on the map, which asks once, or the terminal:
 
 ```bash
