@@ -34,6 +34,6 @@
 | Read the memory holding the answer | 20 |
 | Answered correctly | 20 |
 | Changed any memory | 0 |
-| Avg unecessary files read | 0.00 |
+| Avg unecessary files read | 0.00/7 |
 
 **Conclusion:** Agents loaded memory through firefly, followed the index pathfinding to the right memory, read nothing it did not need, and answered correctly in every session.
