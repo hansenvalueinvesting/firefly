@@ -8,7 +8,9 @@ import { fileURLToPath } from "node:url";
  *
  *   <home>/                 the app's own folder (default ~/.firefly, or --dir)
  *   ├── memory/             the memory: INDEX.md, CORE.md, peripheral/
- *   └── activity-log.md     everything that has happened; the app's, not memory
+ *   ├── activity-log.md     everything that has happened; the app's, not memory
+ *   └── fireflies/<name>/   any further fireflies, each with its own memory/,
+ *                           activity-log.md, review.json and trash/
  *
  * Every path the tools accept is relative to <home>/memory and uses "/".
  */
@@ -51,6 +53,55 @@ export function statsFile(home: string): string {
 /** Where the log lived before it became markdown. Read once, to carry it over. */
 export function legacyLogFile(home: string): string {
   return path.join(home, "state", "events.jsonl");
+}
+
+/** The firefly every install starts with, named "firefly". It lives in <home> itself. */
+export const MAIN = "firefly";
+
+/** Where the fireflies other than the main one are kept. */
+export function firefliesDir(home: string): string {
+  return path.join(home, "fireflies");
+}
+
+export class FireflyNameError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FireflyNameError";
+  }
+}
+
+/**
+ * A firefly's name is part of its address and its folder, so it is kept plain:
+ * lower-case letters, digits and hyphens, starting with a letter or digit.
+ */
+export function fireflyName(input: unknown): string {
+  const name = typeof input === "string" ? input.trim().toLowerCase().replace(/[\s_]+/g, "-") : "";
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(name)) {
+    throw new FireflyNameError(
+      "A firefly's name uses letters, digits and hyphens, starts with a letter or digit, and is at most 32 characters.",
+    );
+  }
+  return name;
+}
+
+/** The folder one firefly keeps everything in: <home> for the main one, <home>/fireflies/<name> for the rest. */
+export function fireflyHome(home: string, name: string): string {
+  return name === MAIN ? home : path.join(firefliesDir(home), fireflyName(name));
+}
+
+/** The names of the fireflies in this folder, the main one first. */
+export function listFireflies(home: string): string[] {
+  let found: string[] = [];
+  try {
+    found = fs
+      .readdirSync(firefliesDir(home), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && /^[a-z0-9][a-z0-9-]{0,31}$/.test(entry.name) && entry.name !== MAIN)
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    // No further fireflies yet.
+  }
+  return [MAIN, ...found];
 }
 
 /** The installed package's root folder (works from both src/ and dist/). */

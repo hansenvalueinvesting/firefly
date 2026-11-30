@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { sessionLabel, tagColor, timeOf } from "./ActivityLog";
-import type { SessionSummary } from "./api";
+import { api, type SessionSummary } from "./api";
 
 interface ConnectInfo {
   mcpUrl: string;
@@ -40,7 +40,7 @@ export function Connect({ connected, shown }: Props) {
   const [info, setInfo] = useState<ConnectInfo | null>(null);
 
   useEffect(() => {
-    fetch("/api/connect")
+    fetch(api("/api/connect"))
       .then((res) => res.json())
       .then((data) => setInfo(data as ConnectInfo))
       .catch(() => setInfo(null));

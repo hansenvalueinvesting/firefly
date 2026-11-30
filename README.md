@@ -45,6 +45,8 @@ Options go after a `--`:
 | `npm start -- --dir <path>` | Keep firefly's folder somewhere else, for example one memory per project |
 | `npm start -- --no-open` | Start without opening the browser |
 | `npm start -- --no-stats` | Do not add to the global count of memories enlightened. Setting `FIREFLY_NO_STATS=1` does the same |
+| `npm start -- add <name>` | Add another firefly: a separate memory with its own address. See [Connecting Agents](#connecting-agents) |
+| `npm start -- list` | List the fireflies on this device and their addresses |
 | `npm start -- --help` | Show all options |
 
 If you see "Port 7077 is already in use", firefly is probably already running in another window. If something else is using the port, start firefly on another one with `--port`.
@@ -64,7 +66,7 @@ To work on firefly itself: `npm test` runs the tests, `npm run build` rebuilds t
 The steps are the same for every agent: add firefly to the agent as an MCP server of type HTTP, at this address:
 
 ```
-http://localhost:7077/mcp
+http://localhost:7077/mcp/firefly
 ```
 
 Then start a new session in your agent. The button at the top right of the map opens a panel with this address and a ready-made config block to copy.
@@ -72,8 +74,10 @@ Then start a new session in your agent. The button at the top right of the map o
 For example, in Claude Code the whole step is one command:
 
 ```bash
-claude mcp add --scope user --transport http firefly http://localhost:7077/mcp
+claude mcp add --scope user --transport http firefly http://localhost:7077/mcp/firefly
 ```
+
+An agent connected before 0.2.1 at `http://localhost:7077/mcp` keeps working: that address still leads to the same firefly.
 
 That is all the setup there is. When an agent connects, firefly tells it how to use its memory: load it at the start of every session without being asked, and use firefly for all of its memory and nothing else. If a session skips that opening step, firefly reminds the agent in the reply to whichever memory tool it uses next.
 
@@ -87,7 +91,26 @@ The agent reads what it has and saves it through firefly, so you can watch each 
 
 ![The connection panel: the address and config block to copy, and the two sessions connected right now](docs/screenshots/connection.png)
 
-The button shows the state of the connection. It reads **Disconnected**, with a grey dot, until an agent connects; then it reads **Connected**, with a pulsing green dot, and its panel lists the sessions connected right now. Several sessions can be connected at once, and they all share the one memory.
+**Adding more fireflies.** Every install starts with one firefly, named `firefly`, and every agent you connect to it shares its memory. When an agent should have a memory of its own, for example two agents on one computer that should not read or change each other's memories, add another firefly. Each one is a separate memory with its own address, and all of them are served by the one `npm start`.
+
+From the terminal, in the `firefly` folder:
+
+```bash
+npm start -- add claude
+```
+
+This works whether firefly is running or not: if it is, the new firefly is ready at once; if not, it is ready the next time firefly starts. Or from the map: the button at the top right that shows a name (`firefly` to begin with) lists the fireflies on this device. Type a name there and press **Start** to add one, and click any of them to go into it.
+
+A firefly's address ends in its name:
+
+```
+http://localhost:7077/mcp/firefly    the one every install starts with
+http://localhost:7077/mcp/claude     a firefly named "claude"
+```
+
+Connect each agent to the address of the firefly it should use; each firefly's Connection panel shows its own. Each keeps its own memories, activity log, trash and review count. What separates them is the address alone: an agent uses whichever firefly it was connected to, so check the address when you connect one. `npm start -- list` prints them all.
+
+The button shows the state of the connection. It reads **Disconnected**, with a grey dot, until an agent connects; then it reads **Connected**, with a pulsing green dot, and its panel lists the sessions connected right now. Several sessions can be connected to one firefly at once, and they all share its memory.
 
 If the button says "Disconnected" while your agent is open, either no session has used firefly since it started, or firefly was stopped. Check that firefly is running, then start a new session in your agent: agents pick up new connections when a session starts. If the agent's memory tools fail, firefly is not running; start it again, nothing is lost, and the agent reconnects by itself.
 
@@ -106,7 +129,9 @@ If the button says "Disconnected" while your agent is open, either no session ha
 ├── activity-log.md       everything that has happened, as a readable table
 ├── stats.json            how many enlightens are waiting to be added to the global count
 ├── review.json           when the memory was last reviewed
-└── trash/                deleted memories, kept in case one was deleted by mistake
+├── trash/                deleted memories, kept in case one was deleted by mistake
+└── fireflies/            any further fireflies you start, one folder each
+    └── claude/           the same again: memory/, activity-log.md, review.json, trash/
 ```
 
 Each folder has an `INDEX.md` listing what is inside it, and memories point to each other with `[[name]]` links. Because every memory is a plain file, you can read it, back it up or put it in version control.
@@ -180,6 +205,7 @@ Zoom with the scroll wheel, drag the background to pan, and drag a dot to move i
 
 **0.2.1** — 29 November 2026.
 
+- More than one firefly. Every install starts with one, named `firefly`, at `/mcp/firefly`, and you can add more, each a separate memory with its own address, `/mcp/<name>`. Add them from the terminal with `npm start -- add <name>` or from a new button on the map, which also lists them and switches between them. Agents already connected at `/mcp` keep working.
 - On the map, reading a memory now lights the whole path to it, from INDEX down through each folder, and the path fades together. Before, a folder could be lit with nothing lit leading to it, and the start of a path went dark before the end.
 
 **0.2.0** — 29 November 2026.

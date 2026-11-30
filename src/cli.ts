@@ -3,7 +3,15 @@ import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
 import { installSkill } from "./connect.js";
 import { formatEvent, logHeader } from "./logline.js";
-import { initMemory, resolveHome } from "./memory.js";
+import {
+  FireflyNameError,
+  MAIN,
+  fireflyHome,
+  fireflyName,
+  initMemory,
+  listFireflies,
+  resolveHome,
+} from "./memory.js";
 import { DEFAULT_PORT, packageVersion, startServer } from "./server.js";
 
 const HELP = `firefly — lighting the path onwards
@@ -12,6 +20,9 @@ A memory any AI agent can plug into, with a live map of what it loads.
 Usage:
   firefly                 Start firefly and open the map (same as "firefly serve")
   firefly serve           Start firefly and open the map
+  firefly add <name>      Add another firefly: a separate memory with its own address.
+                          Works while firefly is running, and when it is not
+  firefly list            List the fireflies on this device and their addresses
   firefly init            Create firefly's folder and starter memory without starting
                           (optional: starting firefly does this too)
 
@@ -22,6 +33,10 @@ Options:
   --no-stats      Do not add to the global count of memories enlightened
   -v, --version   Show which version of firefly this is
   -h, --help      Show this help
+
+Every install starts with one firefly, named "firefly", at /mcp/firefly. Add more
+with "firefly add <name>" or from the button at the top right of the map. Each is
+a separate memory at its own address, /mcp/<name>.
 
 To update firefly to the latest version, run "npm run update" in its folder.
 Your memories are kept separately and are not touched by an update.
@@ -59,12 +74,15 @@ async function main(): Promise<number> {
 
   if (command === "init") return runInit(resolveHome(parsed.values.dir));
 
+  const port = parsed.values.port === undefined ? DEFAULT_PORT : Number(parsed.values.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error(`Not a valid port: ${parsed.values.port}`);
+    return 1;
+  }
+  if (command === "add") return runAdd(resolveHome(parsed.values.dir), port, parsed.positionals[1]);
+  if (command === "list") return runList(resolveHome(parsed.values.dir), port);
+
   if (command === "serve") {
-    const port = parsed.values.port === undefined ? DEFAULT_PORT : Number(parsed.values.port);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      console.error(`Not a valid port: ${parsed.values.port}`);
-      return 1;
-    }
     const stats = !parsed.values["no-stats"] && !process.env.FIREFLY_NO_STATS;
     return runServe(resolveHome(parsed.values.dir), port, !parsed.values["no-open"], stats);
   }
@@ -108,6 +126,14 @@ async function runServe(home: string, port: number, open: boolean, stats: boolea
   console.log(`  Memory folder:  ${home}`);
   console.log(`  Open firefly:   ${server.url}`);
   console.log(`  MCP endpoint:   ${server.mcpUrl}\n`);
+  const others = server.fireflies().filter((f) => f.name !== MAIN);
+  if (others.length) {
+    console.log("Other fireflies here, each a separate memory with its own address:");
+    const width = Math.max(...others.map((f) => f.name.length));
+    for (const f of others) console.log(`  ${f.name.padEnd(width)}  ${f.mcpUrl}`);
+    console.log("");
+  }
+  console.log("Add another firefly: npm start -- add <name>  (or the button at the top right of the map)\n");
   console.log(`Connect your agent: add an HTTP MCP server at ${server.mcpUrl}`);
   console.log("(the button at the top right of the map has a config block to copy)\n");
   console.log(
@@ -121,9 +147,8 @@ async function runServe(home: string, port: number, open: boolean, stats: boolea
   // The terminal is the activity log too: every session, as it happens.
   const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
   console.log(`${logHeader(color)}\n`);
-  server.sessions.on("event", (event) => {
-    const agent = event.session ? (server.sessions.state(event.session)?.client ?? null) : null;
-    console.log(formatEvent(event, agent, color));
+  server.onEvent((event, firefly, agent) => {
+    console.log(formatEvent(event, agent, color, firefly === MAIN ? undefined : firefly));
   });
 
   await new Promise<void>((resolve) => {
@@ -132,6 +157,73 @@ async function runServe(home: string, port: number, open: boolean, stats: boolea
     process.once("SIGTERM", stop);
   });
   await server.close();
+  return 0;
+}
+
+/**
+ * Add a firefly from the terminal. If firefly is running, it is asked to start
+ * serving the new one straight away; if not, the folder is made and firefly
+ * serves it the next time it starts.
+ */
+async function runAdd(home: string, port: number, asked: string | undefined): Promise<number> {
+  if (!asked) {
+    console.error("Give the new firefly a name, for example: npm start -- add claude");
+    return 1;
+  }
+  let name: string;
+  try {
+    name = fireflyName(asked);
+  } catch (err) {
+    console.error(err instanceof FireflyNameError ? err.message : String(err));
+    return 1;
+  }
+  const address = `http://localhost:${port}/mcp/${name}`;
+
+  // A firefly that is running owns its folder: ask it, so it serves the new one at once.
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/fireflies`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+      signal: AbortSignal.timeout(3000),
+    });
+    const body = (await res.json().catch(() => null)) as { name?: string; mcpUrl?: string; error?: string } | null;
+    if (res.status === 201 && body?.mcpUrl) {
+      console.log(`Added "${name}". It is ready now.\n`);
+      console.log(`  MCP endpoint:  ${body.mcpUrl}`);
+      console.log(`  Its map:       http://localhost:${port}/?firefly=${name}`);
+      return 0;
+    }
+    if (res.status === 409) {
+      console.error(`There is already a firefly named "${name}": ${address}`);
+      return 1;
+    }
+    if (res.status === 400 && body?.error) {
+      console.error(body.error);
+      return 1;
+    }
+    // Something else is answering on this port. Fall through and make the folder.
+  } catch {
+    // firefly is not running. Make the folder; it is served from the next start.
+  }
+
+  if (listFireflies(home).includes(name)) {
+    console.error(`There is already a firefly named "${name}": ${address}`);
+    return 1;
+  }
+  initMemory(home);
+  initMemory(fireflyHome(home, name));
+  console.log(`Added "${name}". firefly is not running, so it will be ready when you start it: npm start\n`);
+  console.log(`  MCP endpoint:  ${address}`);
+  return 0;
+}
+
+function runList(home: string, port: number): number {
+  const names = listFireflies(home);
+  const width = Math.max(...names.map((n) => n.length));
+  console.log(`fireflies in ${home}:\n`);
+  for (const name of names) console.log(`  ${name.padEnd(width)}  http://localhost:${port}/mcp/${name}`);
+  console.log("\nAdd another: npm start -- add <name>");
   return 0;
 }
 

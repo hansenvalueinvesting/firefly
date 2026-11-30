@@ -237,7 +237,7 @@
         </li>
         <li>
           <h3>It works with any agent</h3>
-          <p>firefly speaks MCP. Connect any agent on your computer with one address, and they all share one memory: what Claude Code saves, Codex can find.</p>
+          <p>firefly speaks MCP. Connect any agent on your computer with one address, and they all share one memory: what Claude Code saves, Codex can find. When an agent should keep its own, add another firefly beside it.</p>
         </li>
       </ul>
     </div>
@@ -263,9 +263,11 @@ npm install</code><button type="button">Copy</button></div>
         <li><div>
           <h3>Connect your agent</h3>
           <p>Add firefly to your agent as an MCP server of type HTTP at this address, then start a new session.</p>
-          <div class="cmd"><code>http://localhost:7077/mcp</code><button type="button">Copy</button></div>
+          <div class="cmd"><code>http://localhost:7077/mcp/firefly</code><button type="button">Copy</button></div>
           <p>In Claude Code, for example, that is one command:</p>
-          <div class="cmd"><code>claude mcp add --scope user --transport http firefly http://localhost:7077/mcp</code><button type="button">Copy</button></div>
+          <div class="cmd"><code>claude mcp add --scope user --transport http firefly http://localhost:7077/mcp/firefly</code><button type="button">Copy</button></div>
+          <p>Every agent you connect here shares one memory. To give an agent a memory of its own, add another firefly, from the map or with one command, and connect that agent to its address instead.</p>
+          <div class="cmd"><code>npm start -- add claude</code><button type="button">Copy</button></div>
         </div></li>
         <li><div>
           <h3>Talk to your agent as usual</h3>

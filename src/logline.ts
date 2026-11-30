@@ -99,7 +99,7 @@ const fit = (text: string, width: number) =>
   text.length > width ? `${text.slice(0, width - 1)}…` : text.padEnd(width);
 
 /** One event as one terminal line. */
-export function formatEvent(event: FireflyEvent, agent: string | null, color: boolean): string {
+export function formatEvent(event: FireflyEvent, agent: string | null, color: boolean, firefly?: string): string {
   const time = new Date(event.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const who = event.session
     ? paint(fit(sessionLabel(agent, event.session), WHO_WIDTH), tagColor(event.session), color)
@@ -107,5 +107,7 @@ export function formatEvent(event: FireflyEvent, agent: string | null, color: bo
       ? paint(fit("you (on the map)", WHO_WIDTH), [228, 228, 234], color)
       : paint(fit("outside firefly", WHO_WIDTH), RED, color);
   const action = paint(`${ICONS[event.type]} ${event.type.padEnd(TYPE_WIDTH)}`, TYPE_COLORS[event.type], color);
-  return `  ${paint(time, MUTED, color)}  ${who}  ${action}  ${describe(event)}`;
+  // Named only when it is not the main firefly, so a single-firefly log reads as it always has.
+  const where = firefly ? `${paint(`[${firefly}]`, MUTED, color)} ` : "";
+  return `  ${paint(time, MUTED, color)}  ${who}  ${action}  ${where}${describe(event)}`;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Markdown from "react-markdown";
+import { api } from "./api";
 import { BinIcon, FloatingTab, PencilIcon, TabButton } from "./FloatingTab";
 
 interface FileView {
@@ -75,7 +76,7 @@ export function ReaderTab({ path, version, initial, raise, onOpen, onClose }: Pr
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/file?path=${encodeURIComponent(path)}`)
+    fetch(api(`/api/file?path=${encodeURIComponent(path)}`))
       .then(async (res) => {
         if (cancelled) return;
         if (res.ok) {
@@ -103,7 +104,7 @@ export function ReaderTab({ path, version, initial, raise, onOpen, onClose }: Pr
     setBusy(true);
     setProblem(null);
     try {
-      const res = await fetch("/api/file", {
+      const res = await fetch(api("/api/file"), {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path: file.path, content: draft }),
@@ -122,7 +123,7 @@ export function ReaderTab({ path, version, initial, raise, onOpen, onClose }: Pr
     setBusy(true);
     setProblem(null);
     try {
-      const res = await fetch(`/api/file?path=${encodeURIComponent(file.path)}`, { method: "DELETE" });
+      const res = await fetch(api(`/api/file?path=${encodeURIComponent(file.path)}`), { method: "DELETE" });
       if (res.ok) onClose();
       else {
         setProblem(await errorOf(res, "This memory could not be deleted."));

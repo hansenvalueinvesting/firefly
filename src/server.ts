@@ -14,11 +14,16 @@ import { connectInfo } from "./connect.js";
 import { buildGraph } from "./graph.js";
 import {
   CORE,
+  FireflyNameError,
   INDEX,
+  MAIN,
   MemoryNotFoundError,
   deleteMemory,
   extractLinks,
+  fireflyHome,
+  fireflyName,
   initMemory,
+  listFireflies,
   linkMemory,
   listFiles,
   resolveLink,
@@ -357,12 +362,28 @@ function removeMemory(root: string, trash: string, watcher: MemoryWatcher, targe
   }
 }
 
+/** One firefly: a memory, with its own log, trash, review count and sessions. */
+interface Space {
+  name: string;
+  root: string;
+  trash: string;
+  reviews: ReviewClock;
+  sessions: Sessions;
+  watcher: MemoryWatcher;
+}
+
 export interface RunningServer {
   url: string;
+  /** The default firefly's address for agents: <url>/mcp/firefly. */
   mcpUrl: string;
   home: string;
+  /** The main firefly's sessions. */
   sessions: Sessions;
   stats: GlobalStats;
+  /** Every firefly being served, the main one first. */
+  fireflies: () => Array<{ name: string; mcpUrl: string }>;
+  /** Hear everything that happens, in any firefly. */
+  onEvent: (listener: (event: FireflyEvent, firefly: string, agent: string | null) => void) => void;
   close: () => Promise<void>;
 }
 
@@ -379,27 +400,49 @@ export async function startServer(opts: {
 }): Promise<RunningServer> {
   const graceMs = opts.disconnectGraceMs ?? 30_000;
   const port = opts.port ?? DEFAULT_PORT;
-  // firefly owns its folder: create the starter memory if this is the first run.
-  initMemory(opts.home);
-  const root = memoryRoot(opts.home);
-  const trash = trashDir(opts.home);
-  const reviews = new ReviewClock(reviewFile(opts.home));
-  const sessions = new Sessions(logFile(opts.home), root, legacyLogFile(opts.home));
-  const watcher = new MemoryWatcher(root, (rel, change) => sessions.externalEdit(rel, change));
-  await watcher.start();
+  // One process serves every firefly in this folder. Each is a separate memory
+  // with its own address, and nothing crosses from one to another.
+  const spaces = new Map<string, Space>();
+  const listeners = new Set<(event: FireflyEvent, space: Space) => void>();
+  const openSpace = async (name: string): Promise<Space> => {
+    const home = fireflyHome(opts.home, name);
+    // firefly owns its folder: create the starter memory if this is the first run.
+    initMemory(home);
+    const root = memoryRoot(home);
+    const sessions = new Sessions(logFile(home), root, legacyLogFile(home));
+    const watcher = new MemoryWatcher(root, (rel, change) => sessions.externalEdit(rel, change));
+    await watcher.start();
+    const space: Space = {
+      name,
+      root,
+      trash: trashDir(home),
+      reviews: new ReviewClock(reviewFile(home)),
+      sessions,
+      watcher,
+    };
+    sessions.on("event", (event: FireflyEvent) => {
+      for (const listener of listeners) listener(event, space);
+    });
+    spaces.set(name, space);
+    return space;
+  };
+  for (const name of listFireflies(opts.home)) await openSpace(name);
+  const main = spaces.get(MAIN)!;
+  const sessions = main.sessions;
 
   const stats = new GlobalStats({ file: statsFile(opts.home), ...(opts.stats ?? { enabled: false }) });
-  const countEnlighten = (event: FireflyEvent) => {
-    if (event.type === "enlighten") stats.count();
-  };
   // Once per install: enlightens from before counting began join the count.
   stats.countPast(
-    sessions
-      .events()
-      .filter((e) => e.type === "enlighten")
-      .map((e) => e.ts),
+    [...spaces.values()].flatMap((space) =>
+      space.sessions
+        .events()
+        .filter((e) => e.type === "enlighten")
+        .map((e) => e.ts),
+    ),
   );
-  sessions.on("event", countEnlighten);
+  listeners.add((event) => {
+    if (event.type === "enlighten") stats.count();
+  });
   stats.start();
 
   // Bound to this machine only, with Host-header checks against DNS rebinding.
@@ -417,6 +460,8 @@ export async function startServer(opts: {
   app.use(express.json({ limit: "8mb" }));
 
   const transports = new Map<string, StreamableHTTPServerTransport>();
+  /** Which firefly each agent session connected to. */
+  const owner = new Map<string, Space>();
   let shuttingDown = false;
 
   // Agents rarely say goodbye. Most keep one long-lived stream open, so when a
@@ -430,7 +475,8 @@ export async function startServer(opts: {
     const timer = goodbyes.get(id);
     if (timer) clearTimeout(timer);
     goodbyes.delete(id);
-    if (away.delete(id)) sessions.start(id, sessions.state(id)?.client ?? undefined);
+    const mine = owner.get(id)?.sessions;
+    if (away.delete(id)) mine?.start(id, mine.state(id)?.client ?? undefined);
   };
   const streamClosed = (id: string) => {
     const open = Math.max(0, (streams.get(id) ?? 1) - 1);
@@ -443,7 +489,7 @@ export async function startServer(opts: {
         goodbyes.delete(id);
         if ((streams.get(id) ?? 0) === 0 && transports.has(id) && !away.has(id)) {
           away.add(id);
-          sessions.end(id);
+          owner.get(id)?.sessions.end(id);
         }
       }, graceMs),
     );
@@ -452,7 +498,10 @@ export async function startServer(opts: {
   const rpcError = (res: Response, status: number, message: string) =>
     res.status(status).json({ jsonrpc: "2.0", error: { code: -32000, message }, id: null });
 
-  app.post("/mcp", async (req: Request, res: Response) => {
+  // Every firefly answers at /mcp/<its name>. The default one, named "firefly",
+  // also answers at plain /mcp, where it was before there could be several.
+  const MCP_PATHS = ["/mcp", "/mcp/:firefly"];
+  app.post(MCP_PATHS, async (req: Request, res: Response) => {
     try {
       const sessionId = req.headers["mcp-session-id"];
       const existing = typeof sessionId === "string" ? transports.get(sessionId) : undefined;
@@ -470,10 +519,17 @@ export async function startServer(opts: {
         rpcError(res, 400, "No session. Send an initialize request first.");
         return;
       }
+      const asked = req.params.firefly;
+      const space = asked === undefined ? main : spaces.get(String(asked));
+      if (!space) {
+        rpcError(res, 404, `There is no firefly named "${String(asked)}" here.`);
+        return;
+      }
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
         onsessioninitialized: (id) => {
           transports.set(id, transport);
+          owner.set(id, space);
         },
       });
       transport.onclose = () => {
@@ -485,13 +541,14 @@ export async function startServer(opts: {
         streams.delete(id);
         // Already marked as away: its leaving is on record. And stopping firefly
         // is not the agents leaving: they reconnect when it is back.
-        if (!away.delete(id) && !shuttingDown) sessions.end(id);
+        if (!away.delete(id) && !shuttingDown) space.sessions.end(id);
+        owner.delete(id);
       };
-      const mcp = createMcpServer(root, trash, sessions, watcher, reviews);
+      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews);
       // Once the agent has introduced itself, the session exists (all dim).
       mcp.server.oninitialized = () => {
         if (transport.sessionId) {
-          sessions.start(transport.sessionId, mcp.server.getClientVersion()?.name);
+          space.sessions.start(transport.sessionId, mcp.server.getClientVersion()?.name);
         }
       };
       await mcp.connect(transport);
@@ -518,14 +575,60 @@ export async function startServer(opts: {
     }
     await transport.handleRequest(req, res);
   };
-  app.get("/mcp", bySession);
-  app.delete("/mcp", bySession);
+  app.get(MCP_PATHS, bySession);
+  app.delete(MCP_PATHS, bySession);
+
+  const mcpUrlOf = (space: Space) => `${url}/mcp/${space.name}`;
+  const describe = (space: Space) => ({
+    name: space.name,
+    main: space === main,
+    mcpUrl: mcpUrlOf(space),
+    memories: listFiles(space.root).filter((file) => path.posix.basename(file) !== INDEX).length,
+    connected: space.sessions.list().filter((s) => isConnected(s.id)).length,
+  });
+
+  // The fireflies on this device, for the map's switcher.
+  app.get("/api/fireflies", (_req, res) => {
+    res.json({ fireflies: [...spaces.values()].map(describe) });
+  });
+  let creating = Promise.resolve();
+  app.post("/api/fireflies", (req, res) => {
+    // One at a time, so two requests for the same name cannot both succeed.
+    creating = creating.then(async () => {
+      try {
+        const name = fireflyName((req.body as { name?: unknown } | undefined)?.name);
+        if (spaces.has(name)) {
+          res.status(409).json({ error: `There is already a firefly named "${name}".` });
+          return;
+        }
+        res.status(201).json(describe(await openSpace(name)));
+      } catch (err) {
+        res
+          .status(err instanceof FireflyNameError ? 400 : 500)
+          .json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  });
+
+  // Everything else under /api is about one firefly: the main one, or ?firefly=<name>.
+  app.use("/api", (req, res, next) => {
+    const asked = req.query.firefly;
+    const space = asked === undefined || asked === "" ? main : spaces.get(String(asked));
+    if (!space) {
+      res.status(404).json({ error: `There is no firefly named "${String(asked)}" here.` });
+      return;
+    }
+    res.locals.space = space;
+    next();
+  });
+  const spaceOf = (res: Response) => res.locals.space as Space;
 
   // Read-only views of the map's data, for the UI.
   app.get("/api/graph", (_req, res) => {
-    res.json(buildGraph(root));
+    res.json(buildGraph(spaceOf(res).root));
   });
   app.get("/api/sessions", (_req, res) => {
+    const { sessions } = spaceOf(res);
     res.json({
       latest: sessions.latest()?.id ?? null,
       sessions: sessions.list().map((s) => ({ ...s, connected: isConnected(s.id) })),
@@ -535,10 +638,11 @@ export async function startServer(opts: {
   app.get("/api/events", (req, res) => {
     const asked = Number(req.query.limit);
     const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 5000) : 1000;
-    res.json({ events: sessions.events().slice(-limit) });
+    res.json({ events: spaceOf(res).sessions.events().slice(-limit) });
   });
   app.get("/api/sessions/:id", (req, res) => {
     const id = String(req.params.id);
+    const { sessions } = spaceOf(res);
     const state = sessions.state(id);
     if (!state) {
       res.status(404).json({ error: "No such session." });
@@ -550,6 +654,7 @@ export async function startServer(opts: {
   // The reader's view of one memory. Reading here is not an enlighten: it lights nothing.
   app.get("/api/file", (req, res) => {
     try {
+      const { root } = spaceOf(res);
       const file = readMemory(root, String(req.query.path ?? ""));
       const files = listFiles(root);
       const links: Record<string, string | null> = {};
@@ -571,6 +676,7 @@ export async function startServer(opts: {
 
   app.put("/api/file", (req, res) => {
     try {
+      const { root, watcher, sessions } = spaceOf(res);
       const { path: target, content } = (req.body ?? {}) as { path?: unknown; content?: unknown };
       const existing = readMemory(root, target); // editing, not creating: the file must exist
       const result = writeMemory(root, existing.path, content);
@@ -584,6 +690,7 @@ export async function startServer(opts: {
 
   app.delete("/api/file", (req, res) => {
     try {
+      const { root, trash, watcher, sessions } = spaceOf(res);
       const result = removeMemory(root, trash, watcher, String(req.query.path ?? ""));
       sessions.remove(null, result.path, result.touched);
       res.json({ path: result.path, removedLines: result.removedLines, stillLinkedFrom: result.stillLinkedFrom });
@@ -594,12 +701,16 @@ export async function startServer(opts: {
 
   // Which firefly this is.
   app.get("/api/info", (_req, res) => {
-    res.json({ version: packageVersion(), stats: { enabled: stats.enabled, total: stats.total } });
+    res.json({
+      version: packageVersion(),
+      firefly: spaceOf(res).name,
+      stats: { enabled: stats.enabled, total: stats.total },
+    });
   });
 
   // Connecting an agent.
   app.get("/api/connect", (_req, res) => {
-    res.json(connectInfo(`${url}/mcp`));
+    res.json(connectInfo(mcpUrlOf(spaceOf(res))));
   });
 
   // The map: the built UI if it is there, otherwise a plain status page.
@@ -609,7 +720,7 @@ export async function startServer(opts: {
     app.use(express.static(uiDir));
   } else {
     app.get("/", (_req, res) => {
-      res.type("html").send(placeholderPage(`${url}/mcp`, root));
+      res.type("html").send(placeholderPage(mcpUrlOf(main), main.root));
     });
   }
 
@@ -624,31 +735,37 @@ export async function startServer(opts: {
     verifyClient: ({ origin, req }: { origin?: string; req: { headers: { host?: string } } }) =>
       (!origin || LOCAL_ORIGIN.test(origin)) && LOCAL_HOST.test(req.headers.host ?? ""),
   });
-  const broadcast = (event: FireflyEvent) => {
-    const message = JSON.stringify({ event });
+  const broadcast = (event: FireflyEvent, space: Space) => {
+    // Each page shows one firefly and picks out its own events by name.
+    const message = JSON.stringify({ firefly: space.name, event });
     for (const client of live.clients) {
       if (client.readyState === client.OPEN) client.send(message);
     }
   };
-  sessions.on("event", broadcast);
+  listeners.add(broadcast);
 
   const address = http.address();
   url = `http://localhost:${typeof address === "object" && address ? address.port : port}`;
 
   return {
     url,
-    mcpUrl: `${url}/mcp`,
+    mcpUrl: mcpUrlOf(main),
     home: opts.home,
     sessions,
     stats,
+    fireflies: () => [...spaces.values()].map((space) => ({ name: space.name, mcpUrl: mcpUrlOf(space) })),
+    onEvent: (listener) => {
+      listeners.add((event, space) =>
+        listener(event, space.name, event.session ? (space.sessions.state(event.session)?.client ?? null) : null),
+      );
+    },
     close: async () => {
       shuttingDown = true;
-      sessions.off("event", countEnlighten);
+      listeners.clear();
       await stats.stop();
       for (const timer of goodbyes.values()) clearTimeout(timer);
       goodbyes.clear();
-      await watcher.stop();
-      sessions.off("event", broadcast);
+      await Promise.all([...spaces.values()].map((space) => space.watcher.stop()));
       for (const client of live.clients) client.terminate();
       live.close();
       await Promise.all([...transports.values()].map((t) => t.close().catch(() => {})));

@@ -72,7 +72,31 @@ const MAX_EVENTS = 1000;
 /** How long a written or linked node stays green, in milliseconds. */
 export const FLASH_MS = 2800;
 
-const getJson = async <T,>(url: string): Promise<T> => {
+/** The name of the firefly every install starts with. */
+export const MAIN = "firefly";
+
+/** The firefly this page is showing: the main one, or the one named in the address (?firefly=name). */
+export const FIREFLY = new URLSearchParams(location.search).get("firefly") || MAIN;
+
+/** The address of a request about the firefly on screen. */
+export const api = (url: string) =>
+  FIREFLY === MAIN ? url : `${url}${url.includes("?") ? "&" : "?"}firefly=${encodeURIComponent(FIREFLY)}`;
+
+/** The map's address for one firefly. */
+export const mapUrl = (name: string) => (name === MAIN ? "/" : `/?firefly=${encodeURIComponent(name)}`);
+
+export interface FireflySummary {
+  name: string;
+  main: boolean;
+  /** The address an agent connects to for this firefly. */
+  mcpUrl: string;
+  memories: number;
+  /** How many agent sessions are connected to it right now. */
+  connected: number;
+}
+
+const getJson = async <T,>(path: string): Promise<T> => {
+  const url = api(path);
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   return (await res.json()) as T;
@@ -227,8 +251,9 @@ export function useFirefly(): FireflyData {
       };
       socket.onmessage = (message) => {
         try {
-          const data = JSON.parse(String(message.data)) as { event?: FireflyEvent };
-          if (data.event) onEvent(data.event);
+          const data = JSON.parse(String(message.data)) as { firefly?: string; event?: FireflyEvent };
+          // The feed carries every firefly's events; this page shows one.
+          if (data.event && (data.firefly ?? MAIN) === FIREFLY) onEvent(data.event);
         } catch {
           // Ignore anything that is not an event.
         }

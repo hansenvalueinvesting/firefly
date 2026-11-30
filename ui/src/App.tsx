@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityLog } from "./ActivityLog";
-import { useFirefly } from "./api";
+import { FIREFLY, MAIN, useFirefly, type FireflySummary } from "./api";
 import { Connect } from "./Connect";
+import { Fireflies } from "./Fireflies";
 import { FloatingTab } from "./FloatingTab";
 import { Logo } from "./Logo";
 import { MemoryMap } from "./Map";
@@ -27,6 +28,31 @@ export function App() {
       .then((info: { version?: string }) => setRelease(info.version ?? null))
       .catch(() => setRelease(null));
   }, [connected]);
+
+  /** The fireflies on this device, for the switcher. */
+  const [fireflies, setFireflies] = useState<FireflySummary[]>([]);
+  const [firefliesOpen, setFirefliesOpen] = useState(false);
+  const loadFireflies = useCallback(() => {
+    fetch("/api/fireflies")
+      .then((res) => res.json())
+      .then((data: { fireflies?: FireflySummary[] }) => {
+        const found = data.fireflies ?? [];
+        // An address naming a firefly that is not here: show the main one instead.
+        if (FIREFLY !== MAIN && found.length > 0 && !found.some((f) => f.name === FIREFLY)) location.replace("/");
+        setFireflies(found);
+      })
+      .catch(() => {});
+  }, []);
+  // Kept current while its tab is open, since agents come and go in the other fireflies too.
+  useEffect(() => {
+    loadFireflies();
+    if (!firefliesOpen) return;
+    const timer = setInterval(loadFireflies, 3000);
+    return () => clearInterval(timer);
+  }, [loadFireflies, firefliesOpen, connected]);
+  useEffect(() => {
+    document.title = FIREFLY === MAIN ? "firefly" : `${FIREFLY} · firefly`;
+  }, []);
 
   // The reader reloads when the memory changes underneath it.
   useEffect(() => setVersion((v) => v + 1), [graph]);
@@ -145,19 +171,34 @@ export function App() {
 
       {release && <p className="release">firefly {release}</p>}
 
-      <button
-        type="button"
-        className={`connection${anyConnected ? " on" : ""}`}
-        onClick={() => {
-          setOpenedForUser(true);
-          setConnectOpen((v) => !v);
-        }}
-        aria-expanded={connectOpen}
-        aria-haspopup="dialog"
-      >
-        <span className="connection-dot" aria-hidden="true" />
-        {anyConnected ? "Connected" : "Disconnected"}
-      </button>
+      <div className="top-right">
+        <button
+          type="button"
+          className="connection switcher"
+          onClick={() => setFirefliesOpen((v) => !v)}
+          aria-expanded={firefliesOpen}
+          aria-haspopup="dialog"
+          title="The fireflies on this device"
+        >
+          <span className="switcher-name">{FIREFLY}</span>
+          <svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2.5 4 6 8 9.5 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className={`connection${anyConnected ? " on" : ""}`}
+          onClick={() => {
+            setOpenedForUser(true);
+            setConnectOpen((v) => !v);
+          }}
+          aria-expanded={connectOpen}
+          aria-haspopup="dialog"
+        >
+          <span className="connection-dot" aria-hidden="true" />
+          {anyConnected ? "Connected" : "Disconnected"}
+        </button>
+      </div>
 
       <FloatingTab
         id="activity"
@@ -191,6 +232,19 @@ export function App() {
           onClose={() => close(tab.path)}
         />
       ))}
+
+      {firefliesOpen && (
+        <FloatingTab
+          id="fireflies"
+          title="fireflies"
+          initial={{ x: Math.max(22, width - 420 - 22 - 380 - 12), y: 60, w: 380, h: Math.min(440, height - 84) }}
+          extra={fireflies.length === 1 ? "1 on this device" : `${fireflies.length} on this device`}
+          collapsible={false}
+          onClose={() => setFirefliesOpen(false)}
+        >
+          <Fireflies fireflies={fireflies} onChanged={loadFireflies} />
+        </FloatingTab>
+      )}
 
       {connectOpen && (
         <FloatingTab
