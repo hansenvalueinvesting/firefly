@@ -390,6 +390,7 @@ describe("MCP server", () => {
       "modify",
       "move",
       "review",
+      "rewind",
       "write",
     ]);
     // Sorting is by what naturally belongs together, never by a size limit.

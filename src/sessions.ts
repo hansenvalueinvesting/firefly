@@ -20,6 +20,7 @@ export type EventType =
   | "move"
   | "review"
   | "link"
+  | "rewind"
   | "external-edit";
 
 export interface FireflyEvent {
@@ -37,10 +38,12 @@ export interface FireflyEvent {
   to?: string;
   /** write: true when the file was new. */
   created?: boolean;
-  /** write and delete: other files firefly updated alongside (mostly INDEX.md files). */
+  /** write and delete: other files firefly updated alongside (mostly INDEX.md files). rewind: the files put back. */
   indexes?: string[];
   /** external-edit: what happened to the file. */
   change?: "add" | "change" | "remove";
+  /** rewind: how many changes were taken back. */
+  steps?: number;
   /** session-start: the agent's name, as it introduced itself. */
   client?: string;
 }
@@ -128,6 +131,7 @@ const TYPES = new Set<string>([
   "move",
   "review",
   "link",
+  "rewind",
   "external-edit",
 ]);
 const USER = "you (on the map)";
@@ -138,7 +142,15 @@ const cell = (value: string | undefined) => (value ?? "").replace(/\\/g, "\\\\")
 /** One event as a table row. */
 export function toRow(event: FireflyEvent, agent: string | null): string {
   const note =
-    event.type === "write" ? (event.created ? "new" : "updated") : event.change ? NOTES[event.change] : "";
+    event.type === "write"
+      ? event.created
+        ? "new"
+        : "updated"
+      : event.type === "rewind"
+        ? `${event.steps ?? 1} ${event.steps === 1 || event.steps === undefined ? "change" : "changes"}`
+        : event.change
+          ? NOTES[event.change]
+          : "";
   return `| ${[
     event.ts,
     event.session ?? (event.actor === "user" ? USER : OUTSIDE),
@@ -182,6 +194,7 @@ export function fromRow(line: string): FireflyEvent | undefined {
   if (to) event.to = to;
   if (type === "write") event.created = note === "new";
   if (type === "external-edit" && note && CHANGES[note]) event.change = CHANGES[note];
+  if (type === "rewind") event.steps = Number.parseInt(note ?? "", 10) || 1;
   if (indexes) event.indexes = indexes.split(", ");
   if (type === "session-start" && agent) event.client = agent;
   return event;
@@ -265,6 +278,17 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
 
   link(session: string, from: string, to: string): FireflyEvent {
     return this.record({ session, type: "link", path: from, to });
+  }
+
+  /** Recent changes were taken back. `session` is null when a person did it from the map. */
+  rewind(session: string | null, steps: number, putBack: string[]): FireflyEvent {
+    return this.record({
+      session,
+      ...(session ? {} : { actor: "user" as const }),
+      type: "rewind",
+      steps,
+      ...(putBack.length ? { indexes: putBack } : {}),
+    });
   }
 
   externalEdit(target: string, change: "add" | "change" | "remove"): FireflyEvent {

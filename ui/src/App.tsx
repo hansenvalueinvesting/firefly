@@ -7,6 +7,7 @@ import { FloatingTab } from "./FloatingTab";
 import { Logo } from "./Logo";
 import { MemoryMap } from "./Map";
 import { ReaderTab } from "./Reader";
+import { Rewind, RewindIcon } from "./Rewind";
 
 export function App() {
   const firefly = useFirefly();
@@ -19,6 +20,8 @@ export function App() {
   /** Bumped to ask the map to bring the selected node into view. */
   const [focus, setFocus] = useState(0);
   const [connectOpen, setConnectOpen] = useState(false);
+  const [rewindOpen, setRewindOpen] = useState(false);
+  const [rewindable, setRewindable] = useState(0);
   const [version, setVersion] = useState(0);
   /** Which firefly is running, shown quietly in the corner. */
   const [release, setRelease] = useState<string | null>(null);
@@ -185,6 +188,17 @@ export function App() {
       <div className="top-right">
         <button
           type="button"
+          className="connection"
+          onClick={() => setRewindOpen((v) => !v)}
+          aria-expanded={rewindOpen}
+          aria-haspopup="dialog"
+          title="Take back recent changes to this memory"
+        >
+          <RewindIcon />
+          Rewind
+        </button>
+        <button
+          type="button"
           className="connection switcher"
           onClick={() => setFirefliesOpen((v) => !v)}
           aria-expanded={firefliesOpen}
@@ -243,6 +257,19 @@ export function App() {
           onClose={() => close(tab.path)}
         />
       ))}
+
+      {rewindOpen && (
+        <FloatingTab
+          id="rewind"
+          title="Rewind"
+          initial={{ x: 22 + 340 + 12, y: 92, w: 360, h: Math.min(440, height - 128) }}
+          extra={rewindable === 1 ? "1 change" : `${rewindable} changes`}
+          collapsible={false}
+          onClose={() => setRewindOpen(false)}
+        >
+          <Rewind version={version} onOpen={open} onCount={setRewindable} />
+        </FloatingTab>
+      )}
 
       {firefliesOpen && (
         <FloatingTab

@@ -2,7 +2,7 @@
 
 **lighting the path onwards.**
 
-Current version: **0.2.6**
+Current version: **0.2.7**
 
 ![memories enlightened, worldwide](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.enlightened&label=memories%20enlightened&color=FFB347&labelColor=0B0B0F&cacheSeconds=300)
 
@@ -35,12 +35,13 @@ firefly is released under the MIT licence; see [LICENSE](LICENSE).
 │       └── example_memory.md
 ├── activity-log.md       everything that has happened
 ├── trash/                deleted memories and fireflies
+├── rewind/               the last 5 changes, each file as it was before
 └── fireflies/            any further fireflies you add
 ```
 
 **The agent walks the tree.** At the start of every session it reads `INDEX.md` and `CORE.md`. Then it follows one branch, index by index, and stops at the memory the task needs. Reading a memory is called *enlightening* it. Everything off that path stays unread, so memory can grow without each task costing more.
 
-**The agent uses ten tools,** and touches memory only through them, which is how the map sees everything.
+**The agent uses eleven tools,** and touches memory only through them, which is how the map sees everything.
 
 | Tool | What it does |
 |---|---|
@@ -51,6 +52,7 @@ firefly is released under the MIT licence; see [LICENSE](LICENSE).
 | `move` | Move or rename a memory. firefly updates the indexes and links |
 | `link` | Connect two related memories |
 | `review` | Look over the whole memory, to sort it |
+| `rewind` | Take back the most recent changes |
 | `list_fireflies`, `add_firefly`, `delete_firefly` | Manage fireflies, only when you ask |
 
 You do not call these yourself. Tell your agent "remember that we deploy every Friday" or "forget the old deploy schedule" and it uses them.
@@ -68,6 +70,8 @@ You do not call these yourself. Tell your agent "remember that we deploy every F
 ![The list of fireflies on the map: the default one and one named research, each with its memory count, connected agents and address, a pencil to rename it and a bin to delete it](docs/screenshots/fireflies.png)
 
 **Links are kept working.** When a memory is deleted, by the agent or by you on the map, other memories may still link to it. firefly tells the agent which links now lead nowhere, on reading or editing a memory that has one and in every review, and the agent points each at what it now means or removes it.
+
+**The last 5 changes can be rewound.** Every change made through firefly, by the agent or by you on the map, is kept in `rewind/` with each file as it was before. The Rewind button at the top right of the map lists them, and rewinding to one takes back it and every change after it. The agent can do the same with its `rewind` tool, so a split that lost something or a memory deleted by mistake can be put right.
 
 **Nothing is destroyed.** A deleted memory or firefly is moved to `trash/` with the date in its name. To bring it back, move it out again.
 

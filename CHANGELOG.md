@@ -2,6 +2,12 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.7** — 30 November 2026.
+
+- The last 5 changes can be rewound. Every change made through firefly, by an agent or by you on the map, is kept in a new `rewind/` folder with each file as it was before. A Rewind button on the map lists them, and rewinding to one takes back it and every change after it.
+- Agents can do the same with a new `rewind` tool, so a split that lost something or a memory deleted by mistake can be put right.
+- A rewind cannot itself be rewound. A file it takes away goes to the trash. Changes made to the files outside firefly are not kept.
+
 **0.2.6** — 30 November 2026.
 
 - Broken links get fixed. When a memory links to one that no longer exists, for example after you delete a memory on the map, firefly tells the agent on reading or editing it, and reviews list every broken link, so the agent can point each at what it now means or remove it.

@@ -49,6 +49,7 @@ import {
   writeMemory,
 } from "./memory.js";
 import { ReviewClock } from "./review.js";
+import { KEPT, Rewind, RewindError, rewindDir, type Change } from "./rewind.js";
 import { Sessions, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
 import { MemoryWatcher } from "./watcher.js";
@@ -82,6 +83,9 @@ export function packageVersion(): string {
   return runningVersion;
 }
 
+/** How a change made from the map is signed. */
+const USER = "you (on the map)";
+
 const failure = (err: unknown) => ({
   content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }],
   isError: true,
@@ -114,6 +118,7 @@ function createMcpServer(
   sessions: Sessions,
   watcher: MemoryWatcher,
   reviews: ReviewClock,
+  rewind: Rewind,
   fireflies: Fireflies,
 ): McpServer {
   const server = new McpServer(
@@ -271,7 +276,11 @@ function createMcpServer(
     },
     async ({ path: target, content, summary }, extra) => {
       try {
-        const result = writeMemory(root, target, content, summary);
+        const result = rewind.keep(
+          who(extra),
+          () => writeMemory(root, target, content, summary),
+          (r) => `write ${r.path}${r.created ? " (new)" : ""}`,
+        );
         watcher.markOwn(result.touched);
         sessions.write(
           sessionOf(extra),
@@ -317,7 +326,11 @@ function createMcpServer(
     },
     async ({ path: target, old_text, new_text }, extra) => {
       try {
-        const result = modifyMemory(root, target, old_text, new_text);
+        const result = rewind.keep(
+          who(extra),
+          () => modifyMemory(root, target, old_text, new_text),
+          (r) => `modify ${r.path}`,
+        );
         watcher.markOwn([result.path]);
         sessions.modify(sessionOf(extra), result.path);
         return reply(
@@ -346,7 +359,7 @@ function createMcpServer(
     },
     async ({ path: target }, extra) => {
       try {
-        const result = removeMemory(root, trash, watcher, target);
+        const result = removeMemory(root, trash, watcher, rewind, who(extra), target);
         sessions.remove(sessionOf(extra), result.path, result.touched);
         const lines = [`Deleted ${result.path}.`];
         for (const removed of result.removedLines) lines.push(`Removed from ${removed.index}: ${removed.line}`);
@@ -382,7 +395,11 @@ function createMcpServer(
         } catch {
           // moveMemory reports what is wrong with the path.
         }
-        const result = moveMemory(root, from, to);
+        const result = rewind.keep(
+          who(extra),
+          () => moveMemory(root, from, to),
+          (r) => `move ${r.from} → ${r.to}`,
+        );
         watcher.markOwn(result.touched);
         sessions.move(sessionOf(extra), result.from, result.to, result.touched.filter((p) => p !== result.to));
         const lines = [`Moved ${result.from} → ${result.to}.`];
@@ -449,7 +466,11 @@ function createMcpServer(
     },
     async ({ from, to }, extra) => {
       try {
-        const result = linkMemory(root, from, to);
+        const result = rewind.keep(
+          who(extra),
+          () => linkMemory(root, from, to),
+          (r) => `link ${r.from} → ${r.to}`,
+        );
         if (result.added) {
           watcher.markOwn([result.from]);
           sessions.link(sessionOf(extra), result.from, result.to);
@@ -466,10 +487,55 @@ function createMcpServer(
     },
   );
 
-  const who = (extra: { sessionId?: string }) => {
+  function who(extra: { sessionId?: string }) {
     const id = sessionOf(extra);
     return `${sessions.state(id)?.client ?? "Agent"} ${id.slice(0, 4)}`;
-  };
+  }
+
+  server.registerTool(
+    "rewind",
+    {
+      title: "Rewind",
+      description:
+        `Take back recent changes to the memory. firefly keeps the last ${KEPT} changes made through it (each write, modify, delete, move or link, by any agent or by the user on the map), with every file as it was before. ` +
+        "Call it with no steps to see those changes, newest first. Call it with steps to take back that many, newest first: the files they touched go back to how they were. " +
+        "Use it when a change went wrong, such as a split that lost something or a memory deleted by mistake, or when the user asks to undo. A rewind cannot itself be rewound, so look at the list first.",
+      inputSchema: {
+        steps: z
+          .number()
+          .int()
+          .min(1)
+          .max(KEPT)
+          .optional()
+          .describe(`How many of the most recent changes to take back, 1 to ${KEPT}. Leave out to only list them.`),
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ steps }, extra) => {
+      try {
+        if (steps === undefined) {
+          const kept = rewind.list();
+          if (kept.length === 0) return reply(`There is nothing to rewind. firefly keeps the last ${KEPT} changes made to the memory.`, extra);
+          const lines = kept.map((change, i) => `${i + 1}. ${change.ts} · ${change.by} · ${change.what} (${filesOf(change)})`);
+          return reply(
+            `Changes that can be rewound, newest first:\n${lines.join("\n")}\n\n` +
+              "rewind({ steps: n }) takes back the first n of these. A change in the middle cannot be taken back on its own.",
+            extra,
+          );
+        }
+        const result = takeBack(rewind, watcher, steps);
+        sessions.rewind(sessionOf(extra), result.undone.length, [...result.restored, ...result.removed]);
+        const lines = [`Took back ${result.undone.length === 1 ? "the last change" : `the last ${result.undone.length} changes`}:`];
+        for (const change of result.undone) lines.push(`- ${change.what} (by ${change.by})`);
+        if (result.restored.length) lines.push(`Put back as it was: ${result.restored.join(", ")}.`);
+        if (result.removed.length) lines.push(`Taken away again (it did not exist before): ${result.removed.join(", ")}.`);
+        lines.push("Enlighten a memory again before you rely on what it says.");
+        return reply(lines.join("\n"), extra);
+      } catch (err) {
+        return failure(err);
+      }
+    },
+  );
 
   server.registerTool(
     "list_fireflies",
@@ -560,7 +626,14 @@ function createMcpServer(
 }
 
 /** Delete a memory and keep the file watcher from reporting firefly's own changes. */
-function removeMemory(root: string, trash: string, watcher: MemoryWatcher, target: unknown) {
+function removeMemory(
+  root: string,
+  trash: string,
+  watcher: MemoryWatcher,
+  rewind: Rewind,
+  by: string,
+  target: unknown,
+) {
   // Tell the watcher first: the file is gone the moment deleteMemory returns.
   let expected: string | undefined;
   try {
@@ -570,7 +643,7 @@ function removeMemory(root: string, trash: string, watcher: MemoryWatcher, targe
     // deleteMemory reports what is wrong with the path.
   }
   try {
-    const result = deleteMemory(root, target, trash);
+    const result = rewind.keep(by, () => deleteMemory(root, target, trash), (r) => `delete ${r.path}`);
     watcher.markOwn(result.touched);
     return result;
   } catch (err) {
@@ -579,11 +652,25 @@ function removeMemory(root: string, trash: string, watcher: MemoryWatcher, targe
   }
 }
 
-/** One firefly: a memory, with its own log, trash, review count and sessions. */
+/** Take back recent changes and keep the file watcher from reporting them as outside edits. */
+function takeBack(rewind: Rewind, watcher: MemoryWatcher, steps: unknown) {
+  const result = rewind.undo(steps, (rel) => watcher.expectRemoval(rel));
+  watcher.markOwn(result.restored);
+  return result;
+}
+
+/** "2 files: a.md changed, b.md created". */
+function filesOf(change: Change): string {
+  const n = change.files.length;
+  return `${n} ${n === 1 ? "file" : "files"}: ${change.files.map((f) => `${f.path} ${f.was}`).join(", ")}`;
+}
+
+/** One firefly: a memory, with its own log, trash, past versions, review count and sessions. */
 interface Space {
   name: string;
   root: string;
   trash: string;
+  rewind: Rewind;
   reviews: ReviewClock;
   sessions: Sessions;
   watcher: MemoryWatcher;
@@ -638,6 +725,7 @@ export async function startServer(opts: {
       name,
       root,
       trash: trashDir(home),
+      rewind: new Rewind(rewindDir(home), root, trashDir(home)),
       reviews: new ReviewClock(reviewFile(home)),
       sessions,
       watcher,
@@ -766,7 +854,7 @@ export async function startServer(opts: {
         if (!away.delete(id) && !shuttingDown) space.sessions.end(id);
         owner.delete(id);
       };
-      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, {
+      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, space.rewind, {
         here: space.name,
         list: () => [...spaces.values()].map(describe),
         add: addFirefly,
@@ -979,10 +1067,10 @@ export async function startServer(opts: {
 
   app.put("/api/file", (req, res) => {
     try {
-      const { root, watcher, sessions } = spaceOf(res);
+      const { root, watcher, sessions, rewind } = spaceOf(res);
       const { path: target, content } = (req.body ?? {}) as { path?: unknown; content?: unknown };
       const existing = readMemory(root, target); // editing, not creating: the file must exist
-      const result = writeMemory(root, existing.path, content);
+      const result = rewind.keep(USER, () => writeMemory(root, existing.path, content), (r) => `modify ${r.path}`);
       watcher.markOwn(result.touched);
       sessions.modify(null, result.path);
       res.json({ path: result.path, content: result.content });
@@ -993,12 +1081,31 @@ export async function startServer(opts: {
 
   app.delete("/api/file", (req, res) => {
     try {
-      const { root, trash, watcher, sessions } = spaceOf(res);
-      const result = removeMemory(root, trash, watcher, String(req.query.path ?? ""));
+      const { root, trash, watcher, sessions, rewind } = spaceOf(res);
+      const result = removeMemory(root, trash, watcher, rewind, USER, String(req.query.path ?? ""));
       sessions.remove(null, result.path, result.touched);
       res.json({ path: result.path, removedLines: result.removedLines, stillLinkedFrom: result.stillLinkedFrom });
     } catch (err) {
       problem(res, err);
+    }
+  });
+
+  // The last few changes, and taking them back.
+  app.get("/api/rewind", (_req, res) => {
+    res.json({ kept: KEPT, changes: spaceOf(res).rewind.list() });
+  });
+  app.post("/api/rewind", (req, res) => {
+    try {
+      const { rewind, watcher, sessions } = spaceOf(res);
+      // The map names the change to go back to, so a change made since the list was shown cannot shift it.
+      const { id, steps } = (req.body ?? {}) as { id?: unknown; steps?: unknown };
+      const result = takeBack(rewind, watcher, id === undefined ? steps : rewind.stepsTo(id));
+      sessions.rewind(null, result.undone.length, [...result.restored, ...result.removed]);
+      res.json({ undone: result.undone.length, restored: result.restored, removed: result.removed });
+    } catch (err) {
+      res
+        .status(err instanceof RewindError ? err.status : 400)
+        .json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 

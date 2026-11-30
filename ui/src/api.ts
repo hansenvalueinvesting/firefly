@@ -37,6 +37,7 @@ export interface FireflyEvent {
     | "move"
     | "review"
     | "link"
+    | "rewind"
     | "external-edit";
   /** Set when a person did this from the map. */
   actor?: "user";
@@ -46,6 +47,8 @@ export interface FireflyEvent {
   created?: boolean;
   indexes?: string[];
   change?: "add" | "change" | "remove";
+  /** rewind: how many changes were taken back. */
+  steps?: number;
   client?: string;
 }
 
@@ -215,6 +218,7 @@ export function useFirefly(): FireflyData {
         event.type === "delete" ||
         event.type === "move" ||
         event.type === "link" ||
+        event.type === "rewind" ||
         event.type === "external-edit";
       if (changesGraph) void loadGraph();
 
@@ -230,6 +234,7 @@ export function useFirefly(): FireflyData {
         event.type === "modify" ||
         event.type === "link" ||
         event.type === "delete" ||
+        event.type === "rewind" ||
         event.type === "move";
       if (flashes_ && (mine || event.actor === "user")) {
         // A deleted memory has no node left to flash; the indexes that lost its entry do.

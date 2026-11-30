@@ -17,6 +17,7 @@ const ICONS: Record<FireflyEvent["type"], string> = {
   move: "➜",
   review: "☰",
   link: "↔",
+  rewind: "↺",
   "external-edit": "!",
 };
 
@@ -47,6 +48,8 @@ function describe(event: FireflyEvent): string {
       return "looked over the whole memory";
     case "link":
       return `${event.path} → ${event.to}`;
+    case "rewind":
+      return `took back the last ${event.steps === undefined || event.steps === 1 ? "change" : `${event.steps} changes`}`;
     case "external-edit":
       return `${event.path} (${event.change === "remove" ? "removed" : "edited"} outside firefly)`;
     default:

@@ -186,7 +186,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.2.6</small>
+      <small class="version" data-version title="The current version of firefly">v0.2.7</small>
     </a>
     <nav aria-label="On this page">
       <a href="#how">How it works</a>
@@ -222,7 +222,7 @@
         <div>
           <p>Memory is a tree of folders. Every folder has an index that says what is inside it in one line each. The agent reads the top index, then the core file, then walks down only the branch it needs, so each task reads a few short files however large the memory grows.</p>
           <p>As the memory grows, the agent reviews it from time to time and groups memories that belong together into folders, so there is always a short list to read and a path to follow.</p>
-          <p>You can do everything the agent can. Click a memory on the map to read it, edit it, or delete it. Deleted memories go to a trash folder, not into thin air.</p>
+          <p>You can do everything the agent can. Click a memory on the map to read it, edit it, or delete it. Deleted memories go to a trash folder, not into thin air, and the last 5 changes can be rewound.</p>
         </div>
         <pre class="tree" aria-label="The firefly folder">~/.firefly/
 ├── memory/
@@ -236,6 +236,7 @@
 │       └── example_memory.md
 ├── activity-log.md     <i>everything that has happened</i>
 ├── trash/              <i>deleted memories, kept just in case</i>
+├── rewind/             <i>the last 5 changes, ready to take back</i>
 └── fireflies/          <i>any further fireflies you add</i></pre>
       </div>
     </div>

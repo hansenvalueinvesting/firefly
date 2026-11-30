@@ -383,6 +383,7 @@ button.log-row:hover {
 .log-icon.write,
 .log-icon.move,
 .log-icon.modify,
+.log-icon.rewind,
 .log-icon.link {
   color: var(--green);
 }
@@ -830,4 +831,76 @@ a.firefly-row .firefly-state {
 .connect .firefly-error,
 .firefly-confirm .firefly-error {
   color: #ffb0b0;
+}
+
+/* Rewind: the last few changes, newest first. */
+.connection svg {
+  flex: none;
+}
+
+.rewind-list {
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rewind-list > li {
+  margin-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+/* What a rewind would take back: the change asked about and every one above it. */
+.rewind-list > li.going {
+  border-color: rgba(255, 179, 71, 0.4);
+  background: rgba(255, 179, 71, 0.06);
+}
+
+.rewind-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 10px;
+  row-gap: 3px;
+  align-items: start;
+  padding: 9px 10px;
+}
+
+.rewind-what {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f4efe6;
+  overflow-wrap: anywhere;
+}
+
+.rewind-meta,
+.rewind-files {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rewind-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rewind-path {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: #9a8a6c;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+button.rewind-path:hover {
+  color: var(--amber);
+  text-decoration: underline;
+}
+
+.rewind .firefly-confirm {
+  padding-left: 10px;
 }

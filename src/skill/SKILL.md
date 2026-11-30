@@ -9,7 +9,7 @@ IMPORTANT: your first action in every session is to load your memory. Before you
 
 firefly is your memory: all of it. While firefly is connected, it is the only place you save what you learn and the only place you recall it from. You do not need the user's permission or a reminder to use it; using it is the default.
 
-- Use only the firefly tools for memory: enlighten, write, modify, delete, link, move and review.
+- Use only the firefly tools for memory: enlighten, write, modify, delete, link, move, review and rewind.
 - Do not use any other memory. That means no built-in memory feature, no memory or notes files of your own, and no other memory tool. Anything you would have saved there, save in firefly instead.
 - Never read or edit the firefly memory files directly.
 
@@ -48,6 +48,12 @@ firefly is your memory: all of it. While firefly is connected, it is the only pl
 - An index is how you find your way through a folder, so firefly keeps each one to about 100 words. When firefly tells you an index has passed that, make subfolders inside that folder and move its memories into them with move(), once you have finished what the user asked. Group by project, person, kind of thing or period, whichever fits most of them, so the index lists a few folders instead of every memory. firefly never refuses a new memory because an index is long.
 - Below that length, do not force it: unrelated memories stay where they are. A folder is for a natural group of three or more.
 - A review is also the time to merge duplicates, fix summaries that no longer fit, and delete what is obsolete.
+
+## Taking a change back
+- firefly keeps the last 5 changes made to the memory, by any agent or by the user, with each file as it was before.
+- When a change went wrong, such as a split that lost something or a memory deleted by mistake, or when the user asks to undo, call rewind() to see those changes, then rewind({ steps: n }) to take back the most recent n.
+- Changes come back newest first: one in the middle cannot be taken back on its own. A rewind cannot itself be rewound, so read the list before you choose.
+- After a rewind, enlighten a memory again before you rely on what it says.
 
 ## Other fireflies
 - A device can hold several fireflies. Each is a separate memory with its own address, and you are connected to one. Your memory tools only reach that one.
