@@ -31,6 +31,10 @@ firefly is your memory: all of it. While firefly is connected, it is the only pl
 ## Writing memory
 - Save durable things: decisions, facts, constraints, gotchas, what was tried and failed. Don't save step-by-step task progress.
 - One topic, project or event per file. Update the existing file rather than creating a duplicate.
+- A memory is read in full every time any part of it is needed, so keep one memory to about 400 words.
+- When firefly tells you a memory has passed 400 words, split it into its natural chunks once you have finished what the user asked. Choose the chunks by what you would look for separately. Write each as its own memory in the same folder with write(), giving it a short name and a one-line summary you would find it by, then delete the original or cut it down to what is left.
+- Afterwards, read that folder's INDEX.md and edit it so every chunk has a line that would lead you to it.
+- A split does not make a folder. The chunks stay in the folder the memory was in. firefly never splits a memory itself.
 - Use write() to create a file or replace all of it, and modify() to change part of a file you have enlightened.
 - When a fact changes, replace the old line. Don't leave contradictions.
 - CORE.md holds only what you need in almost every session. Keep it short.
@@ -40,7 +44,8 @@ firefly is your memory: all of it. While firefly is connected, it is the only pl
 ## Keeping memory organised
 - From time to time, review your memory and sort it. firefly tells you when a review is due. Do it once you have finished what the user asked, not before, and without being asked.
 - In a review, call review() to see the whole memory, then group memories that naturally belong together (the same project, person, place or kind of thing) into a subfolder named for what they share, using move().
-- Do not force it. There is no size at which a folder must be split: unrelated memories stay where they are, however many there are. A folder is for a natural group of three or more.
+- An index is how you find your way through a folder, so firefly keeps each one to about 100 words. When firefly tells you an index has passed that, make subfolders inside that folder and move its memories into them with move(), once you have finished what the user asked. Group by project, person, kind of thing or period, whichever fits most of them, so the index lists a few folders instead of every memory. firefly never refuses a new memory because an index is long.
+- Below that length, do not force it: unrelated memories stay where they are. A folder is for a natural group of three or more.
 - A review is also the time to merge duplicates, fix summaries that no longer fit, and delete what is obsolete.
 
 ## Other fireflies

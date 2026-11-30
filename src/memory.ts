@@ -895,6 +895,25 @@ export function moveMemory(root: string, fromInput: unknown, toInput: unknown): 
   return { from: from.rel, to: to.rel, indexLines: written.indexLines, relinked, touched: [...touched] };
 }
 
+// ------------------------------------------------------------------ length
+
+/**
+ * Past this many words firefly asks the agent to split a memory into its
+ * natural chunks. firefly never splits, moves or refuses anything itself.
+ */
+export const LONG_WORDS = 400;
+
+/**
+ * Past this many words firefly asks the agent to make subfolders in an
+ * index's folder. Lower than a memory's, because an index is read on the way
+ * to everything in its folder.
+ */
+export const LONG_INDEX_WORDS = 100;
+
+export function wordCount(content: string): number {
+  return content.split(/\s+/).filter(Boolean).length;
+}
+
 // ------------------------------------------------------------------ review
 
 /** Where firefly keeps track of when the memory was last reviewed. The app's, not memory. */
@@ -932,6 +951,27 @@ export function memoryOverview(root: string): string {
       if (!listed.has(file)) out.push(`  - ${file} (not listed in ${index})`);
     }
     out.push("");
+  }
+
+  // Long memories cost their full length on every read, so a review names them.
+  const long = memories
+    .map((file) => ({ file, words: wordCount(fs.readFileSync(absOf(root, file), "utf8")) }))
+    .filter((m) => m.words > LONG_WORDS && m.file !== CORE)
+    .sort((a, b) => b.words - a.words);
+  if (long.length) {
+    out.push(`Long memories (over ${LONG_WORDS} words):`);
+    for (const m of long) out.push(`  - ${m.file} — ${m.words} words`);
+  }
+  // A long index is read on the way to everything in its folder.
+  const longIndexes = files
+    .filter((file) => baseName(file) === INDEX)
+    .map((file) => ({ file, words: wordCount(fs.readFileSync(absOf(root, file), "utf8")) }))
+    .filter((m) => m.words > LONG_INDEX_WORDS)
+    .sort((a, b) => b.words - a.words);
+  if (longIndexes.length) {
+    if (long.length) out.push("");
+    out.push(`Long indexes (over ${LONG_INDEX_WORDS} words):`);
+    for (const m of longIndexes) out.push(`  - ${m.file} — ${m.words} words`);
   }
   return out.join("\n").trimEnd();
 }

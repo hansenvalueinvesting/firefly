@@ -2,7 +2,7 @@
 
 **lighting the path onwards.**
 
-Current version: **0.2.4**
+Current version: **0.2.5**
 
 ![memories enlightened, worldwide](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.enlightened&label=memories%20enlightened&color=FFB347&labelColor=0B0B0F&cacheSeconds=300)
 
@@ -55,7 +55,11 @@ firefly is released under the MIT licence; see [LICENSE](LICENSE).
 
 You do not call these yourself. Tell your agent "remember that we deploy every Friday" or "forget the old deploy schedule" and it uses them.
 
-**The agent keeps memory sorted.** After every ten new memories, firefly asks it to review the whole memory and group what naturally belongs together into folders. Nothing is split by size: unrelated memories stay where they are.
+**The agent keeps memory sorted.** After every ten new memories, firefly asks it to review the whole memory and group what naturally belongs together into folders. No folder is split by size: unrelated memories stay where they are.
+
+**Memories stay short.** A memory is read whole, so a long one costs its full length every time. When a memory passes about 400 words, firefly tells the agent to split it into its natural chunks: separate memories in the same folder, each named and summarised so it can be found, so a task reads the one chunk it needs. The agent chooses the chunks and edits the folder's index; firefly never splits a memory by itself.
+
+**Indexes stay short too.** An index is how the agent finds its way through a folder. Splitting memories makes a folder's index longer, and that is what deepens the tree: when an index passes about 100 words, firefly tells the agent to make subfolders inside that folder and move its memories into them, so every index stays a short list. firefly never turns a new memory away because an index is long.
 
 **The map shows it live.** A dim dot is a memory and a rounded square is a folder. When the agent reads a memory, the whole path to it glows amber for a few seconds and then fades. A green flash means a memory was just written or changed. Click a dot to open that memory in its own tab, where the pencil edits it and the bin deletes it. The Activity tab lists everything that has happened and who did it: an agent, you, or an edit made outside firefly.
 

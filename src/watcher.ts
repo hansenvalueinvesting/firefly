@@ -39,6 +39,9 @@ export class MemoryWatcher {
   /** The delete did not happen after all. */
   cancelRemoval(rel: string): void {
     this.removing.delete(rel);
+    // The file is still there and still firefly's: a notification about it that
+    // arrives late must not be read as an outside edit.
+    this.markOwn([rel]);
   }
 
   async start(): Promise<void> {

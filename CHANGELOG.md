@@ -2,6 +2,14 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.5** — 30 November 2026.
+
+- Long memories: when a memory passes about 400 words, firefly tells the agent to split it into its natural chunks, separate memories in the same folder, and to edit the folder's index so each chunk can be found. firefly never splits a memory by itself, and a split never makes a folder.
+- Long indexes: when a folder's index passes about 100 words, firefly tells the agent to make subfolders inside that folder and move its memories into them. This is what deepens the tree. New memories are never refused.
+- Reviews list the memories and indexes that have grown too long.
+- After a write or an edit, firefly no longer sends the whole memory back to the agent. It confirms the change and gives the new length.
+- Fixed: a move that was refused could later be logged as an edit made outside firefly.
+
 **0.2.4** — 29 November 2026.
 
 - A new memory folder no longer picks up hidden system files, such as the `.DS_Store` a Mac leaves in folders.

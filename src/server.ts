@@ -14,6 +14,8 @@ import { connectInfo } from "./connect.js";
 import { buildGraph } from "./graph.js";
 import {
   CORE,
+  LONG_INDEX_WORDS,
+  LONG_WORDS,
   DEFAULT_KEEPS_NAME,
   DEFAULT_STAYS,
   FireflyNameError,
@@ -39,6 +41,7 @@ import {
   moveMemory,
   readMemory,
   reviewFile,
+  wordCount,
   statsFile,
   trashDir,
   trashFirefly,
@@ -140,6 +143,57 @@ function createMcpServer(
     const notes = [reminder(extra), alsoSay].filter((n): n is string => Boolean(n));
     return { content: [body, ...notes].map((t) => ({ type: "text" as const, text: t })) };
   };
+  /**
+   * A long memory costs its full length on every read. Say so where the agent
+   * will see it: on the read or the edit of that memory. A prompt, not a limit.
+   */
+  const lengthNote = (file: string, content: string): string | undefined => {
+    const words = wordCount(content);
+    if (file.endsWith(`/${INDEX}`) || file === INDEX) {
+      if (words <= LONG_INDEX_WORDS) return undefined;
+      // An index is read on the way to everything below it, so a long one slows every path through it.
+      return (
+        `${file} is ${words} words, past the ${LONG_INDEX_WORDS} firefly keeps an index to. An index is read on the way to everything in its folder. ` +
+        "Once you have finished what the user asked, make subfolders in this folder and move the memories it lists into them with move(): " +
+        "group by project, person, kind of thing or period, whichever fits most of them, so this index lists a few folders instead of every memory. " +
+        "New memories are still accepted here in the meantime."
+      );
+    }
+    if (words <= LONG_WORDS) return undefined;
+    if (file === CORE) {
+      return (
+        `CORE.md is ${words} words, and it is read in every session. Once you have finished what the user asked, ` +
+        "move its detail into peripheral memories and leave a link to each."
+      );
+    }
+    return (
+      `${file} is ${words} words, past the ${LONG_WORDS} firefly keeps one memory to. A memory is read whole each time any part of it is needed. ` +
+      "Once you have finished what the user asked, split it into its natural chunks: write each chunk as its own memory in the same folder, " +
+      "with a short name and a one-line summary you would find it by, then delete the original or cut it down to what is left. " +
+      "Check this folder's INDEX.md afterwards and edit it so every chunk has a line that would lead you to it. Do not make a folder for the chunks."
+    );
+  };
+  const sized = (content: string) => {
+    const words = wordCount(content);
+    return `${words} ${words === 1 ? "word" : "words"}`;
+  };
+  /** The same note for any index a write or move has just added lines to. */
+  const indexNotes = (touched: string[]): string | undefined =>
+    joined(
+      ...touched
+        .filter((file) => file.endsWith(`/${INDEX}`) || file === INDEX)
+        .map((file) => {
+          try {
+            return lengthNote(file, readMemory(root, file).content);
+          } catch {
+            return undefined;
+          }
+        }),
+    );
+  function joined(...notes: Array<string | undefined>): string | undefined {
+    return notes.filter(Boolean).join("\n\n") || undefined;
+  }
+
   /** Said at a calm moment (the session's opening, or the write that tips it over) when a review is due. */
   const reviewDue = () =>
     reviews.due
@@ -169,7 +223,7 @@ function createMcpServer(
         return reply(
           result.content === "" ? `(${result.path} is empty)` : result.content,
           extra,
-          result.path === CORE ? reviewDue() : undefined,
+          joined(result.path === CORE ? reviewDue() : undefined, lengthNote(result.path, result.content)),
         );
       } catch (err) {
         return failure(err);
@@ -184,6 +238,7 @@ function createMcpServer(
       description:
         "Save a memory to firefly, which is the only place you save things to remember: create or overwrite one memory file with the full new content. " +
         "A new file needs a one-line summary, which firefly adds to the parent folder's INDEX.md for you. " +
+        `Past ${LONG_WORDS} words firefly asks you to split a memory into its natural chunks. ` +
         "Missing folders are created with their own INDEX.md.",
       inputSchema: {
         path: z.string().describe('Path ending in .md, relative to the memory folder, e.g. "peripheral/auth-system.md".'),
@@ -204,13 +259,21 @@ function createMcpServer(
           result.created,
           result.touched.filter((p) => p !== result.path),
         );
-        const lines = [`${result.created ? "Created" : "Updated"} ${result.path}.`];
+        // The agent wrote this content itself: sending it back would only cost it the file's length again.
+        const lines = [`${result.created ? "Created" : "Updated"} ${result.path} (${sized(result.content)}).`];
         for (const added of result.indexLines) lines.push(`Added to ${added.index}: ${added.line}`);
-        lines.push("", "Content now:", result.content);
         // Say a review is due on the write that makes it so, not on every write after.
         const wasDue = reviews.due > 0;
         if (result.created) reviews.created();
-        return reply(lines.join("\n"), extra, !wasDue ? reviewDue() : undefined);
+        return reply(
+          lines.join("\n"),
+          extra,
+          joined(
+            !wasDue ? reviewDue() : undefined,
+            lengthNote(result.path, result.content),
+            indexNotes(result.touched.filter((p) => p !== result.path)),
+          ),
+        );
       } catch (err) {
         return failure(err);
       }
@@ -236,7 +299,11 @@ function createMcpServer(
         const result = modifyMemory(root, target, old_text, new_text);
         watcher.markOwn([result.path]);
         sessions.modify(sessionOf(extra), result.path);
-        return reply(`Updated ${result.path}.\n\nContent now:\n${result.content}`, extra);
+        return reply(
+          `Updated ${result.path} (${sized(result.content)}).`,
+          extra,
+          lengthNote(result.path, result.content),
+        );
       } catch (err) {
         return failure(err);
       }
@@ -298,7 +365,7 @@ function createMcpServer(
         const lines = [`Moved ${result.from} → ${result.to}.`];
         for (const added of result.indexLines) lines.push(`Added to ${added.index}: ${added.line}`);
         if (result.relinked.length) lines.push(`Links updated in: ${result.relinked.join(", ")}.`);
-        return reply(lines.join("\n"), extra);
+        return reply(lines.join("\n"), extra, indexNotes(result.touched));
       } catch (err) {
         try {
           watcher.cancelRemoval(readMemory(root, from).path);
@@ -317,7 +384,7 @@ function createMcpServer(
       description:
         "Look over the whole memory in one call, to tidy it. Returns every folder with what its index lists. " +
         "Use it when firefly says a review is due, or when the memory feels disorganised: then group memories that naturally belong together with move(). " +
-        "There is no size at which a folder must be split; unrelated memories stay where they are.",
+        "It also lists any memory or index that has grown too long, so you can split the memory into chunks or give the index subfolders.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -332,6 +399,8 @@ function createMcpServer(
             "- Look for memories that naturally belong together: the same project, person, place or kind of thing. Three or more make a group worth a folder.\n" +
             '- Move each group into a subfolder named for what they share, with move(). For example move("peripheral/atlas-auth.md", "peripheral/atlas").\n' +
             "- Do not force it. Memories that are unrelated stay where they are, however many there are.\n" +
+            "- If any memories are listed as long, split each into its natural chunks: separate memories in the same folder, so a task reads the part it needs and not the whole.\n" +
+            "- If any indexes are listed as long, make subfolders in that folder and move its memories into them, so each index stays a short list.\n" +
             "- While you are here: merge duplicates, fix a summary that no longer fits, and delete what is obsolete.\n" +
             "- If nothing needs sorting, that is a fine result. Do nothing.",
           extra,

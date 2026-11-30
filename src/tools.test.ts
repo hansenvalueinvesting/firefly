@@ -6,6 +6,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { buildGraph } from "./graph.js";
 import {
+  LONG_INDEX_WORDS,
+  LONG_WORDS,
   MemoryInputError,
   MemoryNotFoundError,
   MemoryPathError,
@@ -19,6 +21,7 @@ import {
   moveMemory,
   readMemory,
   trashDir,
+  wordCount,
   writeMemory,
 } from "./memory.js";
 import { startServer, type RunningServer } from "./server.js";
@@ -341,6 +344,18 @@ describe("review", () => {
   });
 });
 
+describe("length", () => {
+  it("names long memories in a review", () => {
+    writeMemory(root, "peripheral/big.md", `# Big\n\n${"word ".repeat(LONG_WORDS + 5)}\n`, "Big");
+    writeMemory(root, "peripheral/small.md", "# Small\n", "Small");
+    const overview = memoryOverview(root);
+    expect(overview).toContain(`Long memories (over ${LONG_WORDS} words):`);
+    expect(overview).toMatch(/- peripheral\/big\.md — \d+ words/);
+    expect(overview).not.toMatch(/- peripheral\/small\.md — \d+ words/);
+    expect(wordCount("one two\n three")).toBe(3);
+  });
+});
+
 describe("MCP server", () => {
   let server: RunningServer;
   let client: Client;
@@ -378,7 +393,7 @@ describe("MCP server", () => {
       "write",
     ]);
     // Sorting is by what naturally belongs together, never by a size limit.
-    expect(client.getInstructions()).toContain("There is no size at which a folder must be split");
+    expect(client.getInstructions()).toContain("firefly never refuses a new memory because an index is long");
     // firefly presents itself as the agent's whole memory, in terms any agent can follow.
     expect(client.getInstructions()).toContain("Do not use any other memory");
     expect(client.getInstructions()).toContain("Before your first reply");
@@ -415,7 +430,9 @@ describe("MCP server", () => {
 
     const modified = await call("modify", { path: "peripheral/plan.md", old_text: "May", new_text: "June" });
     expect(modified.isError).toBe(false);
-    expect(modified.text).toContain("Ship in June.");
+    expect(modified.text).toContain("Updated peripheral/plan.md");
+    // The reply confirms the change without sending the memory back.
+    expect(modified.text).not.toContain("Ship in June.");
     expect((await call("modify", { path: "peripheral/plan.md", old_text: "April", new_text: "x" })).isError).toBe(true);
 
     const deleted = await call("delete", { path: "peripheral/plan.md" });
@@ -463,7 +480,7 @@ describe("MCP server", () => {
     // Straight to a write, with nothing loaded: the reply carries the reminder.
     const skipped = await call("write", { path: "peripheral/a.md", content: "x", summary: "a" });
     expect(skipped.isError).toBe(false);
-    expect(skipped.text).toContain("Created peripheral/a.md.");
+    expect(skipped.text).toContain("Created peripheral/a.md (1 word).");
     expect(skipped.text).toContain("Reminder from firefly: this session has not loaded INDEX.md or CORE.md yet.");
 
     // Loading some other memory first gets the same reminder, after the memory's own content.
@@ -561,6 +578,77 @@ describe("MCP server", () => {
 
     expect((await fetch(`${server.url}/api/file?path=${encodeURIComponent("../../etc/passwd")}`)).status).toBe(404);
     expect((await fetch(`${server.url}/api/file?path=peripheral/nope.md`)).status).toBe(404);
+  });
+
+  it("does not send a memory back after an edit, and asks for a long one to be split", async () => {
+    const body = `# Topic\n\n## First\n\n${"alpha ".repeat(LONG_WORDS + 50)}\n\n## Second\n\nbeta\n`;
+    const created = await call("write", { path: "peripheral/topic.md", content: "# Topic\n\nShort.\n", summary: "A topic" });
+    expect(created.text).toContain("Created peripheral/topic.md (3 words).");
+    expect(created.text).not.toContain("Short.");
+    expect(created.text).not.toContain("is long");
+
+    // A write that takes a memory past the length is kept whole: firefly asks the agent to split it.
+    const grown = await call("write", { path: "peripheral/topic.md", content: body });
+    expect(grown.isError).toBe(false);
+    expect(grown.text).not.toContain("alpha alpha");
+    expect(grown.text).toMatch(/peripheral\/topic\.md is \d+ words, past the/);
+    expect(grown.text).toContain("split it into its natural chunks");
+    expect(grown.text).toContain("write each chunk as its own memory in the same folder");
+    expect(grown.text).toContain("every chunk has a line that would lead you to it");
+    expect(grown.text).toContain("Do not make a folder for the chunks.");
+    // firefly never splits a memory by itself.
+    expect((await call("enlighten", { path: "peripheral/topic.md" })).isError).toBe(false);
+    expect((await call("enlighten", { path: "peripheral/first.md" })).isError).toBe(true);
+
+    // An edit says the same, and so does reading it, since that is where the length is paid for.
+    const edited = await call("modify", { path: "peripheral/topic.md", old_text: "beta", new_text: "gamma" });
+    expect(edited.text).toMatch(/Updated peripheral\/topic\.md \(\d+ words\)\./);
+    expect(edited.text).not.toContain("alpha alpha");
+    expect(edited.text).toContain("split it into its natural chunks");
+    expect((await call("enlighten", { path: "peripheral/topic.md" })).text).toContain("past the");
+    // A short index says nothing.
+    expect((await call("enlighten", { path: "peripheral" })).text).not.toContain("past the");
+
+    // Splitting is the agent's to do, by writing the chunks itself: there is no tool that does it.
+    await call("write", { path: "peripheral/topic-first.md", content: "# First\n\nalpha\n", summary: "The first part of the topic" });
+    await call("write", { path: "peripheral/topic-second.md", content: "# Second\n\ngamma\n", summary: "The second part of the topic" });
+    await call("delete", { path: "peripheral/topic.md" });
+    const index = (await call("enlighten", { path: "peripheral" })).text;
+    expect(index).toContain("- [[topic-first]] — The first part of the topic");
+    expect(index).toContain("- [[topic-second]] — The second part of the topic");
+    expect(index).not.toContain("[[topic]]");
+    expect((await call("review", {})).text).not.toContain("Long memories");
+  });
+
+  it("asks for subfolders when an index grows long, and never refuses a write", async () => {
+    // Each entry adds about a dozen words to the folder's index.
+    const summary = "what this one memory is about, in a line of ordinary length";
+    let crossed: string | undefined;
+    for (let i = 1; i <= 40; i++) {
+      const reply = await call("write", { path: `peripheral/things/memory-${i}.md`, content: "x\n", summary: `Memory ${i}: ${summary}` });
+      if (!crossed && reply.text.includes("peripheral/things/INDEX.md is ")) crossed = reply.text;
+    }
+    // The write that makes the index long says so, and asks for subfolders.
+    expect(crossed).toBeDefined();
+    expect(crossed).toContain("make subfolders in this folder and move the memories it lists into them with move()");
+    expect(crossed).toContain("New memories are still accepted here");
+    // A long index never turns a write away.
+    const extra = await call("write", { path: "peripheral/things/one-more.md", content: "x\n", summary: "One more memory in the full folder" });
+    expect(extra.isError).toBe(false);
+    expect(extra.text).toContain("Created peripheral/things/one-more.md");
+    // So does reading that index, and a review lists it.
+    expect((await call("enlighten", { path: "peripheral/things" })).text).toMatch(/peripheral\/things\/INDEX\.md is \d+ words, past the/);
+    const review = await call("review", {});
+    expect(review.text).toContain(`Long indexes (over ${LONG_INDEX_WORDS} words):`);
+    expect(review.text).toMatch(/- peripheral\/things\/INDEX\.md — \d+ words/);
+    // It is asked for sooner than a memory would be: an index's threshold is the lower one.
+    expect(LONG_INDEX_WORDS).toBeLessThan(LONG_WORDS);
+    expect(crossed).toContain(`past the ${LONG_INDEX_WORDS} firefly keeps an index to`);
+
+    // Moving a group into a subfolder shortens it, and the note goes away.
+    for (let i = 1; i <= 38; i++) await call("move", { from: `peripheral/things/memory-${i}.md`, to: "peripheral/things/group" });
+    expect((await call("enlighten", { path: "peripheral/things" })).text).not.toContain("past the");
+    expect((await call("review", {})).text).not.toContain("- peripheral/things/INDEX.md —");
   });
 
   it("reports which version is running", async () => {
