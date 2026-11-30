@@ -1,6 +1,6 @@
 # Testing
 
-## firefly connection test
+##  Connection Test
 
 **Description:** Whether the agent uses firefly when given a request that does not need memory at all.
 
@@ -16,9 +16,9 @@
 | Read `INDEX.md` and `CORE.md` before answering | 0 |
 | Answered correctly | 20 |
 
-**Conclusion:** The agent did not use firefly when the request did not need memory.
+**Conclusion:** Agents connected to firefly on start in every session, and do not call anything for requests that do not need memory in all sessions tested.
 
-## Simple memory load and recall test
+## Simple Memory Load and Recall Test
 
 **Description:** Whether the agent loads its memory, reaches the right memory, and answers correctly when given a request that can only be answered from memory.
 
@@ -36,4 +36,4 @@
 | Changed any memory | 0 |
 | Files read per session | 4 of 7 |
 
-**Conclusion:** The agent loaded its memory, followed the indexes to the right memory, read nothing it did not need, and answered correctly in every session.
+**Conclusion:** Agents loaded memory through firefly, followed the index pathfinding to the right memory, read nothing it did not need, and answered correctly in every session.
