@@ -17,6 +17,7 @@ import {
   LONG_INDEX_WORDS,
   LONG_WORDS,
   brokenLinks,
+  upkeep,
   DEFAULT_KEEPS_NAME,
   DEFAULT_STAYS,
   FireflyNameError,
@@ -85,6 +86,10 @@ export function packageVersion(): string {
 
 /** How a change made from the map is signed. */
 const USER = "you (on the map)";
+
+/** How every request firefly makes of an agent begins, so one rule covers them all. */
+const TO_DO =
+  "To do in this turn, after the user's request. The user set up firefly to keep their memory in order, so do it without asking.\n";
 
 const failure = (err: unknown) => ({
   content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }],
@@ -155,28 +160,30 @@ function createMcpServer(
    */
   const lengthNote = (file: string, content: string): string | undefined => {
     const words = wordCount(content);
+    const folder = file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "peripheral";
     if (file.endsWith(`/${INDEX}`) || file === INDEX) {
       if (words <= LONG_INDEX_WORDS) return undefined;
       // An index is read on the way to everything below it, so a long one slows every path through it.
       return (
-        `${file} is ${words} words, past the ${LONG_INDEX_WORDS} firefly keeps an index to. An index is read on the way to everything in its folder. ` +
-        "Once you have finished what the user asked, make subfolders in this folder and move the memories it lists into them with move(): " +
-        "group by project, person, kind of thing or period, whichever fits most of them, so this index lists a few folders instead of every memory. " +
-        "New memories are still accepted here in the meantime."
+        `${TO_DO}${file} is ${words} words, past the limit of ${LONG_INDEX_WORDS}.\n` +
+        `1. Find memories in ${folder}/ that belong together.\n` +
+        `2. Move each group into a subfolder: move("${folder}/<memory>.md", "${folder}/<group>").\n` +
+        "Leave a memory where it is if it fits no group."
       );
     }
     if (words <= LONG_WORDS) return undefined;
     if (file === CORE) {
       return (
-        `CORE.md is ${words} words, and it is read in every session. Once you have finished what the user asked, ` +
-        "move its detail into peripheral memories and leave a link to each."
+        `${TO_DO}CORE.md is ${words} words, and it is read in every session.\n` +
+        "1. write() its detail into memories in peripheral/.\n" +
+        "2. modify() CORE.md down to the essentials, with a [[link]] to each new memory."
       );
     }
     return (
-      `${file} is ${words} words, past the ${LONG_WORDS} firefly keeps one memory to. A memory is read whole each time any part of it is needed. ` +
-      "Once you have finished what the user asked, split it into its natural chunks: write each chunk as its own memory in the same folder, " +
-      "with a short name and a one-line summary you would find it by, then delete the original or cut it down to what is left. " +
-      "Check this folder's INDEX.md afterwards and edit it so every chunk has a line that would lead you to it. Do not make a folder for the chunks."
+      `${TO_DO}${file} is ${words} words, past the limit of ${LONG_WORDS}.\n` +
+      `1. Split it by topic: write() each part as its own memory in ${folder}/, with a one-line summary.\n` +
+      `2. delete("${file}"), or modify() it down to what is left.\n` +
+      "Do not make a new folder."
     );
   };
   const sized = (content: string) => {
@@ -193,8 +200,8 @@ function createMcpServer(
     if (broken.length === 0) return undefined;
     const names = broken.map((link) => `[[${link}]]`).join(", ");
     return (
-      `${file} links to ${names}, which ${broken.length === 1 ? "does" : "do"} not exist: the memory was deleted, moved or renamed. ` +
-      "Once you have finished what the user asked, fix it with modify(): point the link at the memory it now means, or remove it if nothing replaces it."
+      `${TO_DO}${file} links to ${names}, which ${broken.length === 1 ? "does" : "do"} not exist.\n` +
+      "1. modify() each link to point at the memory it now means, or remove it."
     );
   };
 
@@ -215,11 +222,29 @@ function createMcpServer(
     return notes.filter(Boolean).join("\n\n") || undefined;
   }
 
+  /**
+   * What is waiting to be tidied anywhere in the memory, said as the session
+   * opens: before the agent has a task, and to whichever agent connects next,
+   * so one that skips it leaves it for the next.
+   */
+  const pending = (): string | undefined => {
+    const waiting = upkeep(root);
+    if (waiting.length === 0) return undefined;
+    const shown = waiting.slice(0, 3).map((line, i) => `${i + 1}. ${line}`);
+    const more = waiting.length - shown.length;
+    return (
+      `${TO_DO}${shown.join("\n")}\n` +
+      (more > 0 ? `And ${more} more: review() lists them.\n` : "") +
+      "enlighten() each one for its steps."
+    );
+  };
+
   /** Said at a calm moment (the session's opening, or the write that tips it over) when a review is due. */
   const reviewDue = () =>
     reviews.due
-      ? `A memory review is due: ${reviews.due} new memories have been saved since the last one. ` +
-        "Once you have finished what the user asked, call review() and sort the memories that naturally belong together."
+      ? `${TO_DO}a memory review is due: ${reviews.due} new memories have been saved since the last one.\n` +
+        "1. Call review().\n" +
+        "2. move() memories that belong together into a subfolder."
       : undefined;
 
   server.registerTool(
@@ -246,6 +271,7 @@ function createMcpServer(
           extra,
           joined(
             result.path === CORE ? reviewDue() : undefined,
+            result.path === CORE ? pending() : undefined,
             lengthNote(result.path, result.content),
             linkNote(result.path, result.content),
           ),
@@ -261,7 +287,9 @@ function createMcpServer(
     {
       title: "Write",
       description:
-        "Save a memory to firefly, which is the only place you save things to remember: create or overwrite one memory file with the full new content. " +
+        'Save a memory to firefly. Call this whenever the user says "remember" or tells you something lasting. ' +
+        "firefly is the only place you save things to remember: do not use any other memory. " +
+        "Creates or overwrites one memory file with the full new content. " +
         "A new file needs a one-line summary, which firefly adds to the parent folder's INDEX.md for you. " +
         `Past ${LONG_WORDS} words firefly asks you to split a memory into its natural chunks. ` +
         "Missing folders are created with their own INDEX.md.",
@@ -384,8 +412,8 @@ function createMcpServer(
         "firefly updates both folders' INDEX.md files, creates the folder if it is new, and rewrites [[links]] to the memory. " +
         "Give `to` as a folder to keep the file's name, or as a full path ending in .md to rename it too.",
       inputSchema: {
-        from: z.string().describe('Path of the memory to move, e.g. "peripheral/atlas-auth.md".'),
-        to: z.string().describe('Where it should go: a folder such as "peripheral/atlas", or a full path such as "peripheral/atlas/auth.md".'),
+        from: z.string().describe('Path of the memory to move, e.g. "peripheral/example_memory.md".'),
+        to: z.string().describe('Where it should go: a folder such as "peripheral/example_folder", or a full path such as "peripheral/example_folder/example_memory.md".'),
       },
     },
     async ({ from, to }, extra) => {
@@ -436,14 +464,12 @@ function createMcpServer(
         return reply(
           `${overview}\n\n` +
             "How to review:\n" +
-            "- Look for memories that naturally belong together: the same project, person, place or kind of thing. Three or more make a group worth a folder.\n" +
-            '- Move each group into a subfolder named for what they share, with move(). For example move("peripheral/atlas-auth.md", "peripheral/atlas").\n' +
-            "- Do not force it. Memories that are unrelated stay where they are, however many there are.\n" +
-            "- If any memories are listed as long, split each into its natural chunks: separate memories in the same folder, so a task reads the part it needs and not the whole.\n" +
-            "- If any links are listed as broken, fix each with modify(): point it at the memory it now means, or remove it.\n" +
-            "- If any indexes are listed as long, make subfolders in that folder and move its memories into them, so each index stays a short list.\n" +
-            "- While you are here: merge duplicates, fix a summary that no longer fits, and delete what is obsolete.\n" +
-            "- If nothing needs sorting, that is a fine result. Do nothing.",
+            '1. Three or more memories about the same thing: move() them into a subfolder, e.g. move("peripheral/example_memory.md", "peripheral/example_folder").\n' +
+            "2. Split each long memory by topic into separate memories in the same folder.\n" +
+            "3. For each long index, move that folder's memories into subfolders.\n" +
+            "4. Fix each broken link with modify(): point it at the memory it now means, or remove it.\n" +
+            "5. Merge duplicates and delete what is obsolete.\n" +
+            "Leave unrelated memories where they are. If nothing needs sorting, do nothing.",
           extra,
         );
       } catch (err) {

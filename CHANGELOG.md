@@ -2,6 +2,12 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.8** — 30 November 2026.
+
+- Smaller models keep memory in order. Everything firefly says to an agent is now short and numbered, and firefly tells the agent that you set it up to keep your memory in order, so the agent does the tidying without asking you first.
+- "Remember" goes to firefly. firefly tells the agent, on connecting and on the `write` tool itself, to save there and nowhere else, so an agent that has a memory of its own is told plainly which one to use.
+- What is waiting is said at the start of a session. When the agent loads `CORE.md`, firefly lists the long memories, long indexes and broken links anywhere in memory, so an agent that skips one leaves it for the next.
+
 **0.2.7** — 30 November 2026.
 
 - The last 5 changes can be rewound. Every change made through firefly, by an agent or by you on the map, is kept in a new `rewind/` folder with each file as it was before. A Rewind button on the map lists them, and rewinding to one takes back it and every change after it.

@@ -932,6 +932,28 @@ export function reviewFile(home: string): string {
  * The whole memory at a glance, for a review: every folder with what its
  * index says is in it, plus anything the index has missed.
  */
+/**
+ * What in this memory is waiting for an agent to tidy, one line each: the
+ * memories and indexes past their length, and the memories with a link that
+ * leads nowhere. CORE.md is left out: it says so itself when it is read.
+ */
+export function upkeep(root: string): string[] {
+  const files = listFiles(root);
+  const out: string[] = [];
+  for (const file of files) {
+    if (file === CORE) continue;
+    const content = fs.readFileSync(absOf(root, file), "utf8");
+    const words = wordCount(content);
+    if (baseName(file) === INDEX) {
+      if (words > LONG_INDEX_WORDS) out.push(`${file} is ${words} words: move its memories into subfolders.`);
+    } else if (words > LONG_WORDS) {
+      out.push(`${file} is ${words} words: split it by topic.`);
+    }
+    if (brokenLinks(content, files).length) out.push(`${file} has a link that leads nowhere: fix it.`);
+  }
+  return out;
+}
+
 export function memoryOverview(root: string): string {
   const files = listFiles(root);
   const folders = foldersOf(files);

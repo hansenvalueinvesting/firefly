@@ -376,6 +376,21 @@ describe("MCP server", () => {
     return { text: content.map((c) => c.text).join("\n"), isError: Boolean(result.isError) };
   };
 
+  it("lists what is waiting to be tidied as the session opens, with the user's standing permission", async () => {
+    await call("enlighten", { path: "INDEX.md" });
+    expect((await call("enlighten", { path: "CORE.md" })).text).not.toContain("To do");
+
+    await call("write", { path: "peripheral/topic.md", content: "word ".repeat(LONG_WORDS + 5), summary: "A long one." });
+    const opened = await call("enlighten", { path: "CORE.md" });
+    expect(opened.text).toContain("so do it without asking");
+    expect(opened.text).toContain(`1. peripheral/topic.md is ${LONG_WORDS + 5} words: split it by topic.`);
+    expect(opened.text).toContain("enlighten() each one for its steps.");
+    // Permission is given where an agent trusts it: in what it is told on connecting.
+    expect(client.getInstructions()).toContain("Do not ask first.");
+    const { tools } = await client.listTools();
+    expect(tools.find((t) => t.name === "write")!.description).toContain('whenever the user says "remember"');
+  });
+
   it("sends the protocol as instructions and exposes the five memory tools", async () => {
     expect(client.getInstructions()).toContain('enlighten("INDEX.md"), then enlighten("CORE.md")');
     expect(client.getInstructions()).not.toContain("name: firefly");
@@ -394,10 +409,10 @@ describe("MCP server", () => {
       "write",
     ]);
     // Sorting is by what naturally belongs together, never by a size limit.
-    expect(client.getInstructions()).toContain("firefly never refuses a new memory because an index is long");
+    expect((client.getInstructions() ?? "").split(/\s+/).length).toBeLessThan(350);
     // firefly presents itself as the agent's whole memory, in terms any agent can follow.
     expect(client.getInstructions()).toContain("Do not use any other memory");
-    expect(client.getInstructions()).toContain("Before your first reply");
+    expect(client.getInstructions()).toContain("before your first reply");
     // The opening loads come first in what the agent reads, and are stated as unconditional.
     const instructions = client.getInstructions() ?? "";
     expect(instructions.indexOf("IMPORTANT: your first action in every session")).toBeLessThan(200);
@@ -516,8 +531,8 @@ describe("MCP server", () => {
     }
     // Nothing is said until there is enough to sort; then it is said once.
     expect(replies.slice(0, 9).every((r) => !r.text.includes("review"))).toBe(true);
-    expect(replies[9]!.text).toContain("A memory review is due: 10 new memories have been saved since the last one.");
-    expect(replies[9]!.text).toContain("Once you have finished what the user asked");
+    expect(replies[9]!.text).toContain("a memory review is due: 10 new memories have been saved since the last one.");
+    expect(replies[9]!.text).toContain("To do in this turn, after the user's request");
     const ninth = await call("write", { path: "peripheral/clients.md", content: "x", summary: "Clients" });
     expect(ninth.text).not.toContain("review is due");
 
@@ -527,13 +542,13 @@ describe("MCP server", () => {
     const text = async (name: string, args: Record<string, unknown>) =>
       ((await later.callTool({ name, arguments: args })).content as Array<{ text: string }>).map((c) => c.text).join("\n");
     expect(await text("enlighten", { path: "INDEX.md" })).not.toContain("review is due");
-    expect(await text("enlighten", { path: "CORE.md" })).toContain("A memory review is due: 11 new memories");
+    expect(await text("enlighten", { path: "CORE.md" })).toContain("a memory review is due: 11 new memories");
 
     // The review shows everything, says how to sort, and never names a size limit.
     const overview = await text("review", {});
     expect(overview).toContain("12 memories in 2 folders."); // eleven new ones and CORE.md
     expect(overview).toContain("- [[atlas-pricing]] — About atlas-pricing");
-    expect(overview).toContain("Do not force it. Memories that are unrelated stay where they are, however many there are.");
+    expect(overview).toContain("Leave unrelated memories where they are.");
 
     // The agent groups the three that belong together and leaves the rest.
     for (const name of ["atlas-app", "atlas-auth", "atlas-pricing"]) {
@@ -593,10 +608,9 @@ describe("MCP server", () => {
     expect(grown.isError).toBe(false);
     expect(grown.text).not.toContain("alpha alpha");
     expect(grown.text).toMatch(/peripheral\/topic\.md is \d+ words, past the/);
-    expect(grown.text).toContain("split it into its natural chunks");
-    expect(grown.text).toContain("write each chunk as its own memory in the same folder");
-    expect(grown.text).toContain("every chunk has a line that would lead you to it");
-    expect(grown.text).toContain("Do not make a folder for the chunks.");
+    expect(grown.text).toContain('delete("peripheral/topic.md")');
+    expect(grown.text).toContain("write() each part as its own memory in peripheral/");
+    expect(grown.text).toContain("Do not make a new folder.");
     // firefly never splits a memory by itself.
     expect((await call("enlighten", { path: "peripheral/topic.md" })).isError).toBe(false);
     expect((await call("enlighten", { path: "peripheral/first.md" })).isError).toBe(true);
@@ -605,7 +619,7 @@ describe("MCP server", () => {
     const edited = await call("modify", { path: "peripheral/topic.md", old_text: "beta", new_text: "gamma" });
     expect(edited.text).toMatch(/Updated peripheral\/topic\.md \(\d+ words\)\./);
     expect(edited.text).not.toContain("alpha alpha");
-    expect(edited.text).toContain("split it into its natural chunks");
+    expect(edited.text).toContain('delete("peripheral/topic.md")');
     expect((await call("enlighten", { path: "peripheral/topic.md" })).text).toContain("past the");
     // A short index says nothing.
     expect((await call("enlighten", { path: "peripheral" })).text).not.toContain("past the");
@@ -631,8 +645,8 @@ describe("MCP server", () => {
     }
     // The write that makes the index long says so, and asks for subfolders.
     expect(crossed).toBeDefined();
-    expect(crossed).toContain("make subfolders in this folder and move the memories it lists into them with move()");
-    expect(crossed).toContain("New memories are still accepted here");
+    expect(crossed).toContain('move("peripheral/things/<memory>.md", "peripheral/things/<group>")');
+    expect(crossed).toContain("Leave a memory where it is if it fits no group.");
     // A long index never turns a write away.
     const extra = await call("write", { path: "peripheral/things/one-more.md", content: "x\n", summary: "One more memory in the full folder" });
     expect(extra.isError).toBe(false);
@@ -644,7 +658,7 @@ describe("MCP server", () => {
     expect(review.text).toMatch(/- peripheral\/things\/INDEX\.md — \d+ words/);
     // It is asked for sooner than a memory would be: an index's threshold is the lower one.
     expect(LONG_INDEX_WORDS).toBeLessThan(LONG_WORDS);
-    expect(crossed).toContain(`past the ${LONG_INDEX_WORDS} firefly keeps an index to`);
+    expect(crossed).toContain(`past the limit of ${LONG_INDEX_WORDS}`);
 
     // Moving a group into a subfolder shortens it, and the note goes away.
     for (let i = 1; i <= 38; i++) await call("move", { from: `peripheral/things/memory-${i}.md`, to: "peripheral/things/group" });
@@ -666,7 +680,7 @@ describe("MCP server", () => {
     // The next agent to read a memory that linked to it is.
     const read = await call("enlighten", { path: "peripheral/notes.md" });
     expect(read.text).toContain("links to [[plan]], [[budget]], which do not exist");
-    expect(read.text).toContain("point the link at the memory it now means, or remove it");
+    expect(read.text).toContain("point at the memory it now means, or remove it");
     // A review lists every one.
     const review = await call("review", {});
     expect(review.text).toContain("Broken links:");
