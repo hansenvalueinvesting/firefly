@@ -119,3 +119,4 @@ Run these in the `firefly` folder.
 To work on firefly itself: `npm test` runs the tests, `npm run build` rebuilds it, and `npm run dev:ui` serves the map with hot reload.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+Benchmark testing in [BENCHMARK_TESTING.md](BENCHMARK_TESTING.md). 
