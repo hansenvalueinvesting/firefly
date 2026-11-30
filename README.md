@@ -2,6 +2,8 @@
 
 **lighting the path onwards.**
 
+Current version: **0.2.2**
+
 ![memories enlightened, worldwide](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.enlightened&label=memories%20enlightened&color=FFB347&labelColor=0B0B0F&cacheSeconds=300)
 
 ## Overview
@@ -58,7 +60,7 @@ If you see "Port 7077 is already in use", firefly is probably already running in
 npm run update
 ```
 
-It downloads the newest version, rebuilds it, and tells you which version you are now on. Your memories are kept in a separate folder (`~/.firefly`) and an update never touches them. When a new version stores something in that folder differently, firefly converts what is there the first time it starts. The version you are running is shown in the terminal when firefly starts and in the bottom-left corner of the map.
+It downloads the newest version, rebuilds it, and tells you which version you are now on. The current version is shown at the top of this page. Your memories are kept in a separate folder (`~/.firefly`) and an update never touches them. When a new version stores something in that folder differently, firefly converts what is there the first time it starts. The version you are running is shown in the terminal when firefly starts and in the bottom-left corner of the map.
 
 To work on firefly itself: `npm test` runs the tests, `npm run build` rebuilds the server and the map, and `npm run dev:ui` serves the map with hot reload against a running firefly.
 
@@ -93,7 +95,7 @@ The agent reads what it has and saves it through firefly, so you can watch each 
 From the terminal, in the `firefly` folder:
 
 ```bash
-npm start -- add research
+npm start -- add new_firefly_name
 ```
 
 This works whether firefly is running or not: if it is, the new firefly is ready at once; if not, it is ready the next time firefly starts. Or from the map: the button at the top right that shows a name (`firefly` to begin with) lists the fireflies on this device. Type a name there and press **Start** to add one, and click any of them to go into it.
@@ -110,7 +112,7 @@ Connect each agent to the address of the firefly it should use; each firefly's C
 To delete a firefly, use the bin beside it in that list on the map, which asks once, or the terminal:
 
 ```bash
-npm start -- delete research
+npm start -- delete firefly_name
 ```
 
 Deleting a firefly removes every memory in it and disconnects the agents using it. Its folder is moved to `trash/fireflies/` rather than destroyed. The firefly every install starts with, `firefly`, can never be deleted: its bin is greyed out, and the terminal and the agent tools refuse.

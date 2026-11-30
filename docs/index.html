@@ -86,6 +86,7 @@
   .quiet:hover { color: var(--text); }
 
   .lede .count { margin: 2rem 0 0; font-size: 0.95rem; color: var(--muted); min-height: 1.5em; }
+  .brand .version { align-self: flex-end; margin: 0 0 0.2rem -0.15rem; font-size: 0.72rem; letter-spacing: 0.03em; color: var(--muted); font-variant-numeric: tabular-nums; }
   .count b { color: var(--amber); font-weight: 500; font-variant-numeric: tabular-nums; }
 
   .hint {
@@ -177,6 +178,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
+      <small class="version" data-version title="The current version of firefly">v0.2.2</small>
     </a>
     <nav aria-label="On this page">
       <a href="#how">How it works</a>
@@ -267,7 +269,7 @@ npm install</code><button type="button">Copy</button></div>
           <div class="cmd"><code>http://localhost:7077/mcp/firefly</code><button type="button">Copy</button></div>
           <p>The map has this address and a ready-made config block to copy, under the button at its top right.</p>
           <p>Every agent you connect here shares one memory. To give an agent a memory of its own, add another firefly, from the map, by asking your agent, or with one command, and connect that agent to its address instead. Delete one the same ways.</p>
-          <div class="cmd"><code>npm start -- add research</code><button type="button">Copy</button></div>
+          <div class="cmd"><code>npm start -- add new_firefly_name</code><button type="button">Copy</button></div>
         </div></li>
         <li><div>
           <h3>Talk to your agent as usual</h3>
@@ -470,6 +472,15 @@ npm install</code><button type="button">Copy</button></div>
       if (!Number.isFinite(n) || n < 1) return;
       const el = document.getElementById("count");
       el.innerHTML = `<b>${n.toLocaleString("en")}</b> ${n === 1 ? "memory" : "memories"} enlightened so far, across everyone using firefly.`;
+    })
+    .catch(() => {});
+
+  // ---- the current version, read live from the repository so the page never falls behind a release
+  fetch("https://raw.githubusercontent.com/hansenvalueinvesting/firefly/main/package.json")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((pkg) => {
+      if (!pkg || !/^\d+\.\d+\.\d+/.test(String(pkg.version))) return;
+      for (const el of document.querySelectorAll("[data-version]")) el.textContent = `v${pkg.version}`;
     })
     .catch(() => {});
 
