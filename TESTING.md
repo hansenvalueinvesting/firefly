@@ -2,7 +2,7 @@
 
 ##  Connection Test
 
-**Description:** Whether the agent uses firefly when given a request that does not need memory at all.
+**Question:** Test whether the agent uses firefly when given a request that does not need memory at all.
 
 **Method:** 20 fresh Claude Code sessions, each with firefly 0.2.4 available. Each received one request that did not need memory. Results were read from firefly's activity log. 30 November 2026.
 
@@ -20,7 +20,7 @@
 
 ## Simple Memory Load and Recall Test
 
-**Description:** Whether the agent loads its memory, reaches the right memory, and answers correctly when given a request that can only be answered from memory.
+**Question:** Whether the agent loads its memory, reaches the right memory, and answers correctly when given a request that can only be answered from memory.
 
 **Method:** 20 fresh Claude Code sessions, each with firefly 0.2.4 available and a memory of 7 files. Each received one request whose answer was held in a single memory. Results were read from firefly's activity log. 30 November 2026.
 
