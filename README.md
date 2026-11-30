@@ -29,10 +29,10 @@ firefly is released under the MIT licence; see [LICENSE](LICENSE).
 │   ├── CORE.md           the few facts every session needs; read second
 │   └── peripheral/       everything else, one topic per file
 │       ├── INDEX.md
-│       ├── projects/
+│       ├── example_folder/
 │       │   ├── INDEX.md
-│       │   └── atlas-auth.md
-│       └── reading-list.md
+│       │   └── example_memory.md
+│       └── example_memory.md
 ├── activity-log.md       everything that has happened
 ├── trash/                deleted memories and fireflies
 └── fireflies/            any further fireflies you add

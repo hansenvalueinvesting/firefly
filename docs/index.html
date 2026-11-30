@@ -230,10 +230,10 @@
 │   ├── <b>CORE.md</b>         <i>the few facts every session needs</i>
 │   └── peripheral/     <i>everything else, one topic per file</i>
 │       ├── INDEX.md
-│       ├── projects/
+│       ├── example_folder/
 │       │   ├── INDEX.md
-│       │   └── atlas-auth.md
-│       └── reading-list.md
+│       │   └── example_memory.md
+│       └── example_memory.md
 ├── activity-log.md     <i>everything that has happened</i>
 ├── trash/              <i>deleted memories, kept just in case</i>
 └── fireflies/          <i>any further fireflies you add</i></pre>
@@ -349,6 +349,9 @@ npm install</code><button type="button">Copy</button></div>
     N("events", .29, .36, "peripheral", true), N("launch", .15, .27, "events"), N("outage", .33, .17, "events"),
   ];
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  // The ids above only tell the nodes apart. What is shown is deliberately general.
+  const FIXED = new Set(["INDEX", "CORE", "peripheral"]);
+  const labelOf = (n) => (FIXED.has(n.id) ? n.id : n.folder ? "example_folder" : "example_memory");
   const references = [["atlas-app", "atlas-auth"], ["atlas-auth", "outage"], ["launch", "atlas-app"], ["tooling", "deploy-process"], ["CORE", "atlas-app"]];
   // edge key "a>b" → when the light last travelled it
   const travelled = new Map();
@@ -439,7 +442,7 @@ npm install</code><button type="button">Copy</button></div>
       ctx.fillStyle = g > 0 ? rgba([255, 220, 168], a) : rgba([150, 148, 160], a);
       ctx.font = `${g > 0.4 || hot ? 600 : 400} ${Math.round(11.5 * scale)}px "Hanken Grotesk", system-ui, sans-serif`;
       ctx.textAlign = "center"; ctx.textBaseline = "top";
-      ctx.fillText(n.id, p.x, p.y + r + 5);
+      ctx.fillText(labelOf(n), p.x, p.y + r + 5);
     }
   }
 
