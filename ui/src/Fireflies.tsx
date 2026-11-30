@@ -156,7 +156,7 @@ export function Fireflies({ fireflies, onChanged }: Props) {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="its name, for example claude"
+          placeholder="its name, for example research"
           aria-label="Name of the new firefly"
           maxLength={32}
           spellCheck={false}

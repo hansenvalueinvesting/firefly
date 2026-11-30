@@ -259,15 +259,15 @@ npm install</code><button type="button">Copy</button></div>
           <h3>Start it</h3>
           <p>firefly creates its memory folder and opens the map in your browser. Leave the window open while you work.</p>
           <div class="cmd"><code>npm start</code><button type="button">Copy</button></div>
+          <p>Everything is controlled from that page, <code style="color:#F1D9B4;font-size:.9rem">http://localhost:7077</code>: read, edit and delete memories, watch what each agent does, connect agents, and add or delete fireflies.</p>
         </div></li>
         <li><div>
           <h3>Connect your agent</h3>
           <p>Add firefly to your agent as an MCP server of type HTTP at this address, then start a new session.</p>
           <div class="cmd"><code>http://localhost:7077/mcp/firefly</code><button type="button">Copy</button></div>
-          <p>In Claude Code, for example, that is one command:</p>
-          <div class="cmd"><code>claude mcp add --scope user --transport http firefly http://localhost:7077/mcp/firefly</code><button type="button">Copy</button></div>
+          <p>The map has this address and a ready-made config block to copy, under the button at its top right.</p>
           <p>Every agent you connect here shares one memory. To give an agent a memory of its own, add another firefly, from the map, by asking your agent, or with one command, and connect that agent to its address instead. Delete one the same ways.</p>
-          <div class="cmd"><code>npm start -- add claude</code><button type="button">Copy</button></div>
+          <div class="cmd"><code>npm start -- add research</code><button type="button">Copy</button></div>
         </div></li>
         <li><div>
           <h3>Talk to your agent as usual</h3>

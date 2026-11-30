@@ -178,7 +178,7 @@ async function runServe(home: string, port: number, open: boolean, stats: boolea
  */
 async function runAdd(home: string, port: number, asked: string | undefined): Promise<number> {
   if (!asked) {
-    console.error("Give the new firefly a name, for example: npm start -- add claude");
+    console.error("Give the new firefly a name, for example: npm start -- add research");
     return 1;
   }
   let name: string;
@@ -235,7 +235,7 @@ async function runAdd(home: string, port: number, asked: string | undefined): Pr
  */
 async function runDelete(home: string, port: number, asked: string | undefined): Promise<number> {
   if (!asked) {
-    console.error("Say which firefly to delete, for example: npm start -- delete claude");
+    console.error("Say which firefly to delete, for example: npm start -- delete research");
     return 1;
   }
   let name: string;

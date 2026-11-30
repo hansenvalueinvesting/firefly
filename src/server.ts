@@ -409,7 +409,7 @@ function createMcpServer(
       inputSchema: {
         name: z
           .string()
-          .describe('A short name using letters, digits and hyphens, e.g. "claude". It becomes part of the address.'),
+          .describe('A short name using letters, digits and hyphens, e.g. "research". It becomes part of the address.'),
       },
     },
     async ({ name }, extra) => {
@@ -972,8 +972,7 @@ function placeholderPage(mcpUrl: string, root: string): string {
 <h1>firefly</h1><p class="tag">lighting the path onwards</p>
 <p>firefly is running. The map is not built yet; agents can already connect.</p>
 <p>MCP endpoint: <code>${esc(mcpUrl)}</code></p>
-<p>Connect Claude Code:</p>
-<pre>claude mcp add --transport http firefly ${esc(mcpUrl)}</pre>
+<p>Connect an agent: add an MCP server of type HTTP at that address.</p>
 <p>Memory folder: <code>${esc(root)}</code></p>
 </body></html>`;
 }

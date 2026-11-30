@@ -14,7 +14,7 @@ firefly is a memory infrastructure built for AI agents. Instead of loading every
 - **Works with any agent that speaks MCP, and they all share one memory.** Connecting takes one pasted line. Claude Code, Codex and any other agent on your computer can be connected at once, so what one saves, the others can find.
 - **Your memory stays on your computer.** There are no accounts and no API keys. Your memory is a folder of plain text files, and firefly listens only on your own computer and refuses requests from other websites. firefly only keeps a count of how many memories were enlightened to a global counter, as a measure of how much it is used, nothing else leaves your device. 
 - **Nothing is hidden.** Every read and every change shows on the map and in the activity log.
-- **You stay in control.** You can read, edit and delete any memory from the map.
+- **You stay in control, from one page.** Everything is controlled from the map at <http://localhost:7077>: read, edit and delete any memory, see what every agent is doing, connect agents, and add, open and delete fireflies. The terminal can do the same for fireflies, but you never need it beyond starting firefly.
 
 firefly is released under the MIT licence; see [LICENSE](LICENSE).
 
@@ -34,7 +34,7 @@ npm install
 npm start
 ```
 
-firefly starts, creates its memory folder the first time, and opens the map in your browser at <http://localhost:7077>. Leave this terminal window open: firefly has to be running for your agent to reach its memory. The terminal also shows the activity log as it happens. Press Ctrl+C to stop.
+firefly starts, creates its memory folder the first time, and opens the map in your browser at <http://localhost:7077>. That page is where you control firefly from then on. Leave this terminal window open: firefly has to be running for your agent to reach its memory. The terminal also shows the activity log as it happens. Press Ctrl+C to stop.
 
 Options go after a `--`:
 
@@ -72,11 +72,7 @@ http://localhost:7077/mcp/firefly
 
 Then start a new session in your agent. The button at the top right of the map opens a panel with this address and a ready-made config block to copy.
 
-For example, in Claude Code the whole step is one command:
-
-```bash
-claude mcp add --scope user --transport http firefly http://localhost:7077/mcp/firefly
-```
+Where that setting lives differs from agent to agent; look for "MCP servers" in your agent's settings or documentation.
 
 An agent connected before 0.2.1 at `http://localhost:7077/mcp` keeps working: that address still leads to the same firefly.
 
@@ -97,7 +93,7 @@ The agent reads what it has and saves it through firefly, so you can watch each 
 From the terminal, in the `firefly` folder:
 
 ```bash
-npm start -- add claude
+npm start -- add research
 ```
 
 This works whether firefly is running or not: if it is, the new firefly is ready at once; if not, it is ready the next time firefly starts. Or from the map: the button at the top right that shows a name (`firefly` to begin with) lists the fireflies on this device. Type a name there and press **Start** to add one, and click any of them to go into it.
@@ -106,7 +102,7 @@ A firefly's address ends in its name:
 
 ```
 http://localhost:7077/mcp/firefly    the one every install starts with
-http://localhost:7077/mcp/claude     a firefly named "claude"
+http://localhost:7077/mcp/research   a firefly named "research"
 ```
 
 Connect each agent to the address of the firefly it should use; each firefly's Connection panel shows its own. Each keeps its own memories, activity log, trash and review count. What separates them is the address alone: an agent uses whichever firefly it was connected to, so check the address when you connect one. `npm start -- list` prints them all.
@@ -114,7 +110,7 @@ Connect each agent to the address of the firefly it should use; each firefly's C
 To delete a firefly, use the bin beside it in that list on the map, which asks once, or the terminal:
 
 ```bash
-npm start -- delete claude
+npm start -- delete research
 ```
 
 Deleting a firefly removes every memory in it and disconnects the agents using it. Its folder is moved to `trash/fireflies/` rather than destroyed. The firefly every install starts with, `firefly`, can never be deleted: its bin is greyed out, and the terminal and the agent tools refuse.
@@ -142,7 +138,7 @@ If the button says "Disconnected" while your agent is open, either no session ha
 ├── review.json           when the memory was last reviewed
 ├── trash/                deleted memories, kept in case one was deleted by mistake
 └── fireflies/            any further fireflies you start, one folder each
-    └── claude/           the same again: memory/, activity-log.md, review.json, trash/
+    └── research/         the same again: memory/, activity-log.md, review.json, trash/
 ```
 
 Each folder has an `INDEX.md` listing what is inside it, and memories point to each other with `[[name]]` links. Because every memory is a plain file, you can read it, back it up or put it in version control.
