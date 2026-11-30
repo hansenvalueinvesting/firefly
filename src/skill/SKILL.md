@@ -40,6 +40,7 @@ firefly is your memory: all of it. While firefly is connected, it is the only pl
 - CORE.md holds only what you need in almost every session. Keep it short.
 - Give every new file a one-line summary. It becomes the file's INDEX entry.
 - Use link() when two memories relate.
+- Keep every [[link]] working. When you delete, split or rename a memory, fix what linked to it: firefly lists the memories that still do. When firefly tells you a memory links to something that does not exist, which happens when the user deletes a memory themselves, fix it with modify(): point the link at the memory it now means, or remove it.
 
 ## Keeping memory organised
 - From time to time, review your memory and sort it. firefly tells you when a review is due. Do it once you have finished what the user asked, not before, and without being asked.

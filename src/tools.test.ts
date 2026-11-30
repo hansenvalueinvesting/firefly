@@ -438,7 +438,7 @@ describe("MCP server", () => {
     const deleted = await call("delete", { path: "peripheral/plan.md" });
     expect(deleted.isError).toBe(false);
     expect(deleted.text).toContain("Removed from peripheral/INDEX.md: - [[plan]] — The plan");
-    expect(deleted.text).toContain("Still mentioned in: peripheral/notes.md");
+    expect(deleted.text).toContain("Still linked from: peripheral/notes.md");
     expect((await call("delete", { path: "CORE.md" })).isError).toBe(true);
     expect((await call("enlighten", { path: "peripheral/plan.md" })).isError).toBe(true);
 
@@ -649,6 +649,33 @@ describe("MCP server", () => {
     for (let i = 1; i <= 38; i++) await call("move", { from: `peripheral/things/memory-${i}.md`, to: "peripheral/things/group" });
     expect((await call("enlighten", { path: "peripheral/things" })).text).not.toContain("past the");
     expect((await call("review", {})).text).not.toContain("- peripheral/things/INDEX.md —");
+  });
+
+  it("tells the agent about links left broken, so it can rewire them", async () => {
+    await call("write", { path: "peripheral/plan.md", content: "# Plan\n", summary: "The plan" });
+    await call("write", { path: "peripheral/notes.md", content: "Dates are in [[plan]]. Budget is in [[budget]].\n", summary: "Notes" });
+    // A link to something that was never there is named on the write that makes it.
+    const made = await call("write", { path: "peripheral/notes.md", content: "Dates are in [[plan]]. Budget is in [[budget]].\n" });
+    expect(made.text).toContain("peripheral/notes.md links to [[budget]], which does not exist");
+    expect(made.text).not.toContain("[[plan]]");
+
+    // The user deletes a memory from the map: no agent was told.
+    expect((await fetch(`${server.url}/api/file?path=peripheral/plan.md`, { method: "DELETE" })).status).toBe(200);
+
+    // The next agent to read a memory that linked to it is.
+    const read = await call("enlighten", { path: "peripheral/notes.md" });
+    expect(read.text).toContain("links to [[plan]], [[budget]], which do not exist");
+    expect(read.text).toContain("point the link at the memory it now means, or remove it");
+    // A review lists every one.
+    const review = await call("review", {});
+    expect(review.text).toContain("Broken links:");
+    expect(review.text).toContain("- peripheral/notes.md links to [[plan]], [[budget]], which do not exist");
+
+    // Rewiring clears it.
+    const fixed = await call("modify", { path: "peripheral/notes.md", old_text: "Dates are in [[plan]]. Budget is in [[budget]].", new_text: "No dates yet." });
+    expect(fixed.text).not.toContain("which do");
+    expect((await call("enlighten", { path: "peripheral/notes.md" })).text).not.toContain("not exist");
+    expect((await call("review", {})).text).not.toContain("Broken links:");
   });
 
   it("reports which version is running", async () => {

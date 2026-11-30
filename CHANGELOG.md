@@ -2,6 +2,10 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.6** — 30 November 2026.
+
+- Broken links get fixed. When a memory links to one that no longer exists, for example after you delete a memory on the map, firefly tells the agent on reading or editing it, and reviews list every broken link, so the agent can point each at what it now means or remove it.
+
 **0.2.5** — 30 November 2026.
 
 - Long memories: when a memory passes about 400 words, firefly tells the agent to split it into its natural chunks, separate memories in the same folder, and to edit the folder's index so each chunk can be found. firefly never splits a memory by itself, and a split never makes a folder.

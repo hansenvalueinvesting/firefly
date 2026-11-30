@@ -2,7 +2,7 @@
 
 **lighting the path onwards.**
 
-Current version: **0.2.5**
+Current version: **0.2.6**
 
 ![memories enlightened, worldwide](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.enlightened&label=memories%20enlightened&color=FFB347&labelColor=0B0B0F&cacheSeconds=300)
 
@@ -66,6 +66,8 @@ You do not call these yourself. Tell your agent "remember that we deploy every F
 **One install can hold several fireflies.** Each firefly is a separate memory with its own address, for an agent that should not share with the others. The button at the top right of the map lists them, and adds, renames and deletes them. The one every install starts with is named `firefly`; it cannot be renamed or deleted.
 
 ![The list of fireflies on the map: the default one and one named research, each with its memory count, connected agents and address, a pencil to rename it and a bin to delete it](docs/screenshots/fireflies.png)
+
+**Links are kept working.** When a memory is deleted, by the agent or by you on the map, other memories may still link to it. firefly tells the agent which links now lead nowhere, on reading or editing a memory that has one and in every review, and the agent points each at what it now means or removes it.
 
 **Nothing is destroyed.** A deleted memory or firefly is moved to `trash/` with the date in its name. To bring it back, move it out again.
 

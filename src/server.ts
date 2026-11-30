@@ -16,6 +16,7 @@ import {
   CORE,
   LONG_INDEX_WORDS,
   LONG_WORDS,
+  brokenLinks,
   DEFAULT_KEEPS_NAME,
   DEFAULT_STAYS,
   FireflyNameError,
@@ -177,6 +178,21 @@ function createMcpServer(
     const words = wordCount(content);
     return `${words} ${words === 1 ? "word" : "words"}`;
   };
+  /**
+   * A memory that was deleted, moved by hand or renamed outside firefly leaves
+   * links behind that lead nowhere. firefly says so wherever the agent meets
+   * one, so the agent can rewire it: only the agent knows what it should mean now.
+   */
+  const linkNote = (file: string, content: string): string | undefined => {
+    const broken = brokenLinks(content, listFiles(root));
+    if (broken.length === 0) return undefined;
+    const names = broken.map((link) => `[[${link}]]`).join(", ");
+    return (
+      `${file} links to ${names}, which ${broken.length === 1 ? "does" : "do"} not exist: the memory was deleted, moved or renamed. ` +
+      "Once you have finished what the user asked, fix it with modify(): point the link at the memory it now means, or remove it if nothing replaces it."
+    );
+  };
+
   /** The same note for any index a write or move has just added lines to. */
   const indexNotes = (touched: string[]): string | undefined =>
     joined(
@@ -223,7 +239,11 @@ function createMcpServer(
         return reply(
           result.content === "" ? `(${result.path} is empty)` : result.content,
           extra,
-          joined(result.path === CORE ? reviewDue() : undefined, lengthNote(result.path, result.content)),
+          joined(
+            result.path === CORE ? reviewDue() : undefined,
+            lengthNote(result.path, result.content),
+            linkNote(result.path, result.content),
+          ),
         );
       } catch (err) {
         return failure(err);
@@ -271,6 +291,7 @@ function createMcpServer(
           joined(
             !wasDue ? reviewDue() : undefined,
             lengthNote(result.path, result.content),
+            linkNote(result.path, result.content),
             indexNotes(result.touched.filter((p) => p !== result.path)),
           ),
         );
@@ -302,7 +323,7 @@ function createMcpServer(
         return reply(
           `Updated ${result.path} (${sized(result.content)}).`,
           extra,
-          lengthNote(result.path, result.content),
+          joined(lengthNote(result.path, result.content), linkNote(result.path, result.content)),
         );
       } catch (err) {
         return failure(err);
@@ -330,7 +351,9 @@ function createMcpServer(
         const lines = [`Deleted ${result.path}.`];
         for (const removed of result.removedLines) lines.push(`Removed from ${removed.index}: ${removed.line}`);
         if (result.stillLinkedFrom.length) {
-          lines.push(`Still mentioned in: ${result.stillLinkedFrom.join(", ")}. Update those so the link is not left broken.`);
+          lines.push(
+            `Still linked from: ${result.stillLinkedFrom.join(", ")}. Fix each with modify(): point the link at the memory it now means, or remove it.`,
+          );
         }
         return reply(lines.join("\n"), extra);
       } catch (err) {
@@ -400,6 +423,7 @@ function createMcpServer(
             '- Move each group into a subfolder named for what they share, with move(). For example move("peripheral/atlas-auth.md", "peripheral/atlas").\n' +
             "- Do not force it. Memories that are unrelated stay where they are, however many there are.\n" +
             "- If any memories are listed as long, split each into its natural chunks: separate memories in the same folder, so a task reads the part it needs and not the whole.\n" +
+            "- If any links are listed as broken, fix each with modify(): point it at the memory it now means, or remove it.\n" +
             "- If any indexes are listed as long, make subfolders in that folder and move its memories into them, so each index stays a short list.\n" +
             "- While you are here: merge duplicates, fix a summary that no longer fits, and delete what is obsolete.\n" +
             "- If nothing needs sorting, that is a fine result. Do nothing.",

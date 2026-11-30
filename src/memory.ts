@@ -895,6 +895,13 @@ export function moveMemory(root: string, fromInput: unknown, toInput: unknown): 
   return { from: from.rel, to: to.rel, indexLines: written.indexLines, relinked, touched: [...touched] };
 }
 
+// ------------------------------------------------------------ broken links
+
+/** The [[links]] in one memory that lead nowhere, or to more than one place. */
+export function brokenLinks(content: string, files: string[]): string[] {
+  return extractLinks(content).filter((link) => !resolveLink(link, files).ok);
+}
+
 // ------------------------------------------------------------------ length
 
 /**
@@ -962,6 +969,16 @@ export function memoryOverview(root: string): string {
     out.push(`Long memories (over ${LONG_WORDS} words):`);
     for (const m of long) out.push(`  - ${m.file} — ${m.words} words`);
   }
+  // A link that leads nowhere is a path that stops short.
+  const broken = files
+    .map((file) => ({ file, links: brokenLinks(fs.readFileSync(absOf(root, file), "utf8"), files) }))
+    .filter((m) => m.links.length);
+  if (broken.length) {
+    if (long.length) out.push("");
+    out.push("Broken links:");
+    for (const m of broken) out.push(`  - ${m.file} links to ${m.links.map((l) => `[[${l}]]`).join(", ")}, which ${m.links.length === 1 ? "does" : "do"} not exist`);
+    out.push("");
+  }
   // A long index is read on the way to everything in its folder.
   const longIndexes = files
     .filter((file) => baseName(file) === INDEX)
@@ -969,7 +986,7 @@ export function memoryOverview(root: string): string {
     .filter((m) => m.words > LONG_INDEX_WORDS)
     .sort((a, b) => b.words - a.words);
   if (longIndexes.length) {
-    if (long.length) out.push("");
+    if (long.length && !broken.length) out.push("");
     out.push(`Long indexes (over ${LONG_INDEX_WORDS} words):`);
     for (const m of longIndexes) out.push(`  - ${m.file} — ${m.words} words`);
   }
