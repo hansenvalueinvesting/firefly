@@ -42,6 +42,7 @@ import {
   moveMemory,
   readMemory,
   reviewFile,
+  searchMemory,
   wordCount,
   statsFile,
   trashDir,
@@ -421,6 +422,38 @@ function createMcpServer(
         } catch {
           // Nothing was expected.
         }
+        return failure(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "search",
+    {
+      title: "Search",
+      description:
+        "Find memories by the words in them. Use it when the indexes do not lead to what you need. " +
+        "Returns the paths of the memories that match, best first, each with its matching line. Then enlighten() the one you need.",
+      inputSchema: {
+        query: z.string().describe('A few words to look for, e.g. "deploy schedule".'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ query }, extra) => {
+      try {
+        const hits = searchMemory(root, query);
+        const asked = query.trim().replace(/\s+/g, " ");
+        sessions.search(sessionOf(extra), asked);
+        if (hits.length === 0) {
+          return reply(`No memory mentions "${asked}". Try other words, or fewer.`, extra);
+        }
+        return reply(
+          `${hits.length} ${hits.length === 1 ? "memory mentions" : "memories mention"} "${asked}", best first:\n` +
+            hits.map((hit) => `- ${hit.path}${hit.line ? ` — ${hit.line}` : ""}`).join("\n") +
+            "\n\nenlighten() the one you need.",
+          extra,
+        );
+      } catch (err) {
         return failure(err);
       }
     },

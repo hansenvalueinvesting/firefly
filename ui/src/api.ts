@@ -36,12 +36,15 @@ export interface FireflyEvent {
     | "delete"
     | "move"
     | "review"
+    | "search"
     | "split"
     | "link"
     | "rewind"
     | "external-edit";
   /** Set when a person did this from the map. */
   actor?: "user";
+  /** search: the words searched for. */
+  query?: string;
   path?: string;
   from?: string;
   to?: string;

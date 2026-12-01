@@ -2,7 +2,7 @@
 
 **lighting the path onwards.**
 
-Current version: **0.2.11**
+Current version: **0.2.12**
 
 ![memories enlightened, worldwide](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.enlightened&label=memories%20enlightened&color=FFB347&labelColor=0B0B0F&cacheSeconds=300)
 
@@ -41,7 +41,7 @@ firefly is released under the MIT licence; see [LICENSE](LICENSE).
 
 **The agent walks the tree.** At the start of every session it reads `INDEX.md` and `CORE.md`. Then it follows one branch, index by index, and stops at the memory the task needs. Reading a memory is called *enlightening* it. Everything off that path stays unread, so memory can grow without each task costing more.
 
-**The agent uses eleven tools,** and touches memory only through them, which is how the map sees everything.
+**The agent uses twelve tools,** and touches memory only through them, which is how the map sees everything.
 
 | Tool | What it does |
 |---|---|
@@ -51,6 +51,7 @@ firefly is released under the MIT licence; see [LICENSE](LICENSE).
 | `delete` | Remove a memory |
 | `move` | Move or rename a memory. firefly updates the indexes and links |
 | `link` | Connect two related memories |
+| `search` | Find memories by the words in them, when the indexes do not lead to one |
 | `review` | Look over the whole memory, to sort it |
 | `rewind` | Take back the most recent changes |
 | `list_fireflies`, `add_firefly`, `delete_firefly` | Manage fireflies, only when you ask |

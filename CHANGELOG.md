@@ -2,6 +2,10 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.12** — 1 December 2026.
+
+- Agents can search. A twelfth tool, `search`, finds memories by the words in them, for when the indexes do not lead to the one a task needs. It returns the memories that match, best first, each with its matching line, and the agent reads the one it needs. Each search shows in the activity log.
+
 **0.2.11** — 30 November 2026.
 
 - The map counts what it holds. The bottom right corner shows how many indexes, memories and paths the firefly you are looking at has. A path is any line between two nodes, solid or dotted.

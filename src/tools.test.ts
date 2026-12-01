@@ -20,6 +20,7 @@ import {
   modifyMemory,
   moveMemory,
   readMemory,
+  searchMemory,
   trashDir,
   wordCount,
   writeMemory,
@@ -411,6 +412,7 @@ describe("MCP server", () => {
       "move",
       "review",
       "rewind",
+      "search",
       "write",
     ]);
     // Sorting is by what naturally belongs together, never by a size limit.
@@ -521,6 +523,29 @@ describe("MCP server", () => {
     ]) {
       expect(result.text).not.toMatch(/Reminder from firefly|Next: enlighten/);
     }
+  });
+
+  it("searches memories by their words, and logs the search", async () => {
+    await call("enlighten", { path: "INDEX.md" });
+    await call("enlighten", { path: "CORE.md" });
+    await call("write", { path: "peripheral/example_memory.md", content: "# Release\nWe deploy every Friday at noon.\n", summary: "How releases go" });
+    await call("write", { path: "peripheral/example_folder/other.md", content: "# Team\nThe deploy is run by two people.\n", summary: "Who is on the team" });
+
+    // The index line says nothing about Friday; the search finds it anyway, best match first.
+    const found = await call("search", { query: "Friday deploy" });
+    expect(found.text).toContain('2 memories mention "Friday deploy", best first:');
+    expect(found.text.indexOf("peripheral/example_memory.md — We deploy every Friday at noon.")).toBeGreaterThan(0);
+    expect(found.text.indexOf("example_memory.md")).toBeLessThan(found.text.indexOf("example_folder/other.md"));
+    expect(found.text).not.toContain("INDEX.md");
+    expect(found.text).not.toContain("To do");
+
+    expect((await call("search", { query: "zebra" })).text).toContain('No memory mentions "zebra"');
+    expect((await call("search", { query: "  " })).text).toContain("needs at least one word");
+    expect(searchMemory(root, "FRIDAY").map((hit) => hit.path)).toEqual(["peripheral/example_memory.md"]);
+
+    const searches = server.sessions.events().filter((e) => e.type === "search");
+    expect(searches.map((e) => e.query)).toEqual(["Friday deploy", "zebra"]);
+    expect(searches[0]!.path).toBeUndefined();
   });
 
   it("asks for a review after enough new memories, and lets the agent sort by what belongs together", async () => {

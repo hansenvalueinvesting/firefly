@@ -19,6 +19,7 @@ export type EventType =
   | "delete"
   | "move"
   | "review"
+  | "search"
   | "split"
   | "link"
   | "rewind"
@@ -45,6 +46,8 @@ export interface FireflyEvent {
   change?: "add" | "change" | "remove";
   /** rewind: how many changes were taken back. */
   steps?: number;
+  /** search: the words the agent searched for. */
+  query?: string;
   /** session-start: the agent's name, as it introduced itself. */
   client?: string;
 }
@@ -131,6 +134,7 @@ const TYPES = new Set<string>([
   "delete",
   "move",
   "review",
+  "search",
   "split",
   "link",
   "rewind",
@@ -150,9 +154,11 @@ export function toRow(event: FireflyEvent, agent: string | null): string {
         : "updated"
       : event.type === "rewind"
         ? `${event.steps ?? 1} ${event.steps === 1 || event.steps === undefined ? "change" : "changes"}`
-        : event.change
-          ? NOTES[event.change]
-          : "";
+        : event.type === "search"
+          ? event.query
+          : event.change
+            ? NOTES[event.change]
+            : "";
   return `| ${[
     event.ts,
     event.session ?? (event.actor === "user" ? USER : OUTSIDE),
@@ -196,6 +202,7 @@ export function fromRow(line: string): FireflyEvent | undefined {
   if (to) event.to = to;
   if (type === "write") event.created = note === "new";
   if (type === "external-edit" && note && CHANGES[note]) event.change = CHANGES[note];
+  if (type === "search" && note) event.query = note;
   if (type === "rewind") event.steps = Number.parseInt(note ?? "", 10) || 1;
   if (indexes) event.indexes = indexes.split(", ");
   if (type === "session-start" && agent) event.client = agent;
@@ -276,6 +283,11 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
   /** The agent looked over the whole memory to sort it. */
   review(session: string): FireflyEvent {
     return this.record({ session, type: "review" });
+  }
+
+  /** The agent searched the memory by its words. */
+  search(session: string, query: string): FireflyEvent {
+    return this.record({ session, type: "search", query });
   }
 
   /** firefly asked the agent to split a memory that has grown too long. */
