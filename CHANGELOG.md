@@ -2,6 +2,12 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.9** — 30 November 2026.
+
+- firefly asks for tidying only when memory changes. When an agent writes, edits or moves a memory and that leaves a memory or an index too long, or a link leading nowhere, firefly asks the agent to put it right in that turn.
+- Reading never asks for anything. Loading memory at the start of a session, or reading a long memory, no longer brings a list of things to tidy, so a question is just answered.
+- When a review is due, firefly says so each time a new memory is saved, until the agent has reviewed.
+
 **0.2.8** — 30 November 2026.
 
 - Smaller models keep memory in order. Everything firefly says to an agent is now short and numbered, and firefly tells the agent that you set it up to keep your memory in order, so the agent does the tidying without asking you first.

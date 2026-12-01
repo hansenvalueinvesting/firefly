@@ -2,7 +2,7 @@
 
 **lighting the path onwards.**
 
-Current version: **0.2.8**
+Current version: **0.2.9**
 
 ![memories enlightened, worldwide](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.enlightened&label=memories%20enlightened&color=FFB347&labelColor=0B0B0F&cacheSeconds=300)
 
@@ -69,7 +69,7 @@ You do not call these yourself. Tell your agent "remember that we deploy every F
 
 ![The list of fireflies on the map: the default one and one named research, each with its memory count, connected agents and address, a pencil to rename it and a bin to delete it](docs/screenshots/fireflies.png)
 
-**Links are kept working.** When a memory is deleted, by the agent or by you on the map, other memories may still link to it. firefly tells the agent which links now lead nowhere, on reading or editing a memory that has one and in every review, and the agent points each at what it now means or removes it.
+**Links are kept working.** When a memory is deleted, by the agent or by you on the map, other memories may still link to it. firefly tells the agent which links now lead nowhere, when it next writes or edits a memory that has one and in every review, and the agent points each at what it now means or removes it.
 
 **The last 5 changes can be rewound.** Every change made through firefly, by the agent or by you on the map, is kept in `rewind/` with each file as it was before. The Rewind button at the top right of the map lists them, and rewinding to one takes back it and every change after it. The agent can do the same with its `rewind` tool, so a split that lost something or a memory deleted by mistake can be put right.
 

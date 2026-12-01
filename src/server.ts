@@ -17,7 +17,6 @@ import {
   LONG_INDEX_WORDS,
   LONG_WORDS,
   brokenLinks,
-  upkeep,
   DEFAULT_KEEPS_NAME,
   DEFAULT_STAYS,
   FireflyNameError,
@@ -155,8 +154,9 @@ function createMcpServer(
     return { content: [body, ...notes].map((t) => ({ type: "text" as const, text: t })) };
   };
   /**
-   * A long memory costs its full length on every read. Say so where the agent
-   * will see it: on the read or the edit of that memory. A prompt, not a limit.
+   * A long memory costs its full length on every read. Say so on the write or
+   * the edit that made it long, when the agent holds the content and is already
+   * changing memory; never on a read. A prompt, not a limit.
    */
   const lengthNote = (file: string, content: string): string | undefined => {
     const words = wordCount(content);
@@ -192,8 +192,9 @@ function createMcpServer(
   };
   /**
    * A memory that was deleted, moved by hand or renamed outside firefly leaves
-   * links behind that lead nowhere. firefly says so wherever the agent meets
-   * one, so the agent can rewire it: only the agent knows what it should mean now.
+   * links behind that lead nowhere. firefly says so when the agent next writes
+   * or edits that memory, and in every review, so the agent can rewire it: only
+   * the agent knows what it should mean now.
    */
   const linkNote = (file: string, content: string): string | undefined => {
     const broken = brokenLinks(content, listFiles(root));
@@ -222,24 +223,7 @@ function createMcpServer(
     return notes.filter(Boolean).join("\n\n") || undefined;
   }
 
-  /**
-   * What is waiting to be tidied anywhere in the memory, said as the session
-   * opens: before the agent has a task, and to whichever agent connects next,
-   * so one that skips it leaves it for the next.
-   */
-  const pending = (): string | undefined => {
-    const waiting = upkeep(root);
-    if (waiting.length === 0) return undefined;
-    const shown = waiting.slice(0, 3).map((line, i) => `${i + 1}. ${line}`);
-    const more = waiting.length - shown.length;
-    return (
-      `${TO_DO}${shown.join("\n")}\n` +
-      (more > 0 ? `And ${more} more: review() lists them.\n` : "") +
-      "enlighten() each one for its steps."
-    );
-  };
-
-  /** Said at a calm moment (the session's opening, or the write that tips it over) when a review is due. */
+  /** Said on a write that adds a memory while a review is due: firefly asks for tidying only when memory changes. */
   const reviewDue = () =>
     reviews.due
       ? `${TO_DO}a memory review is due: ${reviews.due} new memories have been saved since the last one.\n` +
@@ -269,12 +253,6 @@ function createMcpServer(
         return reply(
           result.content === "" ? `(${result.path} is empty)` : result.content,
           extra,
-          joined(
-            result.path === CORE ? reviewDue() : undefined,
-            result.path === CORE ? pending() : undefined,
-            lengthNote(result.path, result.content),
-            linkNote(result.path, result.content),
-          ),
         );
       } catch (err) {
         return failure(err);
@@ -319,14 +297,12 @@ function createMcpServer(
         // The agent wrote this content itself: sending it back would only cost it the file's length again.
         const lines = [`${result.created ? "Created" : "Updated"} ${result.path} (${sized(result.content)}).`];
         for (const added of result.indexLines) lines.push(`Added to ${added.index}: ${added.line}`);
-        // Say a review is due on the write that makes it so, not on every write after.
-        const wasDue = reviews.due > 0;
         if (result.created) reviews.created();
         return reply(
           lines.join("\n"),
           extra,
           joined(
-            !wasDue ? reviewDue() : undefined,
+            result.created ? reviewDue() : undefined,
             lengthNote(result.path, result.content),
             linkNote(result.path, result.content),
             indexNotes(result.touched.filter((p) => p !== result.path)),

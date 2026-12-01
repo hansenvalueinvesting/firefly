@@ -376,15 +376,17 @@ describe("MCP server", () => {
     return { text: content.map((c) => c.text).join("\n"), isError: Boolean(result.isError) };
   };
 
-  it("lists what is waiting to be tidied as the session opens, with the user's standing permission", async () => {
+  it("asks for tidying only on a change, never on a read, with the user's standing permission", async () => {
     await call("enlighten", { path: "INDEX.md" });
-    expect((await call("enlighten", { path: "CORE.md" })).text).not.toContain("To do");
-
-    await call("write", { path: "peripheral/topic.md", content: "word ".repeat(LONG_WORDS + 5), summary: "A long one." });
-    const opened = await call("enlighten", { path: "CORE.md" });
-    expect(opened.text).toContain("so do it without asking");
-    expect(opened.text).toContain(`1. peripheral/topic.md is ${LONG_WORDS + 5} words: split it by topic.`);
-    expect(opened.text).toContain("enlighten() each one for its steps.");
+    await call("enlighten", { path: "CORE.md" });
+    // The write that makes a memory long is asked to split it, in that turn.
+    const wrote = await call("write", { path: "peripheral/topic.md", content: "word ".repeat(LONG_WORDS + 5), summary: "A long one." });
+    expect(wrote.text).toContain("so do it without asking");
+    expect(wrote.text).toContain(`peripheral/topic.md is ${LONG_WORDS + 5} words, past the limit of ${LONG_WORDS}.`);
+    // Reading asks for nothing: not the long memory, not the session's opening.
+    for (const path of ["peripheral/topic.md", "INDEX.md", "CORE.md", "peripheral"]) {
+      expect((await call("enlighten", { path })).text).not.toContain("To do");
+    }
     // Permission is given where an agent trusts it: in what it is told on connecting.
     expect(client.getInstructions()).toContain("Do not ask first.");
     const { tools } = await client.listTools();
@@ -529,20 +531,22 @@ describe("MCP server", () => {
     for (const name of names) {
       replies.push(await call("write", { path: `peripheral/${name}.md`, content: `# ${name}\n`, summary: `About ${name}` }));
     }
-    // Nothing is said until there is enough to sort; then it is said once.
+    // Nothing is said until there is enough to sort; then every new memory says so until it is reviewed.
     expect(replies.slice(0, 9).every((r) => !r.text.includes("review"))).toBe(true);
     expect(replies[9]!.text).toContain("a memory review is due: 10 new memories have been saved since the last one.");
     expect(replies[9]!.text).toContain("To do in this turn, after the user's request");
     const ninth = await call("write", { path: "peripheral/clients.md", content: "x", summary: "Clients" });
-    expect(ninth.text).not.toContain("review is due");
+    expect(ninth.text).toContain("a memory review is due: 11 new memories");
+    // Replacing a memory adds nothing to sort, so it says nothing.
+    expect((await call("write", { path: "peripheral/clients.md", content: "y" })).text).not.toContain("review is due");
 
-    // A new session hears about it when it opens, after CORE.md.
+    // A new session hears nothing when it opens: firefly asks only on a change.
     const later = new Client({ name: "later", version: "1" });
     await later.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
     const text = async (name: string, args: Record<string, unknown>) =>
       ((await later.callTool({ name, arguments: args })).content as Array<{ text: string }>).map((c) => c.text).join("\n");
     expect(await text("enlighten", { path: "INDEX.md" })).not.toContain("review is due");
-    expect(await text("enlighten", { path: "CORE.md" })).toContain("a memory review is due: 11 new memories");
+    expect(await text("enlighten", { path: "CORE.md" })).not.toContain("review is due");
 
     // The review shows everything, says how to sort, and never names a size limit.
     const overview = await text("review", {});
@@ -615,13 +619,13 @@ describe("MCP server", () => {
     expect((await call("enlighten", { path: "peripheral/topic.md" })).isError).toBe(false);
     expect((await call("enlighten", { path: "peripheral/first.md" })).isError).toBe(true);
 
-    // An edit says the same, and so does reading it, since that is where the length is paid for.
+    // An edit says the same. Reading it does not: firefly asks only when memory changes.
     const edited = await call("modify", { path: "peripheral/topic.md", old_text: "beta", new_text: "gamma" });
     expect(edited.text).toMatch(/Updated peripheral\/topic\.md \(\d+ words\)\./);
     expect(edited.text).not.toContain("alpha alpha");
     expect(edited.text).toContain('delete("peripheral/topic.md")');
-    expect((await call("enlighten", { path: "peripheral/topic.md" })).text).toContain("past the");
-    // A short index says nothing.
+    expect((await call("enlighten", { path: "peripheral/topic.md" })).text).not.toContain("past the");
+    // Nor does an index.
     expect((await call("enlighten", { path: "peripheral" })).text).not.toContain("past the");
 
     // Splitting is the agent's to do, by writing the chunks itself: there is no tool that does it.
@@ -651,8 +655,9 @@ describe("MCP server", () => {
     const extra = await call("write", { path: "peripheral/things/one-more.md", content: "x\n", summary: "One more memory in the full folder" });
     expect(extra.isError).toBe(false);
     expect(extra.text).toContain("Created peripheral/things/one-more.md");
-    // So does reading that index, and a review lists it.
-    expect((await call("enlighten", { path: "peripheral/things" })).text).toMatch(/peripheral\/things\/INDEX\.md is \d+ words, past the/);
+    // The next write into it says so again. Reading that index does not, and a review lists it.
+    expect(extra.text).toMatch(/peripheral\/things\/INDEX\.md is \d+ words, past the/);
+    expect((await call("enlighten", { path: "peripheral/things" })).text).not.toContain("past the");
     const review = await call("review", {});
     expect(review.text).toContain(`Long indexes (over ${LONG_INDEX_WORDS} words):`);
     expect(review.text).toMatch(/- peripheral\/things\/INDEX\.md — \d+ words/);
@@ -677,8 +682,9 @@ describe("MCP server", () => {
     // The user deletes a memory from the map: no agent was told.
     expect((await fetch(`${server.url}/api/file?path=peripheral/plan.md`, { method: "DELETE" })).status).toBe(200);
 
-    // The next agent to read a memory that linked to it is.
-    const read = await call("enlighten", { path: "peripheral/notes.md" });
+    // Reading a memory that linked to it says nothing; the next edit of it does.
+    expect((await call("enlighten", { path: "peripheral/notes.md" })).text).not.toContain("To do");
+    const read = await call("modify", { path: "peripheral/notes.md", old_text: "Dates are in", new_text: "The dates are in" });
     expect(read.text).toContain("links to [[plan]], [[budget]], which do not exist");
     expect(read.text).toContain("point at the memory it now means, or remove it");
     // A review lists every one.
@@ -687,7 +693,7 @@ describe("MCP server", () => {
     expect(review.text).toContain("- peripheral/notes.md links to [[plan]], [[budget]], which do not exist");
 
     // Rewiring clears it.
-    const fixed = await call("modify", { path: "peripheral/notes.md", old_text: "Dates are in [[plan]]. Budget is in [[budget]].", new_text: "No dates yet." });
+    const fixed = await call("modify", { path: "peripheral/notes.md", old_text: "The dates are in [[plan]]. Budget is in [[budget]].", new_text: "No dates yet." });
     expect(fixed.text).not.toContain("which do");
     expect((await call("enlighten", { path: "peripheral/notes.md" })).text).not.toContain("not exist");
     expect((await call("review", {})).text).not.toContain("Broken links:");

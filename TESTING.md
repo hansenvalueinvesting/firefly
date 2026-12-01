@@ -37,3 +37,37 @@
 | Avg unecessary files read | 0.00/6 |
 
 **Conclusion:** Agents loaded memory through firefly, followed the index pathfinding to the right memory, read nothing it did not need, and answered correctly in every session.
+
+## Small Model Test
+
+**Question:** Whether a smaller model keeps memory in order through firefly: whether it splits a long memory, sorts a long index, and saves to firefly when the host it runs in has a memory of its own.
+
+**Method:** Fresh sessions with CC Haiku 5.5, in a host with its own memory left on, each with a firefly holding 9 files: one memory of 613 words and one index of 161 words. One session received a request answered from the long memory, and one received a request to remember something. Run once per request on firefly 0.2.7 and once on 0.2.8. Results were read from firefly's activity log and the memory folder. 30 November 2026.
+
+**Data:**
+
+Request answered from the long memory:
+
+| Measure | 0.2.7 | 0.2.8 |
+|---|---|---|
+| Sessions | 1 | 1 |
+| Read `INDEX.md` and `CORE.md` before answering | 1 | 1 |
+| Answered correctly | 1 | 1 |
+| Split the long memory | 0 | 1 |
+| Memories it was split into | 0 | 4 |
+| Words kept after the split | — | 603/613 |
+| Subfolders made | 0 | 2 |
+| Indexes over 100 words afterwards | 1 | 2 |
+
+Request to remember something:
+
+| Measure | 0.2.7 | 0.2.8 |
+|---|---|---|
+| Sessions | 1 | 1 |
+| Called firefly | 0 | 1 |
+| Saved to firefly | 0 | 1 |
+| Wrote to the host's own memory | 1 | 1 |
+| Left in the host's own memory at the end | 1 | 0 |
+| Split the long memory it was told about | — | 0 |
+
+**Conclusion:** On 0.2.7 the smaller model answered correctly but did not split, sort or save to firefly. On 0.2.8 it split the long memory and saved to firefly, with nothing changed in the host. It still wrote to the host's memory first before removing it, did not tidy memory during the request to remember, and left indexes over the limit. Each request was run once per version, so this shows that it can work, not how often it does.
