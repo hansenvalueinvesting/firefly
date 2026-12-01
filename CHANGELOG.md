@@ -2,6 +2,10 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.11** — 30 November 2026.
+
+- The map counts what it holds. The bottom right corner shows how many indexes, memories and paths the firefly you are looking at has. A path is any line between two nodes, solid or dotted.
+
 **0.2.10** — 30 November 2026.
 
 - The activity log says when a split is triggered. When a write or an edit leaves a memory over 400 words and firefly asks the agent to split it, a `split` line follows, on the map, in the terminal and in `activity-log.md`.

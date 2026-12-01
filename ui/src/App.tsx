@@ -9,6 +9,8 @@ import { MemoryMap } from "./Map";
 import { ReaderTab } from "./Reader";
 import { Rewind, RewindIcon } from "./Rewind";
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 export function App() {
   const firefly = useFirefly();
   const { session, connected, graph } = firefly;
@@ -184,6 +186,11 @@ export function App() {
       </header>
 
       {release && <p className="release">firefly {release}</p>}
+      <p className="release counts">
+        {plural(graph.nodes.filter((n) => n.kind === "folder").length, "index", "indexes")} ·{" "}
+        {plural(graph.nodes.filter((n) => n.kind !== "folder").length, "memory", "memories")} ·{" "}
+        {plural(graph.edges.length, "path", "paths")}
+      </p>
 
       <div className="top-right">
         <button

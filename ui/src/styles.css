@@ -101,6 +101,12 @@ body {
   user-select: none;
 }
 
+/* What the map holds, in the opposite corner. */
+.release.counts {
+  left: auto;
+  right: 22px;
+}
+
 .top-right {
   position: fixed;
   top: 18px;
