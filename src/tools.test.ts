@@ -383,6 +383,9 @@ describe("MCP server", () => {
     const wrote = await call("write", { path: "peripheral/topic.md", content: "word ".repeat(LONG_WORDS + 5), summary: "A long one." });
     expect(wrote.text).toContain("so do it without asking");
     expect(wrote.text).toContain(`peripheral/topic.md is ${LONG_WORDS + 5} words, past the limit of ${LONG_WORDS}.`);
+    // The activity log says a split was triggered, right after the write that caused it.
+    const logged = server.sessions.events().slice(-2).map((e) => `${e.type} ${e.path}`);
+    expect(logged).toEqual(["write peripheral/topic.md", "split peripheral/topic.md"]);
     // Reading asks for nothing: not the long memory, not the session's opening.
     for (const path of ["peripheral/topic.md", "INDEX.md", "CORE.md", "peripheral"]) {
       expect((await call("enlighten", { path })).text).not.toContain("To do");

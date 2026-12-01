@@ -36,6 +36,7 @@ export interface FireflyEvent {
     | "delete"
     | "move"
     | "review"
+    | "split"
     | "link"
     | "rewind"
     | "external-edit";

@@ -186,6 +186,9 @@ function createMcpServer(
       "Do not make a new folder."
     );
   };
+  /** True when firefly is about to ask for this memory to be split, so the activity log can say so. */
+  const splitAsked = (file: string, content: string) =>
+    !(file.endsWith(`/${INDEX}`) || file === INDEX) && wordCount(content) > LONG_WORDS;
   const sized = (content: string) => {
     const words = wordCount(content);
     return `${words} ${words === 1 ? "word" : "words"}`;
@@ -294,6 +297,7 @@ function createMcpServer(
           result.created,
           result.touched.filter((p) => p !== result.path),
         );
+        if (splitAsked(result.path, result.content)) sessions.split(sessionOf(extra), result.path);
         // The agent wrote this content itself: sending it back would only cost it the file's length again.
         const lines = [`${result.created ? "Created" : "Updated"} ${result.path} (${sized(result.content)}).`];
         for (const added of result.indexLines) lines.push(`Added to ${added.index}: ${added.line}`);
@@ -337,6 +341,7 @@ function createMcpServer(
         );
         watcher.markOwn([result.path]);
         sessions.modify(sessionOf(extra), result.path);
+        if (splitAsked(result.path, result.content)) sessions.split(sessionOf(extra), result.path);
         return reply(
           `Updated ${result.path} (${sized(result.content)}).`,
           extra,
@@ -1137,7 +1142,8 @@ export async function startServer(opts: {
   }
 
   const http = await new Promise<HttpServer>((resolve, reject) => {
-    const listening = app.listen(port, HOST, () => resolve(listening));
+    // express hands a failed listen (the port is taken) to this same callback.
+    const listening = app.listen(port, HOST, (err?: Error) => (err ? reject(err) : resolve(listening)));
     listening.once("error", reject);
   });
   // Live events for the map. Only pages served from this computer may listen.

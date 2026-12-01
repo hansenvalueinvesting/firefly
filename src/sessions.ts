@@ -19,6 +19,7 @@ export type EventType =
   | "delete"
   | "move"
   | "review"
+  | "split"
   | "link"
   | "rewind"
   | "external-edit";
@@ -130,6 +131,7 @@ const TYPES = new Set<string>([
   "delete",
   "move",
   "review",
+  "split",
   "link",
   "rewind",
   "external-edit",
@@ -274,6 +276,11 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
   /** The agent looked over the whole memory to sort it. */
   review(session: string): FireflyEvent {
     return this.record({ session, type: "review" });
+  }
+
+  /** firefly asked the agent to split a memory that has grown too long. */
+  split(session: string, path: string): FireflyEvent {
+    return this.record({ session, type: "split", path });
   }
 
   link(session: string, from: string, to: string): FireflyEvent {

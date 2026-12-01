@@ -14,6 +14,7 @@ const ICONS: Record<FireflyEvent["type"], string> = {
   delete: "✕",
   move: "➜",
   review: "☰",
+  split: "✂",
   link: "↔",
   rewind: "↺",
   "external-edit": "!",
@@ -50,6 +51,7 @@ const TYPE_COLORS: Record<FireflyEvent["type"], readonly [number, number, number
   delete: RED,
   move: GREEN,
   review: MUTED,
+  split: AMBER,
   link: GREEN,
   rewind: GREEN,
   "external-edit": RED,
@@ -80,6 +82,8 @@ function describe(event: FireflyEvent): string {
       return `${event.from} → ${event.path}`;
     case "review":
       return "looked over the whole memory";
+    case "split":
+      return `${event.path} (too long: split triggered)`;
     case "link":
       return `${event.path} → ${event.to}`;
     case "rewind":

@@ -132,7 +132,10 @@ async function runServe(home: string, port: number, open: boolean, stats: boolea
       console.error(
         `Port ${port} is already in use. firefly may already be running; otherwise try: firefly serve --port ${port + 1}`,
       );
-      return 1;
+      // Leave at once. The memory folder is already being watched by now, and a
+      // process left running would report every change the real firefly makes as
+      // an edit from outside.
+      process.exit(1);
     }
     throw err;
   }

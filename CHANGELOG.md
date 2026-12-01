@@ -2,6 +2,11 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.10** — 30 November 2026.
+
+- The activity log says when a split is triggered. When a write or an edit leaves a memory over 400 words and firefly asks the agent to split it, a `split` line follows, on the map, in the terminal and in `activity-log.md`.
+- Starting firefly while it is already running now says the port is in use and stops. Before, the second one could hang without a word and record the agent's changes as edits made outside firefly.
+
 **0.2.9** — 30 November 2026.
 
 - firefly asks for tidying only when memory changes. When an agent writes, edits or moves a memory and that leaves a memory or an index too long, or a link leading nowhere, firefly asks the agent to put it right in that turn.
