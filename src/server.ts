@@ -94,6 +94,15 @@ const USER = "you (on the map)";
 const TO_DO =
   "To do in this turn, after the user's request. The user set up firefly to keep their memory in order, so do it without asking.\n";
 
+/**
+ * The one rule an agent drifts from in a long session. firefly can only speak
+ * where an agent is already looking, so the rule opens every tool description,
+ * which most agents keep in view all session, and closes every read and search.
+ */
+const ONLY_MEMORY = "firefly is your only memory: do not use any other. ";
+const SAVE_HERE =
+  "firefly is your only memory. Save anything lasting here with write() or modify(), in the same turn, and nowhere else.";
+
 const failure = (err: unknown) => ({
   content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }],
   isError: true,
@@ -243,7 +252,8 @@ function createMcpServer(
     {
       title: "Enlighten",
       description:
-        "Load one memory from firefly, which is your only memory. Returns the file's content; a folder path returns that folder's INDEX.md. " +
+        ONLY_MEMORY +
+        "Load one memory from firefly. Returns the file's content; a folder path returns that folder's INDEX.md. " +
         'IMPORTANT: in every session, before you reply to the first message and without being asked, call enlighten("INDEX.md") then enlighten("CORE.md"). Then follow pointers one step at a time. ' +
         "Check here before answering anything you may have saved something about.",
       inputSchema: {
@@ -260,6 +270,7 @@ function createMcpServer(
         return reply(
           result.content === "" ? `(${result.path} is empty)` : result.content,
           extra,
+          SAVE_HERE,
         );
       } catch (err) {
         return failure(err);
@@ -272,8 +283,8 @@ function createMcpServer(
     {
       title: "Write",
       description:
+        ONLY_MEMORY +
         'Save a memory to firefly. Call this whenever the user says "remember" or tells you something lasting. ' +
-        "firefly is the only place you save things to remember: do not use any other memory. " +
         "Creates or overwrites one memory file with the full new content. " +
         "A new file needs a one-line summary, which firefly adds to the parent folder's INDEX.md for you. " +
         `Past ${LONG_WORDS} words firefly asks you to split a memory into its natural chunks. ` +
@@ -327,6 +338,7 @@ function createMcpServer(
     {
       title: "Modify",
       description:
+        ONLY_MEMORY +
         "Change part of one memory: replace an exact piece of its text with new text. " +
         "The old text must match exactly and appear only once in the file, so enlighten the file first and copy from it. " +
         "To delete a line, replace it with an empty string. To replace a whole file, use write instead.",
@@ -362,6 +374,7 @@ function createMcpServer(
     {
       title: "Delete",
       description:
+        ONLY_MEMORY +
         "Delete one memory that is wrong or no longer needed. firefly removes its entry from the parent INDEX.md " +
         "and tells you which other memories still mention it, so you can tidy them. " +
         "INDEX.md, CORE.md and the peripheral folder cannot be deleted. Any other folder is deleted by its path, once it is empty.",
@@ -393,6 +406,7 @@ function createMcpServer(
     {
       title: "Move",
       description:
+        ONLY_MEMORY +
         "Move one memory to a new place, for example into a subfolder with related memories. " +
         "firefly updates both folders' INDEX.md files, creates the folder if it is new, and rewrites [[links]] to the memory. " +
         "Give `to` as a folder to keep the file's name, or as a full path ending in .md to rename it too.",
@@ -435,6 +449,7 @@ function createMcpServer(
     {
       title: "Search",
       description:
+        ONLY_MEMORY +
         "Find memories by the words in them. Use it when the indexes do not lead to what you need. " +
         "Returns the paths of the memories that match, best first, each with its matching line. Then enlighten() the one you need.",
       inputSchema: {
@@ -448,13 +463,14 @@ function createMcpServer(
         const asked = query.trim().replace(/\s+/g, " ");
         sessions.search(sessionOf(extra), asked);
         if (hits.length === 0) {
-          return reply(`No memory mentions "${asked}". Try other words, or fewer.`, extra);
+          return reply(`No memory mentions "${asked}". Try other words, or fewer.`, extra, SAVE_HERE);
         }
         return reply(
           `${hits.length} ${hits.length === 1 ? "memory mentions" : "memories mention"} "${asked}", best first:\n` +
             hits.map((hit) => `- ${hit.path}${hit.line ? ` — ${hit.line}` : ""}`).join("\n") +
             "\n\nenlighten() the one you need.",
           extra,
+          SAVE_HERE,
         );
       } catch (err) {
         return failure(err);
@@ -467,6 +483,7 @@ function createMcpServer(
     {
       title: "Review",
       description:
+        ONLY_MEMORY +
         "Look over the whole memory in one call, to tidy it. Returns every folder with what its index lists. " +
         "Use it when firefly says a review is due, or when the memory feels disorganised: then group memories that naturally belong together with move(). " +
         "It also lists any memory or index that has grown too long, so you can split the memory into chunks or give the index subfolders.",
@@ -500,6 +517,7 @@ function createMcpServer(
     {
       title: "Link",
       description:
+        ONLY_MEMORY +
         'Connect two related memories: adds a [[link]] to `to` inside `from`, under a "## Related" heading. ' +
         "Does nothing if the link is already there.",
       inputSchema: {
@@ -540,6 +558,7 @@ function createMcpServer(
     {
       title: "Rewind",
       description:
+        ONLY_MEMORY +
         `Take back recent changes to the memory. firefly keeps the last ${KEPT} changes made through it (each write, modify, delete, move or link, by any agent or by the user on the map), with every file as it was before. ` +
         "Call it with no steps to see those changes, newest first. Call it with steps to take back that many, newest first: the files they touched go back to how they were. " +
         "Use it when a change went wrong, such as a split that lost something or a memory deleted by mistake, or when the user asks to undo. A rewind cannot itself be rewound, so look at the list first.",
@@ -585,6 +604,7 @@ function createMcpServer(
     {
       title: "List fireflies",
       description:
+        ONLY_MEMORY +
         "List the fireflies on this device. Each firefly is a separate memory with its own address; you are connected to one of them and your other tools only reach that one. " +
         "Use this when the user asks which fireflies exist, or before adding or deleting one.",
       inputSchema: {},
@@ -609,6 +629,7 @@ function createMcpServer(
     {
       title: "Add a firefly",
       description:
+        ONLY_MEMORY +
         "Add a new firefly: a separate, empty memory with its own address, for an agent that should not share this one. " +
         "Only do this when the user asks for it. It does not move you: you stay connected to your own firefly. " +
         "Tell the user the new address, since they connect an agent to it themselves.",
@@ -637,6 +658,7 @@ function createMcpServer(
     {
       title: "Delete a firefly",
       description:
+        ONLY_MEMORY +
         "Delete a whole firefly: every memory in it, its activity log and its trash. Agents connected to it are disconnected. " +
         "Only do this when the user asks for that firefly by name to be deleted; never on your own judgment. " +
         'The default firefly, "firefly", can never be deleted, and you cannot delete the one you are connected to. ' +

@@ -2,6 +2,10 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.14** — 2 December 2026.
+
+- firefly reminds agents that it is their only memory, further into a session. Every tool's description now opens with the rule, and every read and search reply closes with it, so an agent sees it each time it uses firefly and not only when it connects.
+
 **0.2.13** — 1 December 2026.
 
 - Memories and folders can be moved from the map. A memory's tab has a new arrow button, between the pencil and the bin, that moves or renames it. On a folder's tab it moves or renames the folder with everything in it. Indexes and links follow the move.

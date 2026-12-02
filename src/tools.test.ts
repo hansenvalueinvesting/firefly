@@ -397,6 +397,23 @@ describe("MCP server", () => {
     expect(tools.find((t) => t.name === "write")!.description).toContain('whenever the user says "remember"');
   });
 
+  it("says it is the only memory wherever an agent is already looking", async () => {
+    const rule = "firefly is your only memory";
+    // Every tool description opens with it: most agents keep these in view all session.
+    const { tools } = await client.listTools();
+    for (const tool of tools) expect(tool.description!.startsWith(rule), tool.name).toBe(true);
+    // Every read and every search closes with it, however far into the session.
+    await call("enlighten", { path: "INDEX.md" });
+    await call("enlighten", { path: "CORE.md" });
+    await call("write", { path: "peripheral/topic.md", content: "about deploys", summary: "Deploys." });
+    const said = "Save anything lasting here with write() or modify()";
+    expect((await call("enlighten", { path: "peripheral/topic.md" })).text).toContain(said);
+    expect((await call("search", { query: "deploys" })).text).toContain(said);
+    expect((await call("search", { query: "nothing-like-this" })).text).toContain(said);
+    // A change is not followed by it: the agent is saving already.
+    expect((await call("modify", { path: "peripheral/topic.md", old_text: "deploys", new_text: "releases" })).text).not.toContain(said);
+  });
+
   it("sends the protocol as instructions and exposes the five memory tools", async () => {
     expect(client.getInstructions()).toContain('enlighten("INDEX.md"), then enlighten("CORE.md")');
     expect(client.getInstructions()).not.toContain("name: firefly");
