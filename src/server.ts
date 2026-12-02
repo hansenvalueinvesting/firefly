@@ -43,6 +43,7 @@ import {
   moveFolder,
   deleteFolder,
   resolvePath,
+  findMemory,
   readMemory,
   reviewFile,
   searchMemory,
@@ -265,12 +266,13 @@ function createMcpServer(
     },
     async ({ path: target }, extra) => {
       try {
-        const result = readMemory(root, target);
+        const result = findMemory(root, target);
         sessions.enlighten(sessionOf(extra), result.path);
         return reply(
           result.content === "" ? `(${result.path} is empty)` : result.content,
           extra,
-          SAVE_HERE,
+          // A path that was not quite right still gets its memory: say where it really is.
+          result.found ? `This is ${result.path}.\n${SAVE_HERE}` : SAVE_HERE,
         );
       } catch (err) {
         return failure(err);
@@ -463,7 +465,13 @@ function createMcpServer(
         const asked = query.trim().replace(/\s+/g, " ");
         sessions.search(sessionOf(extra), asked);
         if (hits.length === 0) {
-          return reply(`No memory mentions "${asked}". Try other words, or fewer.`, extra, SAVE_HERE);
+          // Searching again is what an agent does next unless it is told the other way in.
+          return reply(
+            `No memory mentions "${asked}". Do not search again. Walk the indexes: call enlighten("peripheral"), ` +
+              "then enlighten() the line closest to what you need, until you reach the memory.",
+            extra,
+            SAVE_HERE,
+          );
         }
         return reply(
           `${hits.length} ${hits.length === 1 ? "memory mentions" : "memories mention"} "${asked}", best first:\n` +

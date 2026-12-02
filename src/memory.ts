@@ -487,6 +487,30 @@ export function readMemory(root: string, input: unknown): ReadResult {
 }
 
 /**
+ * Read a memory for an agent that may not have its path quite right. Agents
+ * often leave off ".md" or the folders above a name ("health" for
+ * "peripheral/health"). When the path as given leads nowhere and exactly one
+ * memory or folder goes by that name, that one is read; `found` says so.
+ * A name that fits several is not guessed at: the error lists them.
+ */
+export function findMemory(root: string, input: unknown): ReadResult & { found?: boolean } {
+  let failure: unknown;
+  try {
+    return readMemory(root, input);
+  } catch (err) {
+    failure = err;
+  }
+  if (typeof input !== "string") throw failure;
+  const files = listFiles(root);
+  const match = resolveLink(input, files);
+  if (match.ok) {
+    return { path: match.path, content: fs.readFileSync(path.join(root, ...match.path.split("/")), "utf8"), found: true };
+  }
+  if (match.reason === "ambiguous") throw new MemoryNotFoundError(String(input), match.candidates);
+  throw failure;
+}
+
+/**
  * The shortest [[link]] text that resolves to exactly this file:
  * the bare name when it is unique, otherwise a path long enough to be.
  * A folder's INDEX.md is linked by the folder's name.

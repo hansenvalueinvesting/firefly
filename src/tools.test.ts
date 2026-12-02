@@ -530,6 +530,49 @@ describe("MCP server", () => {
     expect(server.sessions.events().some((e) => e.type === "external-edit")).toBe(false);
   });
 
+  it("reads a memory whose path is not quite right, and says where it is", async () => {
+    await call("write", { path: "peripheral/home/kitchen/oven.md", content: "Runs hot.", summary: "Oven" });
+    await call("write", { path: "peripheral/home/notes.md", content: "Home notes.", summary: "Home notes" });
+    await call("write", { path: "peripheral/work/notes.md", content: "Work notes.", summary: "Work notes" });
+
+    // Without the folders above it.
+    const folder = await call("enlighten", { path: "home" });
+    expect(folder.isError).toBe(false);
+    expect(folder.text).toContain("[[kitchen]]");
+    expect(folder.text).toContain("This is peripheral/home/INDEX.md.");
+    // Without ".md", and without both.
+    const bare = await call("enlighten", { path: "peripheral/home/kitchen/oven" });
+    expect(bare.text.startsWith("Runs hot.")).toBe(true);
+    expect(bare.text).toContain("This is peripheral/home/kitchen/oven.md.");
+    expect((await call("enlighten", { path: "oven" })).text).toContain("This is peripheral/home/kitchen/oven.md.");
+    // The session's trail records the memory that was really read.
+    expect(server.sessions.events().filter((e) => e.type === "enlighten").map((e) => e.path)).toContain("peripheral/home/kitchen/oven.md");
+
+    // A right path is read as before, with no note about where it is.
+    expect((await call("enlighten", { path: "peripheral/home/kitchen/oven.md" })).text).not.toContain("This is ");
+    // A name that fits two memories is not guessed at: both are offered.
+    const two = await call("enlighten", { path: "notes" });
+    expect(two.isError).toBe(true);
+    expect(two.text).toContain("peripheral/home/notes.md");
+    expect(two.text).toContain("peripheral/work/notes.md");
+    // A name that fits nothing is still an error.
+    expect((await call("enlighten", { path: "peripheral/home/garage.md" })).isError).toBe(true);
+  });
+
+  it("points to the indexes when a search finds nothing, and a new memory's first index says how to walk them", async () => {
+    const miss = await call("search", { query: "zzqx" });
+    expect(miss.text).toContain('No memory mentions "zzqx". Do not search again. Walk the indexes');
+    expect(miss.text).not.toContain("Try other words");
+
+    const index = read("INDEX.md");
+    expect(index).toContain("To find a memory:");
+    expect(index).toContain('1. Call enlighten("peripheral").');
+    expect(index).toContain("Walk the indexes first. Use search() only if this fails.");
+    expect(index).toContain("- [[peripheral]]");
+    // The steps leave the first index well inside its own length limit.
+    expect(index.split(/\s+/).filter(Boolean).length).toBeLessThan(100);
+  });
+
   it("reminds a session that skipped its opening loads, in the reply to whatever it did call", async () => {
     // Straight to a write, with nothing loaded: the reply carries the reminder.
     const skipped = await call("write", { path: "peripheral/a.md", content: "x", summary: "a" });

@@ -2,6 +2,13 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.16** — 2 December 2026.
+
+- Agents walk the indexes to a memory instead of searching for it. In tests with a small local model on memories three and four folders deep, searches fell from 2.8 a question to 0.1, tool calls from 9.5 to 6.8, and failed calls from 1.7 to none.
+- `enlighten` reads a memory whose path is not quite right. An agent that leaves off `.md`, or the folders above a name, still gets its memory when only one goes by that name, and firefly says where it really is. A name that fits several is not guessed at: firefly lists them.
+- A new memory's first `INDEX.md` says how to find a memory, in four steps. Memories made before this version keep the index they have.
+- When a search finds nothing, firefly points the agent to the indexes. Before, it said to try other words, and agents searched again and again.
+
 **0.2.15** — 2 December 2026.
 
 - The rules firefly gives an agent on connecting are rewritten: shorter, and plain enough for a small model to follow. They open with the two that matter most: load `INDEX.md` and `CORE.md` before every reply, and use firefly for everything to do with remembering or recalling.
