@@ -75,6 +75,7 @@ const Icon = ({ d }: { d: string }) => (
 );
 export const CloseIcon = () => <Icon d="M3 3l6 6M9 3l-6 6" />;
 export const PencilIcon = () => <Icon d="M2 10l.6-2.5 5.6-5.6a1 1 0 0 1 1.4 0l.5.5a1 1 0 0 1 0 1.4L4.5 9.4 2 10zM7.3 2.8l1.9 1.9" />;
+export const MoveIcon = () => <Icon d="M1.8 6h8.2M7.3 3.3L10 6 7.3 8.7M1.8 2.6v6.8" />;
 export const BinIcon = () => <Icon d="M2.2 3.4h7.6M4.6 3.4V2.3h2.8v1.1M3.2 3.4l.5 6.3h4.6l.5-6.3M5.1 5.2v2.8M6.9 5.2v2.8" />;
 
 interface Props {

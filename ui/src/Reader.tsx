@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import { api } from "./api";
-import { BinIcon, FloatingTab, PencilIcon, TabButton } from "./FloatingTab";
+import { BinIcon, FloatingTab, MoveIcon, PencilIcon, TabButton } from "./FloatingTab";
 
 interface FileView {
   path: string;
@@ -49,8 +49,14 @@ function titleOf(path: string): string {
   return name.replace(/\.md$/, "");
 }
 
+/** The folder a path sits in ("" for the top), and the folder an INDEX.md stands for. */
+const folderOfPath = (path: string) => path.split("/").slice(0, -1).join("/");
+const isFolderPath = (path: string) => path.endsWith("/INDEX.md");
+
 interface Props {
   path: string;
+  /** Every node on the map, by path. Folders are their INDEX.md. */
+  nodes: string[];
   /** Changes whenever the memory may have changed, so the tab reloads. */
   version: number;
   initial: { x: number; y: number; w: number; h: number };
@@ -63,14 +69,17 @@ interface Props {
 
 /**
  * One memory in its own floating tab. Opened by clicking a node, closed with
- * the ✕. The pencil edits the memory and the bin deletes it.
+ * the ✕. The pencil edits the memory, the arrow moves or renames it, and the
+ * bin deletes it. A folder's tab does the same for the whole folder.
  */
-export function ReaderTab({ path, version, initial, raise, onOpen, onClose }: Props) {
+export function ReaderTab({ path, nodes, version, initial, raise, onOpen, onClose }: Props) {
   const [file, setFile] = useState<FileView | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The text being edited, or null when just reading. */
   const [draft, setDraft] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  /** Where the memory or folder is being moved to, or null when not moving. */
+  const [moving, setMoving] = useState<{ folder: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -118,17 +127,59 @@ export function ReaderTab({ path, version, initial, raise, onOpen, onClose }: Pr
     }
   };
 
+  // A folder's tab shows its INDEX.md, and stands for the folder with everything in it.
+  const isFolder = isFolderPath(path);
+  const ownFolder = isFolder ? folderOfPath(path) : "";
+  const inside = isFolder ? nodes.filter((id) => id.startsWith(`${ownFolder}/`) && id !== path).length : 0;
+  const thing = isFolder ? "folder" : "memory";
+  /** Folders this could be moved into. A folder cannot go inside itself. */
+  const places = nodes
+    .filter((id) => id === "INDEX.md" || id.endsWith("/INDEX.md"))
+    .map((id) => folderOfPath(id))
+    .filter((folder) => !isFolder || (folder !== ownFolder && !folder.startsWith(`${ownFolder}/`)))
+    .sort();
+  const currentName = isFolder ? (ownFolder.split("/").pop() ?? "") : (path.split("/").pop() ?? "").replace(/\.md$/, "");
+  const currentPlace = folderOfPath(isFolder ? ownFolder : path);
+
   const remove = async () => {
     if (!file) return;
     setBusy(true);
     setProblem(null);
     try {
-      const res = await fetch(api(`/api/file?path=${encodeURIComponent(file.path)}`), { method: "DELETE" });
+      const res = await fetch(api(`/api/${isFolder ? "folder" : "file"}?path=${encodeURIComponent(file.path)}`), {
+        method: "DELETE",
+      });
       if (res.ok) onClose();
       else {
-        setProblem(await errorOf(res, "This memory could not be deleted."));
+        setProblem(await errorOf(res, `This ${thing} could not be deleted.`));
         setConfirming(false);
       }
+    } catch {
+      setProblem("firefly is not reachable.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveName = moving ? moving.name.trim().replace(/\.md$/, "") : "";
+  const moveTarget = moving ? `${moving.folder ? `${moving.folder}/` : ""}${moveName}` : "";
+  const moveReady = moving !== null && moveName !== "" && !/[\\/]/.test(moveName) && !moveName.startsWith(".") &&
+    (moving.folder !== currentPlace || moveName !== currentName);
+  const move = async () => {
+    if (!file || !moving || !moveReady) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const res = await fetch(api("/api/move"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ from: file.path, to: isFolder ? moveTarget : `${moveTarget}.md` }),
+      });
+      if (res.ok) {
+        const { to } = (await res.json()) as { to: string };
+        onClose();
+        onOpen(to); // the same memory, at its new place
+      } else setProblem(await errorOf(res, `This ${thing} could not be moved.`));
     } catch {
       setProblem("firefly is not reachable.");
     } finally {
@@ -144,6 +195,7 @@ export function ReaderTab({ path, version, initial, raise, onOpen, onClose }: Pr
         active={editing}
         onClick={() => {
           setConfirming(false);
+          setMoving(null);
           setProblem(null);
           setDraft(editing ? null : file.content);
         }}
@@ -154,15 +206,37 @@ export function ReaderTab({ path, version, initial, raise, onOpen, onClose }: Pr
         label={
           PERMANENT.has(file.path)
             ? file.path === "peripheral/INDEX.md"
+              ? "The peripheral folder holds all other memories, so it stays where it is."
+              : `${file.path} is loaded in every session, so it stays where it is.`
+            : `Move or rename this ${thing}`
+        }
+        active={moving !== null}
+        disabled={PERMANENT.has(file.path)}
+        onClick={() => {
+          setDraft(null);
+          setConfirming(false);
+          setProblem(null);
+          setMoving((m) => (m ? null : { folder: currentPlace, name: currentName }));
+        }}
+      >
+        <MoveIcon />
+      </TabButton>
+      <TabButton
+        label={
+          PERMANENT.has(file.path)
+            ? file.path === "peripheral/INDEX.md"
               ? "The peripheral folder holds all other memories, so it cannot be deleted. You can edit it."
               : `${file.path} is loaded in every session, so it cannot be deleted. You can edit it.`
-            : "Delete this memory"
+            : isFolder
+              ? "Delete this folder and everything in it"
+              : "Delete this memory"
         }
         active={confirming}
         danger
         disabled={PERMANENT.has(file.path)}
         onClick={() => {
           setDraft(null);
+          setMoving(null);
           setProblem(null);
           setConfirming((v) => !v);
         }}
@@ -188,12 +262,53 @@ export function ReaderTab({ path, version, initial, raise, onOpen, onClose }: Pr
         <article className="reader">
           {confirming && (
             <div className="reader-bar">
-              <span className="reader-ask">Delete this memory?</span>
+              <span className="reader-ask">
+                {isFolder
+                  ? inside === 0
+                    ? "Delete this folder?"
+                    : `Delete this folder and the ${inside} ${inside === 1 ? "item" : "items"} in it?`
+                  : "Delete this memory?"}
+              </span>
               <button type="button" className="mini danger" onClick={remove} disabled={busy}>
                 {busy ? "Deleting…" : "Delete"}
               </button>
               <button type="button" className="mini" onClick={() => setConfirming(false)} disabled={busy}>
                 Keep
+              </button>
+            </div>
+          )}
+          {moving && (
+            <div className="reader-bar reader-move">
+              <span className="reader-ask">Move to</span>
+              <select
+                className="mini-field"
+                value={moving.folder}
+                onChange={(event) => setMoving({ ...moving, folder: event.target.value })}
+                disabled={busy}
+                aria-label="Folder to move it into"
+              >
+                {places.map((folder) => (
+                  <option key={folder} value={folder}>
+                    {folder === "" ? "(top)" : folder}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="mini-field"
+                value={moving.name}
+                onChange={(event) => setMoving({ ...moving, name: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void move();
+                }}
+                disabled={busy}
+                spellCheck={false}
+                aria-label={`Name of the ${thing}`}
+              />
+              <button type="button" className="mini primary" onClick={move} disabled={busy || !moveReady}>
+                {busy ? "Moving…" : "Move"}
+              </button>
+              <button type="button" className="mini" onClick={() => setMoving(null)} disabled={busy}>
+                Cancel
               </button>
             </div>
           )}

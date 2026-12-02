@@ -186,7 +186,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.2.12</small>
+      <small class="version" data-version title="The current version of firefly">v0.2.13</small>
     </a>
     <nav aria-label="On this page">
       <a href="#how">How it works</a>
@@ -222,7 +222,7 @@
         <div>
           <p>Memory is a tree of folders. Every folder has an index that says what is inside it in one line each. The agent reads the top index, then the core file, then walks down only the branch it needs, so each task reads a few short files however large the memory grows.</p>
           <p>As the memory grows, the agent reviews it from time to time and groups memories that belong together into folders, so there is always a short list to read and a path to follow.</p>
-          <p>You can do everything the agent can. Click a memory on the map to read it, edit it, or delete it. Deleted memories go to a trash folder, not into thin air, and the last 5 changes can be rewound.</p>
+          <p>You can do everything the agent can. Click a memory on the map to read it, edit it, move it, or delete it. Deleted memories go to a trash folder, not into thin air, and the last 5 changes can be rewound.</p>
         </div>
         <pre class="tree" aria-label="The firefly folder">~/.firefly/
 ├── memory/
@@ -245,7 +245,7 @@
   <section id="see">
     <div class="wrap">
       <h2>See every path.</h2>
-      <p>Each memory the agent reads lights up on a live map, with the path it took. Every save, change and delete is listed in an activity log, with the agent that made it. Click any memory to read, edit or delete it.</p>
+      <p>Each memory the agent reads lights up on a live map, with the path it took. Every save, change and delete is listed in an activity log, with the agent that made it. Click any memory to read, edit, move or delete it.</p>
 
       <figure>
         <img src="screenshots/map.png" width="2880" height="1800" loading="lazy" alt="The firefly map in a browser. Memories appear as dots joined by lines. A trail of amber dots runs from INDEX to CORE to three memories, and an activity log lists each read.">
@@ -280,7 +280,7 @@ npm install</code><button type="button">Copy</button></div>
           <h3>Start it</h3>
           <p>firefly creates its memory folder and opens the map in your browser. Leave the window open while you work.</p>
           <div class="cmd"><code>npm start</code><button type="button">Copy</button></div>
-          <p>Everything is controlled from that page, <code style="color:#F1D9B4;font-size:.9rem">http://localhost:7077</code>: read, edit and delete memories, watch what each agent does, connect agents, and add or delete fireflies.</p>
+          <p>Everything is controlled from that page, <code style="color:#F1D9B4;font-size:.9rem">http://localhost:7077</code>: read, edit, move and delete memories, watch what each agent does, connect agents, and add or delete fireflies.</p>
         </div></li>
         <li><div>
           <h3>Connect your agent</h3>

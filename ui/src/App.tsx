@@ -252,6 +252,7 @@ export function App() {
         <ReaderTab
           key={tab.path}
           path={tab.path}
+          nodes={graph.nodes.map((n) => n.id)}
           version={version}
           raise={tab.raise}
           initial={{

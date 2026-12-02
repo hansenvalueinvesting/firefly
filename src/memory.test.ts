@@ -4,14 +4,20 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildGraph } from "./graph.js";
 import {
+  MemoryInputError,
   MemoryPathError,
+  deleteFolder,
+  deleteMemory,
   extractLinks,
   initMemory,
   listFiles,
   memoryRoot,
+  moveFolder,
   normalizePath,
   resolveLink,
   resolvePath,
+  trashDir,
+  writeMemory,
 } from "./memory.js";
 
 let home: string;
@@ -240,5 +246,98 @@ describe("graph", () => {
     const graph = buildGraph(root);
     expect(graph.nodes.some((n) => n.id.includes(".state"))).toBe(false);
     expect(graph.nodes.find((n) => n.id === "peripheral/loose/INDEX.md")?.missing).toBe(true);
+  });
+});
+
+describe("whole folders", () => {
+  const read = (rel: string) => fs.readFileSync(path.join(root, ...rel.split("/")), "utf8");
+  const seed = () => {
+    writeMemory(root, "peripheral/example_folder/example_memory.md", "one", "first memory");
+    writeMemory(root, "peripheral/example_folder/inner/deep_memory.md", "two, see [[example_memory]]", "second memory");
+    writeMemory(root, "peripheral/other_memory.md", "- [[example_memory]]\n\nsee [[deep_memory]] for more", "an outside memory");
+    writeMemory(root, "peripheral/target_folder/placeholder.md", "x", "a place to move into");
+  };
+
+  it("deletes a folder with everything in it, to the trash", () => {
+    seed();
+    const result = deleteFolder(root, "peripheral/example_folder", trashDir(home));
+    expect(result.removed).toEqual([
+      "peripheral/example_folder/INDEX.md",
+      "peripheral/example_folder/example_memory.md",
+      "peripheral/example_folder/inner/INDEX.md",
+      "peripheral/example_folder/inner/deep_memory.md",
+    ]);
+    expect(listFiles(root).some((file) => file.startsWith("peripheral/example_folder/"))).toBe(false);
+    // Nothing is destroyed: the folder sits in the trash as it was.
+    expect(fs.readFileSync(path.join(result.trashedTo, "inner", "deep_memory.md"), "utf8")).toContain("two");
+    // The parent index no longer lists it, a bare link line elsewhere is gone, a link in prose is reported.
+    expect(read("peripheral/INDEX.md")).not.toContain("example_folder");
+    expect(read("peripheral/other_memory.md")).not.toContain("- [[example_memory]]");
+    expect(result.stillLinkedFrom).toEqual(["peripheral/other_memory.md"]);
+  });
+
+  it("accepts the folder named by its INDEX.md", () => {
+    seed();
+    expect(deleteFolder(root, "peripheral/example_folder/INDEX.md", trashDir(home)).folder).toBe("peripheral/example_folder");
+  });
+
+  it("will not delete the folders every memory hangs from, or a plain memory", () => {
+    seed();
+    expect(() => deleteFolder(root, "peripheral", trashDir(home))).toThrow(MemoryInputError);
+    expect(() => deleteFolder(root, "", trashDir(home))).toThrow(MemoryInputError);
+    expect(() => deleteFolder(root, "peripheral/other_memory.md", trashDir(home))).toThrow(MemoryInputError);
+    expect(listFiles(root)).toContain("peripheral/example_folder/example_memory.md");
+  });
+
+  it("an agent's delete still refuses a folder that holds something", () => {
+    seed();
+    expect(() => deleteMemory(root, "peripheral/example_folder", trashDir(home))).toThrow(/still holds/);
+  });
+
+  it("moves a folder with everything in it and keeps it findable", () => {
+    seed();
+    const result = moveFolder(root, "peripheral/example_folder", "peripheral/target_folder/example_folder");
+    expect(result.from).toBe("peripheral/example_folder/INDEX.md");
+    expect(result.to).toBe("peripheral/target_folder/example_folder/INDEX.md");
+    expect(result.moved).toHaveLength(4);
+    expect(listFiles(root)).toContain("peripheral/target_folder/example_folder/inner/deep_memory.md");
+    expect(listFiles(root).some((file) => file.startsWith("peripheral/example_folder/"))).toBe(false);
+    // The entry moved from the old parent's index to the new one, with its summary.
+    expect(read("peripheral/INDEX.md")).not.toContain("[[example_folder]]");
+    expect(read("peripheral/target_folder/INDEX.md")).toContain("[[example_folder]] — first memory (folder)");
+    // Every link still leads to the same memory.
+    const files = listFiles(root);
+    for (const file of files) {
+      for (const link of extractLinks(read(file))) expect(resolveLink(link, files).ok, `${file}: [[${link}]]`).toBe(true);
+    }
+  });
+
+  it("renames a folder and its title", () => {
+    seed();
+    moveFolder(root, "peripheral/example_folder", "peripheral/new_name");
+    expect(read("peripheral/new_name/INDEX.md").startsWith("# New name\n")).toBe(true);
+    expect(read("peripheral/INDEX.md")).toContain("[[new_name]] — first memory (folder)");
+    expect(read("peripheral/INDEX.md")).not.toContain("[[example_folder]]");
+  });
+
+  it("rewrites a link that only a path could tell apart", () => {
+    seed();
+    writeMemory(root, "peripheral/target_folder/example_memory.md", "a namesake", "same name, other folder");
+    writeMemory(root, "peripheral/pointer.md", "see [[example_folder/example_memory]]", "points by path");
+    moveFolder(root, "peripheral/example_folder", "peripheral/renamed");
+    const files = listFiles(root);
+    const [link] = extractLinks(read("peripheral/pointer.md"));
+    expect(resolveLink(link!, files)).toEqual({ ok: true, path: "peripheral/renamed/example_memory.md" });
+  });
+
+  it("refuses moves that make no sense, and changes nothing", () => {
+    seed();
+    const before = listFiles(root);
+    expect(() => moveFolder(root, "peripheral/example_folder", "peripheral/example_folder/inner/again")).toThrow(/into itself/);
+    expect(() => moveFolder(root, "peripheral/example_folder", "peripheral/target_folder")).toThrow(/already something/);
+    expect(() => moveFolder(root, "peripheral/example_folder", "peripheral/nowhere/example_folder")).toThrow(/no folder/);
+    expect(() => moveFolder(root, "peripheral", "peripheral/target_folder/peripheral")).toThrow(MemoryInputError);
+    expect(() => moveFolder(root, "peripheral/example_folder", "../outside")).toThrow(MemoryPathError);
+    expect(listFiles(root)).toEqual(before);
   });
 });

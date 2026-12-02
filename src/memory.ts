@@ -895,6 +895,185 @@ export function moveMemory(root: string, fromInput: unknown, toInput: unknown): 
   return { from: from.rel, to: to.rel, indexLines: written.indexLines, relinked, touched: [...touched] };
 }
 
+// ------------------------------------------------------------ whole folders
+//
+// These are for a person working on the map. An agent's delete() still takes a
+// folder only once it is empty, and its move() moves one memory at a time.
+
+/** The folder a caller named, as a path with no trailing INDEX.md. Top-level folders that hold everything stay put. */
+function folderOf(root: string, input: unknown, verb: string): string {
+  const target = resolvePath(root, input, { allowFolder: true });
+  if (baseName(target.rel) !== INDEX) throw new MemoryInputError(`"${target.rel}" is a memory, not a folder.`);
+  const folder = parentFolder(target.rel);
+  if (!fs.existsSync(target.abs)) throw new MemoryNotFoundError(target.rel, nearestPaths(target.rel, listFiles(root)));
+  if (folder === "") throw new MemoryInputError(`The top of the memory cannot be ${verb}.`);
+  if (target.rel === PERIPHERAL_INDEX) {
+    throw new MemoryInputError(`The peripheral folder holds all other memories and cannot be ${verb}.`);
+  }
+  return folder;
+}
+
+export interface DeleteFolderResult {
+  /** The folder's INDEX.md, as the folder is known on the map. */
+  path: string;
+  folder: string;
+  /** Every memory file that went to the trash with the folder, its INDEX.md included. */
+  removed: string[];
+  trashedTo: string;
+  removedLines: IndexLine[];
+  stillLinkedFrom: string[];
+  touched: string[];
+}
+
+/**
+ * Delete a folder and everything in it. The whole folder is moved to the trash
+ * as it is. Its entry leaves the parent INDEX.md, as do bare "- [[name]]" lines
+ * elsewhere that pointed at anything inside.
+ */
+export function deleteFolder(root: string, input: unknown, trash: string): DeleteFolderResult {
+  const folder = folderOf(root, input, "deleted");
+  const files = listFiles(root);
+  const inside = new Set(files.filter((file) => file.startsWith(`${folder}/`)));
+  const parentIndex = indexPathOf(parentFolder(folder));
+  const pointsInside = (link: string) => {
+    const resolved = resolveLink(link, files);
+    return resolved.ok && inside.has(resolved.path);
+  };
+
+  const removedLines: IndexLine[] = [];
+  const stillLinkedFrom: string[] = [];
+  const touched: string[] = [];
+  for (const file of files) {
+    if (inside.has(file)) continue;
+    const abs = absOf(root, file);
+    const lines = fs.readFileSync(abs, "utf8").split("\n");
+    const kept = lines.filter((line) => {
+      const bullet = LINK_BULLET.exec(line);
+      if (!bullet || !pointsInside((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim())) return true;
+      if (file !== parentIndex && bullet[2]) return true;
+      removedLines.push({ index: file, line: line.trim() });
+      return false;
+    });
+    if (kept.length !== lines.length) {
+      fs.writeFileSync(abs, kept.join("\n"));
+      touched.push(file);
+    }
+    if (extractLinks(kept.join("\n")).some(pointsInside)) stillLinkedFrom.push(file);
+  }
+
+  fs.mkdirSync(trash, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const trashedTo = path.join(trash, `${stamp}__${folder.split("/").join("__")}`);
+  fs.renameSync(absOf(root, folder), trashedTo);
+
+  return { path: indexPathOf(folder), folder, removed: [...inside].sort(), trashedTo, removedLines, stillLinkedFrom, touched };
+}
+
+export interface MoveFolderResult {
+  /** The folder's INDEX.md before and after. */
+  from: string;
+  to: string;
+  /** Each memory file that moved with the folder: where it was, where it is. */
+  moved: Array<{ from: string; to: string }>;
+  indexLines: IndexLine[];
+  relinked: string[];
+  /** Every file this move changed, at its new path, not counting the moved files that only changed place. */
+  touched: string[];
+}
+
+/**
+ * Move or rename a folder with everything in it. `to` is the folder's new path.
+ * The folder it lands in must already exist. The entry in the old parent's
+ * INDEX.md moves to the new parent's with its summary, and [[links]] that would
+ * no longer find their memory are rewritten.
+ */
+export function moveFolder(root: string, fromInput: unknown, toInput: unknown): MoveFolderResult {
+  const from = folderOf(root, fromInput, "moved");
+  const to = normalizePath(toInput);
+  if (!to || to.endsWith(".md")) throw new MemoryInputError("Give the folder's new path, such as \"peripheral/example_folder\".");
+  if (to === from) throw new MemoryInputError("That is where the folder already is.");
+  if (to === `${from}` || to.startsWith(`${from}/`)) throw new MemoryInputError("A folder cannot be moved into itself.");
+  const toAbs = resolvePath(root, `${to}/${INDEX}`).abs; // also checks the path stays inside the memory
+  const newParent = parentFolder(`${to}/${INDEX}`).split("/").slice(0, -1).join("/");
+  if (!fs.existsSync(absOf(root, indexPathOf(newParent)))) {
+    throw new MemoryInputError(`There is no folder "${newParent}" to move it into.`);
+  }
+  if (fs.existsSync(path.dirname(toAbs))) throw new MemoryInputError(`There is already something at "${to}". Choose another name.`);
+
+  const before = listFiles(root);
+  const place = (file: string) => (file.startsWith(`${from}/`) ? `${to}${file.slice(from.length)}` : file);
+  const oldIndex = indexPathOf(from);
+  const newIndex = indexPathOf(to);
+  const oldParentIndex = indexPathOf(parentFolder(from));
+  const newParentIndex = indexPathOf(newParent);
+  const targetOf = (link: string) => {
+    const resolved = resolveLink(link, before);
+    return resolved.ok ? resolved.path : null;
+  };
+
+  // The folder's line in its parent's index: taken out now, put into the new parent below.
+  let summary = "";
+  const parentLines = fs.readFileSync(absOf(root, oldParentIndex), "utf8").split("\n");
+  const keptParentLines = parentLines.filter((line) => {
+    const bullet = LINK_BULLET.exec(line);
+    if (!bullet || targetOf((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim()) !== oldIndex) return true;
+    if (bullet[2] && !summary) summary = bullet[2].replace(/^\s+[—–-]\s/, "").trim();
+    return false;
+  });
+
+  fs.renameSync(absOf(root, from), absOf(root, to));
+  const touched = new Set<string>();
+  if (keptParentLines.length !== parentLines.length) {
+    fs.writeFileSync(absOf(root, oldParentIndex), keptParentLines.join("\n"));
+    touched.add(oldParentIndex);
+  }
+
+  // A folder named for itself in its own title takes the new name.
+  const indexText = fs.readFileSync(absOf(root, newIndex), "utf8");
+  if (baseName(from) !== baseName(to) && indexText.startsWith(`# ${titleFor(from)}\n`)) {
+    fs.writeFileSync(absOf(root, newIndex), `# ${titleFor(to)}\n${indexText.slice(`# ${titleFor(from)}\n`.length)}`);
+    touched.add(newIndex);
+  }
+
+  // Follow the move in every link that would otherwise lose its memory.
+  const after = listFiles(root);
+  const relinked: string[] = [];
+  for (const file of after) {
+    const abs = absOf(root, file);
+    const current = fs.readFileSync(abs, "utf8");
+    const next = current.replace(/\[\[([^\[\]\n]+?)\]\]/g, (whole, inner: string) => {
+      const target = (inner.split("|")[0] ?? "").split("#")[0]!.trim();
+      const was = targetOf(target);
+      if (!was) return whole;
+      const now = place(was);
+      const still = resolveLink(target, after);
+      if (still.ok && still.path === now) return whole;
+      const rest = inner.slice(inner.indexOf(target) + target.length);
+      return `[[${linkNameFor(now, after)}${rest}]]`;
+    });
+    if (next !== current) {
+      fs.writeFileSync(abs, next);
+      touched.add(file);
+      relinked.push(file);
+    }
+  }
+
+  // List the folder in its new parent, with the summary it had.
+  const indexLines: IndexLine[] = [];
+  const parentAbs = absOf(root, newParentIndex);
+  const parentText = fs.readFileSync(parentAbs, "utf8");
+  if (!linksTo(parentText, newIndex, after)) {
+    const entry = `- [[${linkNameFor(newIndex, after)}]] — ${summary || `${titleFor(to)} (folder)`}`;
+    const gap = parentText === "" || parentText.endsWith("\n") ? "" : "\n";
+    fs.writeFileSync(parentAbs, `${parentText}${gap}${entry}\n`);
+    indexLines.push({ index: newParentIndex, line: entry });
+    touched.add(newParentIndex);
+  }
+
+  const moved = before.filter((file) => file.startsWith(`${from}/`)).map((file) => ({ from: file, to: place(file) }));
+  return { from: oldIndex, to: newIndex, moved, indexLines, relinked, touched: [...touched] };
+}
+
 // ------------------------------------------------------------ broken links
 
 /** The [[links]] in one memory that lead nowhere, or to more than one place. */

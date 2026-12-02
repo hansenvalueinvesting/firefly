@@ -40,6 +40,9 @@ import {
   memoryOverview,
   modifyMemory,
   moveMemory,
+  moveFolder,
+  deleteFolder,
+  resolvePath,
   readMemory,
   reviewFile,
   searchMemory,
@@ -1125,6 +1128,89 @@ export async function startServer(opts: {
       const result = removeMemory(root, trash, watcher, rewind, USER, String(req.query.path ?? ""));
       sessions.remove(null, result.path, result.touched);
       res.json({ path: result.path, removedLines: result.removedLines, stillLinkedFrom: result.stillLinkedFrom });
+    } catch (err) {
+      problem(res, err);
+    }
+  });
+
+  // Is this path a folder (named as the folder, or as its INDEX.md)?
+  const namesFolder = (root: string, target: unknown): boolean => {
+    try {
+      return resolvePath(root, target, { allowFolder: true }).rel.split("/").pop() === INDEX;
+    } catch {
+      return false;
+    }
+  };
+
+  // A folder and everything in it, to the trash.
+  app.delete("/api/folder", (req, res) => {
+    try {
+      const { root, trash, watcher, sessions, rewind } = spaceOf(res);
+      const target = String(req.query.path ?? "");
+      const inside = listFiles(root);
+      let going: string[] = [];
+      try {
+        const folder = resolvePath(root, target, { allowFolder: true }).rel.replace(/\/?INDEX\.md$/, "");
+        going = folder ? inside.filter((file) => file.startsWith(`${folder}/`)) : [];
+        for (const file of going) watcher.expectRemoval(file);
+      } catch {
+        // deleteFolder reports what is wrong with the path.
+      }
+      try {
+        const result = rewind.keep(USER, () => deleteFolder(root, target, trash), (r) => `delete folder ${r.folder}`);
+        watcher.markOwn(result.touched);
+        sessions.remove(null, result.path, result.touched);
+        res.json({ path: result.path, removed: result.removed, stillLinkedFrom: result.stillLinkedFrom });
+      } catch (err) {
+        for (const file of going) watcher.cancelRemoval(file);
+        throw err;
+      }
+    } catch (err) {
+      problem(res, err);
+    }
+  });
+
+  // Move or rename a memory or a whole folder.
+  app.post("/api/move", (req, res) => {
+    try {
+      const { root, watcher, sessions, rewind } = spaceOf(res);
+      const { from, to } = (req.body ?? {}) as { from?: unknown; to?: unknown };
+      if (namesFolder(root, from)) {
+        let going: string[] = [];
+        try {
+          const folder = resolvePath(root, from, { allowFolder: true }).rel.replace(/\/?INDEX\.md$/, "");
+          going = folder ? listFiles(root).filter((file) => file.startsWith(`${folder}/`)) : [];
+          for (const file of going) watcher.expectRemoval(file);
+        } catch {
+          // moveFolder reports what is wrong with the path.
+        }
+        try {
+          const result = rewind.keep(USER, () => moveFolder(root, from, to), (r) => `move folder ${r.from} → ${r.to}`);
+          watcher.markOwn([...result.touched, ...result.moved.map((m) => m.to)]);
+          sessions.move(null, result.from, result.to, result.touched.filter((p) => p !== result.to));
+          res.json({ from: result.from, to: result.to, moved: result.moved.length, relinked: result.relinked });
+        } catch (err) {
+          for (const file of going) watcher.cancelRemoval(file);
+          throw err;
+        }
+        return;
+      }
+      let expected: string | undefined;
+      try {
+        expected = readMemory(root, from).path;
+        watcher.expectRemoval(expected);
+      } catch {
+        // moveMemory reports what is wrong with the path.
+      }
+      try {
+        const result = rewind.keep(USER, () => moveMemory(root, from, to), (r) => `move ${r.from} → ${r.to}`);
+        watcher.markOwn(result.touched);
+        sessions.move(null, result.from, result.to, result.touched.filter((p) => p !== result.to));
+        res.json({ from: result.from, to: result.to, moved: 1, relinked: result.relinked });
+      } catch (err) {
+        if (expected) watcher.cancelRemoval(expected);
+        throw err;
+      }
     } catch (err) {
       problem(res, err);
     }

@@ -275,9 +275,16 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
     });
   }
 
-  /** A memory was moved from one place to another. */
-  move(session: string, from: string, to: string, alsoChanged: string[]): FireflyEvent {
-    return this.record({ session, type: "move", path: to, from, ...(alsoChanged.length ? { indexes: alsoChanged } : {}) });
+  /** A memory or a folder was moved from one place to another. `session` is null when a person did it from the map. */
+  move(session: string | null, from: string, to: string, alsoChanged: string[]): FireflyEvent {
+    return this.record({
+      session,
+      ...(session ? {} : { actor: "user" as const }),
+      type: "move",
+      path: to,
+      from,
+      ...(alsoChanged.length ? { indexes: alsoChanged } : {}),
+    });
   }
 
   /** The agent looked over the whole memory to sort it. */

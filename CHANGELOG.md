@@ -2,6 +2,12 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.13** — 1 December 2026.
+
+- Memories and folders can be moved from the map. A memory's tab has a new arrow button, between the pencil and the bin, that moves or renames it. On a folder's tab it moves or renames the folder with everything in it. Indexes and links follow the move.
+- A whole folder can be deleted from the map. On a folder's tab the bin now deletes the folder with everything in it, after asking. The folder goes to the trash as it is, and the delete can be rewound.
+- Agents work as before: their `delete` still takes a folder only once it is empty, and their `move` moves one memory at a time.
+
 **0.2.12** — 1 December 2026.
 
 - Agents can search. A twelfth tool, `search`, finds memories by the words in them, for when the indexes do not lead to the one a task needs. It returns the memories that match, best first, each with its matching line, and the agent reads the one it needs. Each search shows in the activity log.
