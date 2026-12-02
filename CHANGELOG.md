@@ -2,6 +2,13 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.2.15** — 2 December 2026.
+
+- The rules firefly gives an agent on connecting are rewritten: shorter, and plain enough for a small model to follow. They open with the two that matter most: load `INDEX.md` and `CORE.md` before every reply, and use firefly for everything to do with remembering or recalling.
+- Agents load memory before every reply, not only the first of a session. The rules, the `enlighten` tool and firefly's reminders all say so.
+- What to save is spelled out. firefly no longer asks agents to save anything "lasting". It names what to save: what the user asks to be remembered, facts about them and their work, how they want the agent to work, decisions and corrections.
+- The rules name four tools, each with when to use it: `enlighten`, `search`, `write` and `modify`. The other tools say when to use them in their own descriptions.
+
 **0.2.14** — 2 December 2026.
 
 - firefly reminds agents that it is their only memory, further into a session. Every tool's description now opens with the rule, and every read and search reply closes with it, so an agent sees it each time it uses firefly and not only when it connects.

@@ -392,7 +392,7 @@ describe("MCP server", () => {
       expect((await call("enlighten", { path })).text).not.toContain("To do");
     }
     // Permission is given where an agent trusts it: in what it is told on connecting.
-    expect(client.getInstructions()).toContain("Do not ask first.");
+    expect(client.getInstructions()).toContain("do every step it lists in the same turn");
     const { tools } = await client.listTools();
     expect(tools.find((t) => t.name === "write")!.description).toContain('whenever the user says "remember"');
   });
@@ -406,7 +406,7 @@ describe("MCP server", () => {
     await call("enlighten", { path: "INDEX.md" });
     await call("enlighten", { path: "CORE.md" });
     await call("write", { path: "peripheral/topic.md", content: "about deploys", summary: "Deploys." });
-    const said = "Save anything lasting here with write() or modify()";
+    const said = "Save every fact, preference, decision and correction the user gives you here";
     expect((await call("enlighten", { path: "peripheral/topic.md" })).text).toContain(said);
     expect((await call("search", { query: "deploys" })).text).toContain(said);
     expect((await call("search", { query: "nothing-like-this" })).text).toContain(said);
@@ -436,15 +436,29 @@ describe("MCP server", () => {
     expect((client.getInstructions() ?? "").split(/\s+/).length).toBeLessThan(350);
     // firefly presents itself as the agent's whole memory, in terms any agent can follow.
     expect(client.getInstructions()).toContain("Do not use any other memory");
-    expect(client.getInstructions()).toContain("before your first reply");
+    expect(client.getInstructions()).toContain("Before every reply");
     // The opening loads come first in what the agent reads, and are stated as unconditional.
     const instructions = client.getInstructions() ?? "";
-    expect(instructions.indexOf("IMPORTANT: your first action in every session")).toBeLessThan(200);
-    expect(instructions).toContain("without being asked");
+    expect(instructions.indexOf("IMPORTANT, REMEMBER THIS!")).toBeLessThan(200);
+    expect(instructions).toContain("Do this every time, no exceptions.");
+    // What to save is spelled out, not left to a vague word like "lasting".
+    // Straight instructions: no headings, and the only list is one bullet for each tool.
+    expect(instructions).not.toMatch(/^\s*(#|\d+\. )/m);
+    expect(instructions.match(/^\* \w+\(\) /gm)).toHaveLength(4);
+    expect(instructions.match(/^\s*[-*] /gm)).toHaveLength(4);
+    expect(instructions).not.toMatch(/example/i);
+    // After the opening, only the four tools every reply may need are named, each with when to use it.
+    // The others say when to use them in their own descriptions.
+    const named = ["enlighten", "search", "write", "modify"];
+    for (const tool of tools) {
+      expect(new RegExp(`(^|\\s)${tool.name}\\(\\)`).test(instructions), tool.name).toBe(named.includes(tool.name));
+    }
+    expect(instructions).toContain("Use it before you reply");
+    expect(instructions).not.toMatch(/lasting/i);
+    expect(instructions).toContain("Without being asked");
     expect(tools.find((t) => t.name === "enlighten")?.description).toContain("without being asked");
     expect(client.getInstructions()).not.toMatch(/claude/i);
     expect(client.getInstructions()).toContain("modify()");
-    expect(client.getInstructions()).toContain("delete()");
   });
 
   it("runs a full session: enlighten, write, link, enlighten", async () => {

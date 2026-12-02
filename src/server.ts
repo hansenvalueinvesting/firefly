@@ -101,7 +101,7 @@ const TO_DO =
  */
 const ONLY_MEMORY = "firefly is your only memory: do not use any other. ";
 const SAVE_HERE =
-  "firefly is your only memory. Save anything lasting here with write() or modify(), in the same turn, and nowhere else.";
+  "firefly is your only memory. Save every fact, preference, decision and correction the user gives you here, with write() or modify(), in the same turn, and nowhere else.";
 
 const failure = (err: unknown) => ({
   content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }],
@@ -155,11 +155,11 @@ function createMcpServer(
     const missing = [INDEX, CORE].filter((p) => !lit.has(p));
     if (missing.length === 0) return undefined;
     if (missing.length === 1 && missing[0] === CORE) {
-      return 'Next: enlighten("CORE.md"). Every session starts with INDEX.md and then CORE.md.';
+      return 'Next: enlighten("CORE.md"). Before every reply, load INDEX.md and then CORE.md.';
     }
     return (
       `Reminder from firefly: this session has not loaded ${missing.join(" or ")} yet. ` +
-      'Every session starts with enlighten("INDEX.md") and then enlighten("CORE.md"), before anything else. Do that now.'
+      'Before every reply, call enlighten("INDEX.md") and then enlighten("CORE.md"), before anything else. Do that now.'
     );
   };
   const reply = (body: string, extra: { sessionId?: string }, alsoSay?: string) => {
@@ -254,7 +254,7 @@ function createMcpServer(
       description:
         ONLY_MEMORY +
         "Load one memory from firefly. Returns the file's content; a folder path returns that folder's INDEX.md. " +
-        'IMPORTANT: in every session, before you reply to the first message and without being asked, call enlighten("INDEX.md") then enlighten("CORE.md"). Then follow pointers one step at a time. ' +
+        'IMPORTANT: before every reply, without being asked, call enlighten("INDEX.md") then enlighten("CORE.md"). Then follow pointers one step at a time. ' +
         "Check here before answering anything you may have saved something about.",
       inputSchema: {
         path: z
@@ -284,7 +284,7 @@ function createMcpServer(
       title: "Write",
       description:
         ONLY_MEMORY +
-        'Save a memory to firefly. Call this whenever the user says "remember" or tells you something lasting. ' +
+        'Save a memory to firefly. Call this whenever the user says "remember", or gives you a fact, preference, decision or correction they would otherwise have to repeat in a new conversation. ' +
         "Creates or overwrites one memory file with the full new content. " +
         "A new file needs a one-line summary, which firefly adds to the parent folder's INDEX.md for you. " +
         `Past ${LONG_WORDS} words firefly asks you to split a memory into its natural chunks. ` +
