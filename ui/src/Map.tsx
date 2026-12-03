@@ -227,8 +227,13 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     // memory brings its own links forward and sends the rest further back.
     const over = hovered.current;
     const mine = reference && over !== null && (source.id === over || target.id === over);
-    ctx.strokeStyle = mine ? rgba(AMBER, 0.9) : rgba(DIM, reference ? (over ? 0.25 : 0.5) : 0.95);
-    ctx.lineWidth = mine ? 1 : reference ? 0.5 : 0.9;
+    // Hover is white; amber is kept for what firefly lights.
+    ctx.strokeStyle = mine ? rgba("#FFFFFF", 0.95) : rgba(DIM, reference ? (over ? 0.25 : 0.5) : 0.95);
+    ctx.lineWidth = mine ? 1.1 : reference ? 0.5 : 0.9;
+    if (mine) {
+      ctx.shadowColor = rgba("#FFFFFF", 0.9);
+      ctx.shadowBlur = 6;
+    }
     ctx.setLineDash(reference ? [2.5, 2.5] : []);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -325,7 +330,7 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     }
 
     shape(ctx, node, r);
-    ctx.fillStyle = isLit ? mix(NODE, AMBER, glow) : isHovered ? "#A4A4B2" : isLinked ? mix(NODE, AMBER, 0.55) : NODE;
+    ctx.fillStyle = isLit ? mix(NODE, AMBER, glow) : isHovered ? "#A4A4B2" : isLinked ? "#E8E8F0" : NODE;
     ctx.fill();
     if (flash > 0) {
       shape(ctx, node, r);
@@ -363,7 +368,7 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
       ctx.font = `${glow > 0.4 || isHovered ? 600 : 400} ${fontSize}px system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.fillStyle = flash > 0 ? GREEN : isLit ? mix("#8A8A96", "#FFDCA8", glow) : isHovered ? "#E4E4EA" : isLinked ? "#C9B594" : "#8A8A96";
+      ctx.fillStyle = flash > 0 ? GREEN : isLit ? mix("#8A8A96", "#FFDCA8", glow) : isHovered ? "#E4E4EA" : isLinked ? "#E4E4EA" : "#8A8A96";
       ctx.fillText(node.label, x, y + r + 4);
     }
   }, [flashes]);
