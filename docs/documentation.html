@@ -161,7 +161,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.3.1</small>
+      <small class="version" data-version title="The current version of firefly">v0.3.2</small>
     </a>
     <nav aria-label="Site">
       <a href="./#how">How it works</a>
@@ -249,7 +249,7 @@ npm install</code><button type="button">Copy</button></div>
     }
   }
 }</code><button type="button">Copy</button></div>
-      <p>The Connected or Disconnected button on the map shows the address, this config block, and the sessions connected right now.</p>
+      <p>The Connected or Disconnected button on the map shows the address, this config block, and the sessions connected right now. Its header counts them, as in "2 connections".</p>
       <figure>
         <img src="screenshots/connection.png" loading="lazy" alt="The connection panel on the firefly map, showing the address, a config block to copy and the connected sessions.">
       </figure>
@@ -440,11 +440,12 @@ peripheral/example_memory.md — what the memory holds</pre>
       <div class="scroll"><table>
         <thead><tr><th>You see</th><th>It means</th></tr></thead>
         <tbody>
-          <tr><td>A dim dot</td><td>A memory</td></tr>
+          <tr><td>A grey dot</td><td>A memory</td></tr>
           <tr><td>A rounded square</td><td>A folder</td></tr>
           <tr><td>The dot named CORE</td><td>Core, where the map begins. <code>peripheral</code> hangs from it</td></tr>
           <tr><td>An amber path</td><td>An agent just read that memory. The path to it glows for a few seconds, then fades</td></tr>
           <tr><td>A green flash</td><td>A memory was just written or changed</td></tr>
+          <tr><td>Amber dots and lines while you hover</td><td>The memories the one under the pointer links to</td></tr>
         </tbody>
       </table></div>
       <p>Click a dot to open that memory in its own tab. The pencil edits it, the arrow moves or renames it, and the bin deletes it. A folder's tab does the same for the folder and everything in it. The CORE tab shows the part of core this firefly stores, its standing rules and facts, and the pencil edits it.</p>
