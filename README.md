@@ -8,7 +8,7 @@ Current version: **0.2.16**
 
 ## Overview
 
-firefly is a memory infrastructure for AI agents. The agent keeps what it learns in firefly, and for each task it reads only the few memories that task needs, however much it has saved. A live map shows every memory as a dot and lights the path as the agent reads it, so you can see what your agent knows and what it is using right now.
+firefly is persistent memory for AI agents, kept across sessions and shared across agents. What an agent learns in one session is still there in the next, and what one agent saves, every other agent connected to it can find. For each task it reads only the few memories that task needs, however much it has saved. A live map shows every memory as a dot and lights the path as the agent reads it, so you can see what your agent knows and what it is using right now.
 
 ![The firefly map during a session: the memories the agent read glow amber, joined by the path it took, with the activity log beside it](docs/screenshots/map.png)
 
