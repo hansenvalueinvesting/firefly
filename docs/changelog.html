@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change log — firefly</title>
+<meta name="description" content="What changed in each version of firefly, newest first.">
+<meta name="theme-color" content="#0B0B0F">
+<meta property="og:title" content="Change log — firefly">
+<meta property="og:description" content="What changed in each version of firefly, newest first.">
+<meta property="og:image" content="https://hansenvalueinvesting.github.io/firefly/screenshots/map.png">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #0B0B0F;
+    --raised: #14141B;
+    --line: rgba(255, 255, 255, 0.09);
+    --text: #E9E6DF;
+    --body: #CFCBC3;
+    --muted: #918F9A;
+    --amber: #FFB347;
+    --code: #F1D9B4;
+    --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+    --sans: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --bar: 4.6rem;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: calc(var(--bar) + 1rem); }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  body {
+    margin: 0;
+    background: var(--night);
+    color: var(--text);
+    font: 400 1.0625rem/1.62 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  a { color: inherit; text-decoration-color: rgba(255, 179, 71, 0.55); text-underline-offset: 0.2em; }
+  a:hover { text-decoration-color: var(--amber); }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; border-radius: 4px; }
+
+  .wrap { width: min(68rem, 100% - 3rem); margin-inline: auto; }
+
+  /* ------------------------------------------------------------ top bar */
+  .top { position: sticky; top: 0; z-index: 3; background: rgba(11, 11, 15, 0.88); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: center; justify-content: space-between; height: var(--bar); }
+  .brand { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; }
+  .brand svg { overflow: visible; }
+  .brand span { font: 400 1.6rem/1 var(--serif); letter-spacing: 0.005em; }
+  .brand .version { align-self: flex-end; margin: 0 0 0.2rem -0.15rem; font-size: 0.72rem; letter-spacing: 0.03em; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar nav { display: flex; gap: 1.6rem; font-size: 0.95rem; color: var(--muted); }
+  .bar nav a { text-decoration: none; }
+  .bar nav a:hover, .bar nav a[aria-current] { color: var(--text); }
+
+  /* ------------------------------------------------------------- layout */
+  .page { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); gap: 0 4rem; align-items: start; padding: 3.6rem 0 6rem; }
+
+  .toc { position: sticky; top: calc(var(--bar) + 2rem); max-height: calc(100vh - var(--bar) - 3rem); overflow-y: auto; font-size: 0.93rem; }
+  .toc p { margin: 0 0 0.7rem; font-size: 0.75rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+  .toc ol { margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--line); }
+  .toc a { display: block; padding: 0.3rem 0 0.3rem 0.95rem; margin-left: -1px; border-left: 1px solid transparent; color: var(--muted); text-decoration: none; }
+  .toc a:hover { color: var(--text); }
+  .toc a.on { color: var(--amber); border-left-color: var(--amber); }
+
+  /* ------------------------------------------------------------ content */
+  article { max-width: 44rem; min-width: 0; }
+  h1 { margin: 0 0 1rem; font: 400 clamp(2.5rem, 5vw, 3.6rem)/1.02 var(--serif); letter-spacing: -0.012em; }
+  .date { margin: -0.6rem 0 1.1rem; font-size: 0.9rem; color: var(--muted); }
+  .intro { margin: 0 0 1rem; font-size: 1.14rem; color: var(--body); text-wrap: pretty; }
+
+  article section { padding: 3rem 0 0; margin-top: 3rem; border-top: 1px solid var(--line); }
+  h2 { margin: 0 0 1rem; font: 400 2.1rem/1.1 var(--serif); letter-spacing: -0.008em; }
+  h3 { margin: 2rem 0 0.5rem; font: 600 1.05rem/1.3 var(--sans); }
+  article p, article li { color: var(--body); text-wrap: pretty; }
+  article p { margin: 0 0 1rem; }
+  article ul, article ol.plain { margin: 0 0 1rem; padding-left: 1.2rem; }
+  article li { margin: 0 0 0.4rem; }
+  article li::marker { color: var(--muted); }
+
+  code { font-family: var(--mono); font-size: 0.88em; color: var(--code); }
+  pre { font-family: var(--mono); }
+  .tree {
+    margin: 0 0 1.2rem; padding: 1.3rem 1.4rem; border-radius: 10px;
+    background: var(--raised); border: 1px solid var(--line);
+    font-size: 0.8rem; line-height: 1.75; color: #B9B6C0; overflow-x: auto;
+  }
+  .tree b { color: var(--amber); font-weight: 500; }
+  .tree i { color: #6E6C77; font-style: normal; }
+
+  .cmd {
+    display: flex; align-items: flex-start; gap: 0.75rem;
+    padding: 0.8rem 0.8rem 0.8rem 1.05rem; margin: 0 0 1rem;
+    border-radius: 9px; background: var(--raised); border: 1px solid var(--line);
+  }
+  .cmd code { flex: 1; min-width: 0; font-size: 0.88rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmd button {
+    flex: none; padding: 0.3rem 0.75rem; border-radius: 6px; cursor: pointer;
+    font: 500 0.8rem/1.4 var(--sans); color: var(--text);
+    background: #22222C; border: 1px solid var(--line);
+  }
+  .cmd button:hover { background: #2C2C38; }
+
+  /* numbered steps */
+  .steps { margin: 0 0 1rem; padding: 0; list-style: none; counter-reset: step; }
+  .steps > li { counter-increment: step; display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: 0 0.8rem; padding: 1.2rem 0; margin: 0; border-top: 1px solid var(--line); }
+  .steps > li:first-child { border-top: 0; padding-top: 0.4rem; }
+  .steps > li::before { content: counter(step); font: 400 1.9rem/1 var(--serif); color: var(--amber); }
+  .steps h3 { margin: 0.1rem 0 0.4rem; }
+  .steps li > div > :last-child { margin-bottom: 0; }
+
+  /* tables: what a thing is called, and what it does */
+  .scroll { overflow-x: auto; margin: 0 0 1.2rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.97rem; }
+  th { text-align: left; font: 500 0.75rem/1.4 var(--sans); letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); padding: 0 1.2rem 0.6rem 0; }
+  td { padding: 0.7rem 1.2rem 0.7rem 0; border-top: 1px solid var(--line); vertical-align: top; color: var(--body); }
+  td:first-child { white-space: nowrap; }
+  td:last-child, th:last-child { padding-right: 0; }
+  .wide td:first-child { white-space: normal; min-width: 15rem; overflow-wrap: anywhere; }
+
+  figure { margin: 1.4rem 0 1.4rem; }
+  figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+
+  .note { margin: 0 0 1.2rem; padding: 0.9rem 1.1rem; border-left: 2px solid var(--amber); background: var(--raised); border-radius: 0 8px 8px 0; }
+  .note p:last-child { margin-bottom: 0; }
+
+  footer { border-top: 1px solid var(--line); padding: 2.6rem 0 3.4rem; color: var(--muted); font-size: 0.95rem; }
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.8rem 2rem; }
+  footer em { font: italic 400 1.15rem/1.3 var(--serif); color: #BDB9B0; }
+
+  @media (max-width: 56rem) {
+    .page { grid-template-columns: minmax(0, 1fr); padding-top: 2.4rem; }
+    .toc { position: static; max-height: none; margin-bottom: 2.6rem; padding-bottom: 2rem; border-bottom: 1px solid var(--line); }
+    .toc ol { columns: 2; column-gap: 1.5rem; border-left: 0; }
+    .toc a { padding-left: 0; border-left: 0; }
+  }
+  @media (max-width: 47.5rem) {
+    .bar nav a:not(.keep) { display: none; }
+    .bar nav { gap: 1rem; font-size: 0.88rem; white-space: nowrap; }
+    td:first-child { white-space: normal; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="bar wrap">
+    <a class="brand" href="./" aria-label="firefly, home">
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+        <defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFB347" stop-opacity=".7"/><stop offset="1" stop-color="#FFB347" stop-opacity="0"/></radialGradient></defs>
+        <circle cx="16" cy="20.5" r="11" fill="url(#g)"/>
+        <path d="M14.6 8.6 12.4 5.4M17.4 8.6l2.2-3.2" stroke="#6A6A78" stroke-width=".9" stroke-linecap="round" fill="none"/>
+        <ellipse cx="9.6" cy="13.4" rx="6.2" ry="2.7" transform="rotate(-32 9.6 13.4)" fill="#fff" fill-opacity=".14" stroke="#fff" stroke-opacity=".38" stroke-width=".7"/>
+        <ellipse cx="22.4" cy="13.4" rx="6.2" ry="2.7" transform="rotate(32 22.4 13.4)" fill="#fff" fill-opacity=".14" stroke="#fff" stroke-opacity=".38" stroke-width=".7"/>
+        <circle cx="16" cy="11" r="2.9" fill="#5A5A66"/>
+        <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
+      </svg>
+      <span>firefly</span>
+      <small class="version" data-version title="The current version of firefly">v0.3.1</small>
+    </a>
+    <nav aria-label="Site">
+      <a href="./#how">How it works</a>
+      <a href="./#see">Map</a>
+      <a href="./#install">Install</a>
+      <a class="keep" href="documentation.html">Documentation</a>
+      <a class="keep" href="changelog.html" aria-current="page">Change log</a>
+      <a href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
+    </nav>
+  </div>
+</div>
+
+<div class="wrap page">
+  <nav class="toc" aria-label="Versions">
+    <p>Versions</p>
+    <ol>
+      <li><a href="#v0-3-1">0.3.1</a></li>
+      <li><a href="#v0-3-0">0.3.0</a></li>
+      <li><a href="#v0-2-16">0.2.16</a></li>
+      <li><a href="#v0-2-15">0.2.15</a></li>
+      <li><a href="#v0-2-14">0.2.14</a></li>
+      <li><a href="#v0-2-13">0.2.13</a></li>
+      <li><a href="#v0-2-12">0.2.12</a></li>
+      <li><a href="#v0-2-11">0.2.11</a></li>
+      <li><a href="#v0-2-10">0.2.10</a></li>
+      <li><a href="#v0-2-9">0.2.9</a></li>
+      <li><a href="#v0-2-8">0.2.8</a></li>
+      <li><a href="#v0-2-7">0.2.7</a></li>
+      <li><a href="#v0-2-6">0.2.6</a></li>
+      <li><a href="#v0-2-5">0.2.5</a></li>
+      <li><a href="#v0-2-4">0.2.4</a></li>
+      <li><a href="#v0-2-3">0.2.3</a></li>
+      <li><a href="#v0-2-2">0.2.2</a></li>
+      <li><a href="#v0-2-1">0.2.1</a></li>
+      <li><a href="#v0-2-0">0.2.0</a></li>
+      <li><a href="#v0-1-2">0.1.2</a></li>
+      <li><a href="#v0-1-1">0.1.1</a></li>
+      <li><a href="#v0-1-0">0.1.0</a></li>
+    </ol>
+  </nav>
+
+  <article>
+    <h1>Change log</h1>
+    <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm run update</code> in the <code>firefly</code> folder and restart firefly.</p>
+
+    <section id="v0-3-1">
+      <h2>0.3.1</h2>
+      <p class="date">3 December 2026</p>
+      <ul>
+        <li>The global count of memories enlightened is always on. The <code>--no-stats</code> option and the <code>FIREFLY_NO_STATS</code> setting are removed.</li>
+        <li>The change log is now a page of the website, beside the documentation. The <code>CHANGELOG.md</code> file is gone.</li>
+      </ul>
+    </section>
+
+    <section id="v0-3-0">
+      <h2>0.3.0</h2>
+      <p class="date">3 December 2026</p>
+      <p>This version changes how agents use firefly. See <a href="documentation.html#upgrade">Updating from before 0.3.0</a> in the documentation.</p>
+      <ul>
+        <li>A firefly is now described as what it is: an independent memory carrier. One firefly can serve many agents at once, or carry one agent's memory from session to session.</li>
+        <li>On connecting, an agent is sent core and nothing else. After that firefly only answers. Agents no longer load anything before each reply, and firefly no longer adds reminders to its replies.</li>
+        <li>Core has two parts. The first is firefly's own block: what firefly is, how to find a memory and how to save one. It is the same in every firefly and is not stored in the memory folder. The second is the firefly's own standing rules and facts, kept in <code>CORE.md</code>.</li>
+        <li>There is no <code>INDEX.md</code> at the top of a memory. An agent starts from the list in <code>peripheral</code>. When firefly starts, it moves an older memory's top-level <code>INDEX.md</code> to the trash. Everything else is kept.</li>
+        <li>A folder's list shows each line as the full path to read next. A folder's path ends in <code>/</code> and a memory's in <code>.md</code>, so an agent copies a path and never builds one.</li>
+        <li><code>write</code> only makes new memories. A path that already holds one is refused, and firefly points to <code>modify</code>. A path outside <code>peripheral</code> is placed inside it.</li>
+        <li><code>modify</code> changes a memory in any way: it takes the memory's full new text. It works on core too. Its reply gives the size before and after.</li>
+        <li>Agents have eight tools: <code>enlighten</code>, <code>write</code>, <code>modify</code>, <code>delete</code>, <code>move</code>, <code>search</code>, <code>review</code> and <code>rewind</code>. <code>link</code>, <code>list_fireflies</code>, <code>add_firefly</code> and <code>delete_firefly</code> are gone. Fireflies are added, renamed and deleted on the map or with a command.</li>
+        <li>On the map, core is where the memory begins, with <code>peripheral</code> below it.</li>
+        <li>The README now points to the documentation, which holds everything.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-16">
+      <h2>0.2.16</h2>
+      <p class="date">2 December 2026</p>
+      <ul>
+        <li>Agents walk the indexes to a memory instead of searching for it. In tests with a small local model on memories three and four folders deep, searches fell from 2.8 a question to 0.1, tool calls from 9.5 to 6.8, and failed calls from 1.7 to none.</li>
+        <li><code>enlighten</code> reads a memory whose path is not quite right. An agent that leaves off <code>.md</code>, or the folders above a name, still gets its memory when only one goes by that name, and firefly says where it really is. A name that fits several is not guessed at: firefly lists them.</li>
+        <li>A new memory's first <code>INDEX.md</code> says how to find a memory, in four steps. Memories made before this version keep the index they have.</li>
+        <li>When a search finds nothing, firefly points the agent to the indexes. Before, it said to try other words, and agents searched again and again.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-15">
+      <h2>0.2.15</h2>
+      <p class="date">2 December 2026</p>
+      <ul>
+        <li>The rules firefly gives an agent on connecting are rewritten: shorter, and plain enough for a small model to follow. They open with the two that matter most: load <code>INDEX.md</code> and <code>CORE.md</code> before every reply, and use firefly for everything to do with remembering or recalling.</li>
+        <li>Agents load memory before every reply, not only the first of a session. The rules, the <code>enlighten</code> tool and firefly's reminders all say so.</li>
+        <li>What to save is spelled out. firefly no longer asks agents to save anything "lasting". It names what to save: what the user asks to be remembered, facts about them and their work, how they want the agent to work, decisions and corrections.</li>
+        <li>The rules name four tools, each with when to use it: <code>enlighten</code>, <code>search</code>, <code>write</code> and <code>modify</code>. The other tools say when to use them in their own descriptions.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-14">
+      <h2>0.2.14</h2>
+      <p class="date">2 December 2026</p>
+      <ul>
+        <li>firefly reminds agents that it is their only memory, further into a session. Every tool's description now opens with the rule, and every read and search reply closes with it, so an agent sees it each time it uses firefly and not only when it connects.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-13">
+      <h2>0.2.13</h2>
+      <p class="date">1 December 2026</p>
+      <ul>
+        <li>Memories and folders can be moved from the map. A memory's tab has a new arrow button, between the pencil and the bin, that moves or renames it. On a folder's tab it moves or renames the folder with everything in it. Indexes and links follow the move.</li>
+        <li>A whole folder can be deleted from the map. On a folder's tab the bin now deletes the folder with everything in it, after asking. The folder goes to the trash as it is, and the delete can be rewound.</li>
+        <li>Agents work as before: their <code>delete</code> still takes a folder only once it is empty, and their <code>move</code> moves one memory at a time.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-12">
+      <h2>0.2.12</h2>
+      <p class="date">1 December 2026</p>
+      <ul>
+        <li>Agents can search. A twelfth tool, <code>search</code>, finds memories by the words in them, for when the indexes do not lead to the one a task needs. It returns the memories that match, best first, each with its matching line, and the agent reads the one it needs. Each search shows in the activity log.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-11">
+      <h2>0.2.11</h2>
+      <p class="date">30 November 2026</p>
+      <ul>
+        <li>The map counts what it holds. The bottom right corner shows how many indexes, memories and paths the firefly you are looking at has. A path is any line between two nodes, solid or dotted.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-10">
+      <h2>0.2.10</h2>
+      <p class="date">30 November 2026</p>
+      <ul>
+        <li>The activity log says when a split is triggered. When a write or an edit leaves a memory over 400 words and firefly asks the agent to split it, a <code>split</code> line follows, on the map, in the terminal and in <code>activity-log.md</code>.</li>
+        <li>Starting firefly while it is already running now says the port is in use and stops. Before, the second one could hang without a word and record the agent's changes as edits made outside firefly.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-9">
+      <h2>0.2.9</h2>
+      <p class="date">30 November 2026</p>
+      <ul>
+        <li>firefly asks for tidying only when memory changes. When an agent writes, edits or moves a memory and that leaves a memory or an index too long, or a link leading nowhere, firefly asks the agent to put it right in that turn.</li>
+        <li>Reading never asks for anything. Loading memory at the start of a session, or reading a long memory, no longer brings a list of things to tidy, so a question is just answered.</li>
+        <li>When a review is due, firefly says so each time a new memory is saved, until the agent has reviewed.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-8">
+      <h2>0.2.8</h2>
+      <p class="date">30 November 2026</p>
+      <ul>
+        <li>Smaller models keep memory in order. Everything firefly says to an agent is now short and numbered, and firefly tells the agent that you set it up to keep your memory in order, so the agent does the tidying without asking you first.</li>
+        <li>"Remember" goes to firefly. firefly tells the agent, on connecting and on the <code>write</code> tool itself, to save there and nowhere else, so an agent that has a memory of its own is told plainly which one to use.</li>
+        <li>What is waiting is said at the start of a session. When the agent loads <code>CORE.md</code>, firefly lists the long memories, long indexes and broken links anywhere in memory, so an agent that skips one leaves it for the next.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-7">
+      <h2>0.2.7</h2>
+      <p class="date">30 November 2026</p>
+      <ul>
+        <li>The last 5 changes can be rewound. Every change made through firefly, by an agent or by you on the map, is kept in a new <code>rewind/</code> folder with each file as it was before. A Rewind button on the map lists them, and rewinding to one takes back it and every change after it.</li>
+        <li>Agents can do the same with a new <code>rewind</code> tool, so a split that lost something or a memory deleted by mistake can be put right.</li>
+        <li>A rewind cannot itself be rewound. A file it takes away goes to the trash. Changes made to the files outside firefly are not kept.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-6">
+      <h2>0.2.6</h2>
+      <p class="date">30 November 2026</p>
+      <ul>
+        <li>Broken links get fixed. When a memory links to one that no longer exists, for example after you delete a memory on the map, firefly tells the agent on reading or editing it, and reviews list every broken link, so the agent can point each at what it now means or remove it.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-5">
+      <h2>0.2.5</h2>
+      <p class="date">30 November 2026</p>
+      <ul>
+        <li>Long memories: when a memory passes about 400 words, firefly tells the agent to split it into its natural chunks, separate memories in the same folder, and to edit the folder's index so each chunk can be found. firefly never splits a memory by itself, and a split never makes a folder.</li>
+        <li>Long indexes: when a folder's index passes about 100 words, firefly tells the agent to make subfolders inside that folder and move its memories into them. This is what deepens the tree. New memories are never refused.</li>
+        <li>Reviews list the memories and indexes that have grown too long.</li>
+        <li>After a write or an edit, firefly no longer sends the whole memory back to the agent. It confirms the change and gives the new length.</li>
+        <li>Fixed: a move that was refused could later be logged as an edit made outside firefly.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-4">
+      <h2>0.2.4</h2>
+      <p class="date">29 November 2026</p>
+      <ul>
+        <li>A new memory folder no longer picks up hidden system files, such as the <code>.DS_Store</code> a Mac leaves in folders.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-3">
+      <h2>0.2.3</h2>
+      <p class="date">29 November 2026</p>
+      <ul>
+        <li>Fireflies can be renamed: from the map, with a pencil beside each one, or from the terminal with <code>npm start -- rename &lt;name&gt; &lt;new name&gt;</code>. A firefly's address changes with its name, so its agents need connecting again. The default firefly keeps its name.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-2">
+      <h2>0.2.2</h2>
+      <p class="date">29 November 2026</p>
+      <ul>
+        <li>Fireflies can be deleted: from the map, with a bin beside each one that asks once, or from the terminal with <code>npm start -- delete &lt;name&gt;</code>. The folder is moved to the trash, not destroyed. The default firefly, <code>firefly</code>, can never be deleted.</li>
+        <li>Agents can add and delete fireflies when you ask them to, with three new tools: <code>list_fireflies</code>, <code>add_firefly</code> and <code>delete_firefly</code>. An agent cannot delete the firefly it is connected to.</li>
+        <li>The terminal shows when a firefly is added or deleted, and by whom.</li>
+        <li>After an update, restart firefly. If you do not, the map says so when you ask for something the running firefly is too old to do, instead of showing an error.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-1">
+      <h2>0.2.1</h2>
+      <p class="date">29 November 2026</p>
+      <ul>
+        <li>More than one firefly. Every install starts with one, named <code>firefly</code>, at <code>/mcp/firefly</code>, and you can add more, each a separate memory with its own address, <code>/mcp/&lt;name&gt;</code>. Add them from the terminal with <code>npm start -- add &lt;name&gt;</code> or from a new button on the map, which also lists them and switches between them. Agents already connected at <code>/mcp</code> keep working.</li>
+        <li>On the map, reading a memory now lights the whole path to it, from INDEX down through each folder, and the path fades together. Before, a folder could be lit with nothing lit leading to it, and the start of a path went dark before the end.</li>
+      </ul>
+    </section>
+
+    <section id="v0-2-0">
+      <h2>0.2.0</h2>
+      <p class="date">29 November 2026</p>
+      <ul>
+        <li>The agent keeps its memory sorted. A new <code>review</code> tool shows the whole memory at a glance, and firefly suggests a review after ten new memories. The agent groups memories that naturally belong together and leaves unrelated ones alone; there is no fixed limit on how much a folder holds.</li>
+        <li>A new <code>move</code> tool moves or renames a memory, updating both folders' indexes and any links to it.</li>
+      </ul>
+    </section>
+
+    <section id="v0-1-2">
+      <h2>0.1.2</h2>
+      <p class="date">29 November 2026</p>
+      <ul>
+        <li>firefly is firmer with agents about loading their memory at the start of every session: the instructions sent on connect put it first, and a session that skips it is reminded in the reply to its next memory tool call.</li>
+        <li>On the map, a memory's light now goes off a few seconds after it is read, instead of staying on for the whole session. The activity log still keeps the full history.</li>
+      </ul>
+    </section>
+
+    <section id="v0-1-1">
+      <h2>0.1.1</h2>
+      <p class="date">29 November 2026</p>
+      <ul>
+        <li>The global count now includes memories enlightened before counting began. Each install adds them once, from its activity log, the first time this version starts.</li>
+      </ul>
+    </section>
+
+    <section id="v0-1-0">
+      <h2>0.1.0</h2>
+      <p class="date">29 November 2026</p>
+      <p>The first prototype.</p>
+      <ul>
+        <li>A memory kept as a folder of markdown files: <code>INDEX.md</code>, <code>CORE.md</code> and a <code>peripheral</code> folder for everything else.</li>
+        <li>Five tools for agents: <code>enlighten</code>, <code>write</code>, <code>modify</code>, <code>delete</code> and <code>link</code>. firefly tells every agent that connects to use it as its entire memory.</li>
+        <li>A live map with per-session lit memories and trails, and a green flash for writes, changes and links.</li>
+        <li>Memories open in their own tabs on the map, where you can edit and delete them. Deleted memories go to a trash folder. <code>INDEX.md</code>, <code>CORE.md</code> and the <code>peripheral</code> folder cannot be deleted.</li>
+        <li>An activity log across all sessions that names who acted, shown on the map and in the terminal and saved as <code>activity-log.md</code>.</li>
+        <li>A Connected or Disconnected button with the connection steps and the sessions connected right now.</li>
+        <li><code>npm run update</code> to move to the latest version without touching your memories.</li>
+        <li>A global count of memories enlightened: one anonymous number, which <code>--no-stats</code> turns off.</li>
+      </ul>
+    </section>
+  </article>
+</div>
+
+<footer>
+  <div class="wrap">
+    <em>lighting the path onwards</em>
+    <span>MIT licence. <a href="https://github.com/hansenvalueinvesting/firefly">Source on GitHub</a>. <a href="changelog.html">Change log</a>.</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---- the current version, read live from the repository so the page never falls behind a release
+  fetch("https://raw.githubusercontent.com/hansenvalueinvesting/firefly/main/package.json")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((pkg) => {
+      if (!pkg || !/^\d+\.\d+\.\d+/.test(String(pkg.version))) return;
+      for (const el of document.querySelectorAll("[data-version]")) el.textContent = `v${pkg.version}`;
+    })
+    .catch(() => {});
+
+  // ---- copy buttons
+  for (const button of document.querySelectorAll(".cmd button")) {
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+        button.textContent = "Copied";
+        setTimeout(() => (button.textContent = "Copy"), 1600);
+      } catch { /* the text can still be selected by hand */ }
+    });
+  }
+
+  // ---- mark the section being read in the list on the left
+  const links = new Map([...document.querySelectorAll(".toc a")].map((a) => [a.getAttribute("href").slice(1), a]));
+  const sections = [...document.querySelectorAll("article section[id]")];
+  const mark = () => {
+    const line = innerHeight * 0.3;
+    let current = sections[0];
+    for (const s of sections) if (s.getBoundingClientRect().top <= line) current = s;
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) current = sections[sections.length - 1];
+    for (const [id, a] of links) a.classList.toggle("on", id === current.id);
+  };
+  addEventListener("scroll", mark, { passive: true });
+  addEventListener("resize", mark);
+  mark();
+})();
+</script>
+</body>
+</html>

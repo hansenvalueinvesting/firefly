@@ -6,8 +6,8 @@ import path from "node:path";
  *
  * Each install adds the number of enlightens it has seen to a single shared
  * total. That number is the whole report: no memory paths or content, no agent
- * names, no install id, no version. It can be turned off with --no-stats or
- * FIREFLY_NO_STATS=1.
+ * names, no install id, no version. It is always on when firefly is started
+ * from the command line; only the tests start a server without it.
  */
 
 /** Where the total lives. The key is a publishable one: it can only add to and read the total. */

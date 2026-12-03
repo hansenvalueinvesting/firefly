@@ -39,7 +39,6 @@ Options:
   --dir <path>    Where firefly keeps its folder (default: ~/.firefly)
   --port <n>      Port to run on (default: 7077)
   --no-open       Do not open the map in the browser when starting
-  --no-stats      Do not add to the global count of memories enlightened
   -v, --version   Show which version of firefly this is
   -h, --help      Show this help
 
@@ -60,7 +59,6 @@ async function main(): Promise<number> {
         dir: { type: "string" },
         port: { type: "string" },
         "no-open": { type: "boolean" },
-        "no-stats": { type: "boolean" },
         version: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
       },
@@ -98,8 +96,7 @@ async function main(): Promise<number> {
   if (command === "list") return runList(resolveHome(parsed.values.dir), port);
 
   if (command === "serve") {
-    const stats = !parsed.values["no-stats"] && !process.env.FIREFLY_NO_STATS;
-    return runServe(resolveHome(parsed.values.dir), port, !parsed.values["no-open"], stats);
+    return runServe(resolveHome(parsed.values.dir), port, !parsed.values["no-open"]);
   }
 
   console.error(`Unknown command: ${command}\n\n${HELP}`);
@@ -123,10 +120,10 @@ function openBrowser(url: string): void {
   }
 }
 
-async function runServe(home: string, port: number, open: boolean, stats: boolean): Promise<number> {
+async function runServe(home: string, port: number, open: boolean): Promise<number> {
   let server;
   try {
-    server = await startServer({ home, port, stats: { enabled: stats } });
+    server = await startServer({ home, port, stats: { enabled: true } });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EADDRINUSE") {
       console.error(
@@ -155,9 +152,7 @@ async function runServe(home: string, port: number, open: boolean, stats: boolea
   console.log(`Connect your agent: add an HTTP MCP server at ${server.mcpUrl}`);
   console.log("(the button at the top right of the map has a config block to copy)\n");
   console.log(
-    stats
-      ? "The one thing firefly sends: how many memories were enlightened, added to a global\ncount. No content, names or paths. Turn it off with: npm start -- --no-stats\n"
-      : "The global count is off: firefly sends nothing.\n",
+    "The one thing firefly sends: how many memories were enlightened, added to a global\ncount. No content, names or paths.\n",
   );
   console.log("Press Ctrl+C to stop.\n");
   if (open) openBrowser(server.url);

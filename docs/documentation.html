@@ -141,6 +141,7 @@
   }
   @media (max-width: 47.5rem) {
     .bar nav a:not(.keep) { display: none; }
+    .bar nav { gap: 1rem; font-size: 0.88rem; white-space: nowrap; }
     td:first-child { white-space: normal; }
   }
 </style>
@@ -160,14 +161,15 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.3.0</small>
+      <small class="version" data-version title="The current version of firefly">v0.3.1</small>
     </a>
     <nav aria-label="Site">
       <a href="./#how">How it works</a>
       <a href="./#see">Map</a>
       <a href="./#install">Install</a>
       <a class="keep" href="documentation.html" aria-current="page">Documentation</a>
-      <a class="keep" href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
+      <a class="keep" href="changelog.html">Change log</a>
+      <a href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
     </nav>
   </div>
 </div>
@@ -495,7 +497,6 @@ peripheral/example_memory.md — what the memory holds</pre>
           <tr><td><code>npm start -- --port 8080</code></td><td>Start on a different port. Addresses change with the port</td></tr>
           <tr><td><code>npm start -- --dir path/to/folder</code></td><td>Start with firefly's folder somewhere other than <code>~/.firefly</code></td></tr>
           <tr><td><code>npm start -- --no-open</code></td><td>Start without opening the browser</td></tr>
-          <tr><td><code>npm start -- --no-stats</code></td><td>Start without adding to the global count. Setting <code>FIREFLY_NO_STATS=1</code> does the same</td></tr>
           <tr><td><code>npm start -- init</code></td><td>Create firefly's folder and starter memory without starting it</td></tr>
           <tr><td><code>npm start -- --version</code></td><td>Show which version is installed</td></tr>
           <tr><td><code>npm start -- --help</code></td><td>Show this list in the terminal</td></tr>
@@ -508,7 +509,7 @@ peripheral/example_memory.md — what the memory holds</pre>
       <ul>
         <li>Memory stays on your computer, as plain markdown files in <code>~/.firefly</code>. There are no accounts and no API keys.</li>
         <li>firefly answers only on your own computer, at <code>localhost</code>.</li>
-        <li>The one thing firefly sends out is a count of how many memories were read, which is added to the worldwide counter on the home page. Nothing about what the memories say is sent. Start with <code>--no-stats</code> to send nothing.</li>
+        <li>The one thing firefly sends out is a count of how many memories were read, which is added to the worldwide counter on the home page. Nothing about what the memories say is sent: no content, names or paths.</li>
       </ul>
     </section>
 
@@ -537,7 +538,7 @@ peripheral/example_memory.md — what the memory holds</pre>
           <tr><td>The agent stopped working after a rename or a new port</td><td>The address changed. Give the agent the new address and start a new session</td></tr>
         </tbody>
       </table></div>
-      <p>For anything else, <a href="https://github.com/hansenvalueinvesting/firefly/issues">open an issue on GitHub</a>. What changed in each version is in the <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/CHANGELOG.md">change log</a>.</p>
+      <p>For anything else, <a href="https://github.com/hansenvalueinvesting/firefly/issues">open an issue on GitHub</a>. What changed in each version is in the <a href="changelog.html">change log</a>.</p>
     </section>
   </article>
 </div>
@@ -545,7 +546,7 @@ peripheral/example_memory.md — what the memory holds</pre>
 <footer>
   <div class="wrap">
     <em>lighting the path onwards</em>
-    <span>MIT licence. <a href="https://github.com/hansenvalueinvesting/firefly">Source and change log on GitHub</a>.</span>
+    <span>MIT licence. <a href="https://github.com/hansenvalueinvesting/firefly">Source on GitHub</a>. <a href="changelog.html">Change log</a>.</span>
   </div>
 </footer>
 

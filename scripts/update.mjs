@@ -102,4 +102,4 @@ say(after === before.version ? `firefly was updated (still version ${after}, wit
 say("Your memories were not touched.");
 say();
 say("To use the new version, restart firefly: press Ctrl+C where it is running, then run `npm start`.");
-say(`What changed: ${repoUrl()}#change-log`);
+say("What changed: https://hansenvalueinvesting.github.io/firefly/changelog.html");
