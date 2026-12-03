@@ -224,12 +224,12 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     const strength = glowOf(view.current.edgeAt.get(key));
     ctx.save();
     // Links between memories stay faint, behind the folder lines. Hovering over a
-    // memory brings its own links forward and sends the rest further back.
+    // node brings all its lines forward, solid and dotted, and sends the other links further back.
     const over = hovered.current;
-    const mine = reference && over !== null && (source.id === over || target.id === over);
+    const mine = over !== null && (source.id === over || target.id === over);
     // Hover is white; amber is kept for what firefly lights.
     ctx.strokeStyle = mine ? rgba("#FFFFFF", 0.95) : rgba(DIM, reference ? (over ? 0.25 : 0.5) : 0.95);
-    ctx.lineWidth = mine ? 1.1 : reference ? 0.5 : 0.9;
+    ctx.lineWidth = mine ? (reference ? 1.1 : 1.3) : reference ? 0.5 : 0.9;
     if (mine) {
       ctx.shadowColor = rgba("#FFFFFF", 0.9);
       ctx.shadowBlur = 6;
