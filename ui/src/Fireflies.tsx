@@ -120,7 +120,7 @@ export function Fireflies({ fireflies, onChanged }: Props) {
               <span className="firefly-state">{here ? "on screen" : "open"}</span>
               <span className="firefly-detail">
                 {count(f.memories, "memory", "memories")} ·{" "}
-                {f.connected > 0 ? count(f.connected, "agent connected", "agents connected") : "no agent connected"}
+                {f.connected > 0 ? count(f.connected, "connection", "connections") : "no connections"}
               </span>
               <code className="firefly-address">{f.mcpUrl}</code>
             </>
