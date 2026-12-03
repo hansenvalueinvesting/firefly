@@ -297,7 +297,7 @@ export function App() {
           id="connection"
           title="Connection"
           initial={{ x: width - 420 - 22, y: 60, w: 420, h: Math.min(660, height - 84) }}
-          extra={anyConnected ? `${live.length} connected` : "no agent connected"}
+          extra={anyConnected ? `${live.length} ${live.length === 1 ? "connection" : "connections"}` : "no connections"}
           onClose={() => setConnectOpen(false)}
         >
           <Connect connected={live} shown={session?.id ?? null} />

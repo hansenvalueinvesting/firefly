@@ -4,6 +4,8 @@ import { FLASH_MS, type Graph, type GraphNode, type TrailEdge } from "./api";
 
 const BG = "#0B0B0F";
 const DIM = "#3A3A44";
+/** Resting memory dots: brighter than the lines so they read on the dark background. */
+const NODE = "#70707E";
 const AMBER = "#FFB347";
 const GREEN = "#7CFFB2";
 /** People who ask their system for less motion get a still map: glow without movement. */
@@ -62,6 +64,18 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
   const fg = useRef<ForceGraphMethods<MapNode, MapLink> | undefined>(undefined);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const hovered = useRef<string | null>(null);
+  /** For each memory, the memories it links to or is linked from with a [[link]]. */
+  const linked = useRef(new Map<string, Set<string>>());
+  useEffect(() => {
+    const next = new Map<string, Set<string>>();
+    const add = (a: string, b: string) => (next.get(a) ?? next.set(a, new Set()).get(a)!).add(b);
+    for (const edge of graph.edges) {
+      if (edge.type !== "reference") continue;
+      add(edge.source, edge.target);
+      add(edge.target, edge.source);
+    }
+    linked.current = next;
+  }, [graph]);
   const fitted = useRef(false);
 
   useEffect(() => {
@@ -209,8 +223,12 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     const key = edgeKey(source.id, target.id);
     const strength = glowOf(view.current.edgeAt.get(key));
     ctx.save();
-    ctx.strokeStyle = rgba(DIM, reference ? 0.7 : 0.95);
-    ctx.lineWidth = reference ? 0.5 : 0.9;
+    // Links between memories stay faint, behind the folder lines. Hovering over a
+    // memory brings its own links forward and sends the rest further back.
+    const over = hovered.current;
+    const mine = reference && over !== null && (source.id === over || target.id === over);
+    ctx.strokeStyle = mine ? rgba(AMBER, 0.9) : rgba(DIM, reference ? (over ? 0.25 : 0.5) : 0.95);
+    ctx.lineWidth = mine ? 1 : reference ? 0.5 : 0.9;
     ctx.setLineDash(reference ? [2.5, 2.5] : []);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -264,6 +282,7 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     const isLatest = isLit && view.current.latest === node.id;
     const isHovered = hovered.current === node.id;
     const isSelected = view.current.selected === node.id;
+    const isLinked = hovered.current !== null && (linked.current.get(hovered.current)?.has(node.id) ?? false);
 
     const flashEnd = flashes.current.get(node.id);
     let flash = 0;
@@ -306,7 +325,7 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     }
 
     shape(ctx, node, r);
-    ctx.fillStyle = isLit ? mix(DIM, AMBER, glow) : isHovered ? "#565663" : DIM;
+    ctx.fillStyle = isLit ? mix(NODE, AMBER, glow) : isHovered ? "#A4A4B2" : isLinked ? mix(NODE, AMBER, 0.55) : NODE;
     ctx.fill();
     if (flash > 0) {
       shape(ctx, node, r);
@@ -315,7 +334,7 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     }
 
     if (node.kind === "core") {
-      ctx.strokeStyle = isLit ? mix("#6A6A78", AMBER, glow) : rgba("#6A6A78", 0.9);
+      ctx.strokeStyle = isLit ? mix("#8E8E9C", AMBER, glow) : rgba("#8E8E9C", 0.9);
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(x, y, r + 2.6, 0, Math.PI * 2);
@@ -339,12 +358,12 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     }
 
     // Names: always for lit, flashing and hovered nodes; for the rest unless zoomed far out.
-    if (isLit || isHovered || isSelected || flash > 0 || scale > 1.05) {
+    if (isLit || isHovered || isLinked || isSelected || flash > 0 || scale > 1.05) {
       const fontSize = Math.max(10 / scale, 3.2);
       ctx.font = `${glow > 0.4 || isHovered ? 600 : 400} ${fontSize}px system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.fillStyle = flash > 0 ? GREEN : isLit ? mix("#8A8A96", "#FFDCA8", glow) : isHovered ? "#E4E4EA" : "#8A8A96";
+      ctx.fillStyle = flash > 0 ? GREEN : isLit ? mix("#8A8A96", "#FFDCA8", glow) : isHovered ? "#E4E4EA" : isLinked ? "#C9B594" : "#8A8A96";
       ctx.fillText(node.label, x, y + r + 4);
     }
   }, [flashes]);
