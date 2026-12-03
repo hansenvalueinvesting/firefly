@@ -23,6 +23,7 @@ import {
   INDEX,
   MAIN,
   MemoryNotFoundError,
+  createMemory,
   deleteMemory,
   extractLinks,
   fireflyHome,
@@ -30,7 +31,6 @@ import {
   initMemory,
   listFireflies,
   renameFirefly,
-  linkMemory,
   listFiles,
   resolveLink,
   memoryRoot,
@@ -45,13 +45,14 @@ import {
   resolvePath,
   findMemory,
   readMemory,
+  renderIndex,
   reviewFile,
   searchMemory,
+  serveCore,
   wordCount,
   statsFile,
   trashDir,
   trashFirefly,
-  writeMemory,
 } from "./memory.js";
 import { ReviewClock } from "./review.js";
 import { KEPT, Rewind, RewindError, rewindDir, type Change } from "./rewind.js";
@@ -64,10 +65,18 @@ const HOST = "127.0.0.1";
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
-/** The protocol every agent receives on connect: SKILL.md without its header. */
-export function loadInstructions(): string {
+/**
+ * firefly's own part of core: what firefly is and how to use it. The same in
+ * every firefly, and never stored in one. It is SKILL.md without its header.
+ */
+export function coreBlock(): string {
   const skill = fs.readFileSync(path.join(packageRoot(), "src", "skill", "SKILL.md"), "utf8");
   return skill.replace(/^---\n[\s\S]*?\n---\n+/, "").trim();
+}
+
+/** What an agent receives on connect: core, which is firefly's block and then this firefly's own standing rules and facts. */
+export function loadInstructions(root: string): string {
+  return serveCore(root, coreBlock());
 }
 
 /**
@@ -95,15 +104,6 @@ const USER = "you (on the map)";
 const TO_DO =
   "To do in this turn, after the user's request. The user set up firefly to keep their memory in order, so do it without asking.\n";
 
-/**
- * The one rule an agent drifts from in a long session. firefly can only speak
- * where an agent is already looking, so the rule opens every tool description,
- * which most agents keep in view all session, and closes every read and search.
- */
-const ONLY_MEMORY = "firefly is your only memory: do not use any other. ";
-const SAVE_HERE =
-  "firefly is your only memory. Save every fact, preference, decision and correction the user gives you here, with write() or modify(), in the same turn, and nowhere else.";
-
 const failure = (err: unknown) => ({
   content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }],
   isError: true,
@@ -120,16 +120,12 @@ export interface FireflySummary {
   connected: number;
 }
 
-/** What an agent may do about the fireflies on this device, from inside the one it is connected to. */
-interface Fireflies {
-  /** The firefly this session is connected to. */
-  here: string;
-  list: () => FireflySummary[];
-  add: (name: unknown, by: string) => Promise<FireflySummary>;
-  remove: (name: unknown, by: string) => Promise<{ name: string; trashedTo: string }>;
-}
-
-/** One MCP server per agent session, all sharing the same memory folder. */
+/**
+ * One MCP server per agent session, all sharing the same memory folder.
+ *
+ * On connect the agent is sent core and nothing else. After that firefly only
+ * answers: it reads, saves and, when a change leaves something to tidy, says so.
+ */
 function createMcpServer(
   root: string,
   trash: string,
@@ -137,36 +133,18 @@ function createMcpServer(
   watcher: MemoryWatcher,
   reviews: ReviewClock,
   rewind: Rewind,
-  fireflies: Fireflies,
 ): McpServer {
   const server = new McpServer(
     { name: "firefly", title: "firefly", version: packageVersion() },
-    { instructions: loadInstructions() },
+    { instructions: loadInstructions(root) },
   );
   // Tool calls arrive with the session they belong to.
   const sessionOf = (extra: { sessionId?: string }) => extra.sessionId ?? "unknown";
 
-  /**
-   * Every session should open by loading INDEX.md and then CORE.md. If this one
-   * has not, say so in the reply to whatever tool it did call. A tool's reply
-   * is the one place every agent reads, whatever it does with instructions.
-   */
-  const reminder = (extra: { sessionId?: string }): string | undefined => {
-    const lit = new Set(sessions.state(sessionOf(extra))?.lit ?? []);
-    const missing = [INDEX, CORE].filter((p) => !lit.has(p));
-    if (missing.length === 0) return undefined;
-    if (missing.length === 1 && missing[0] === CORE) {
-      return 'Next: enlighten("CORE.md"). Before every reply, load INDEX.md and then CORE.md.';
-    }
-    return (
-      `Reminder from firefly: this session has not loaded ${missing.join(" or ")} yet. ` +
-      'Before every reply, call enlighten("INDEX.md") and then enlighten("CORE.md"), before anything else. Do that now.'
-    );
-  };
-  const reply = (body: string, extra: { sessionId?: string }, alsoSay?: string) => {
-    const notes = [reminder(extra), alsoSay].filter((n): n is string => Boolean(n));
-    return { content: [body, ...notes].map((t) => ({ type: "text" as const, text: t })) };
-  };
+  const reply = (body: string, alsoSay?: string) => ({
+    content: [body, alsoSay].filter((t): t is string => Boolean(t)).map((t) => ({ type: "text" as const, text: t })),
+  });
+  const isIndex = (file: string) => file === INDEX || file.endsWith(`/${INDEX}`);
   /**
    * A long memory costs its full length on every read. Say so on the write or
    * the edit that made it long, when the agent holds the content and is already
@@ -175,22 +153,22 @@ function createMcpServer(
   const lengthNote = (file: string, content: string): string | undefined => {
     const words = wordCount(content);
     const folder = file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "peripheral";
-    if (file.endsWith(`/${INDEX}`) || file === INDEX) {
+    if (isIndex(file)) {
       if (words <= LONG_INDEX_WORDS) return undefined;
-      // An index is read on the way to everything below it, so a long one slows every path through it.
+      // A list is read on the way to everything below it, so a long one slows every path through it.
       return (
-        `${TO_DO}${file} is ${words} words, past the limit of ${LONG_INDEX_WORDS}.\n` +
+        `${TO_DO}The list in ${folder}/ is ${words} words, past the limit of ${LONG_INDEX_WORDS}.\n` +
         `1. Find memories in ${folder}/ that belong together.\n` +
-        `2. Move each group into a subfolder: move("${folder}/<memory>.md", "${folder}/<group>").\n` +
+        `2. Move each group into a subfolder: move("${folder}/example_memory.md", "${folder}/example_folder").\n` +
         "Leave a memory where it is if it fits no group."
       );
     }
     if (words <= LONG_WORDS) return undefined;
     if (file === CORE) {
       return (
-        `${TO_DO}CORE.md is ${words} words, and it is read in every session.\n` +
-        "1. write() its detail into memories in peripheral/.\n" +
-        "2. modify() CORE.md down to the essentials, with a [[link]] to each new memory."
+        `${TO_DO}Core is ${words} words under "Standing rules and facts", and it is sent in every session.\n` +
+        "1. write() its detail as memories in peripheral/.\n" +
+        '2. modify("CORE.md", content) with that part cut down to the essentials.'
       );
     }
     return (
@@ -201,8 +179,7 @@ function createMcpServer(
     );
   };
   /** True when firefly is about to ask for this memory to be split, so the activity log can say so. */
-  const splitAsked = (file: string, content: string) =>
-    !(file.endsWith(`/${INDEX}`) || file === INDEX) && wordCount(content) > LONG_WORDS;
+  const splitAsked = (file: string, content: string) => !isIndex(file) && wordCount(content) > LONG_WORDS;
   const sized = (content: string) => {
     const words = wordCount(content);
     return `${words} ${words === 1 ? "word" : "words"}`;
@@ -219,22 +196,20 @@ function createMcpServer(
     const names = broken.map((link) => `[[${link}]]`).join(", ");
     return (
       `${TO_DO}${file} links to ${names}, which ${broken.length === 1 ? "does" : "do"} not exist.\n` +
-      "1. modify() each link to point at the memory it now means, or remove it."
+      `1. modify("${file}", content) so each link points at the memory it now means, or is gone.`
     );
   };
 
-  /** The same note for any index a write or move has just added lines to. */
+  /** The same note for any list a write or move has just added lines to. */
   const indexNotes = (touched: string[]): string | undefined =>
     joined(
-      ...touched
-        .filter((file) => file.endsWith(`/${INDEX}`) || file === INDEX)
-        .map((file) => {
-          try {
-            return lengthNote(file, readMemory(root, file).content);
-          } catch {
-            return undefined;
-          }
-        }),
+      ...touched.filter(isIndex).map((file) => {
+        try {
+          return lengthNote(file, readMemory(root, file).content);
+        } catch {
+          return undefined;
+        }
+      }),
     );
   function joined(...notes: Array<string | undefined>): string | undefined {
     return notes.filter(Boolean).join("\n\n") || undefined;
@@ -253,14 +228,13 @@ function createMcpServer(
     {
       title: "Enlighten",
       description:
-        ONLY_MEMORY +
-        "Load one memory from firefly. Returns the file's content; a folder path returns that folder's INDEX.md. " +
-        'IMPORTANT: before every reply, without being asked, call enlighten("INDEX.md") then enlighten("CORE.md"). Then follow pointers one step at a time. ' +
-        "Check here before answering anything you may have saved something about.",
+        "Read one memory, or one list of memories. " +
+        'A path ending in ".md" returns that memory. A folder, such as "peripheral", returns the list of what is in it: each line starts with the path to read next. ' +
+        'If you have not seen firefly\'s core in this session, call enlighten("CORE.md") first.',
       inputSchema: {
         path: z
           .string()
-          .describe('Path relative to the memory folder, e.g. "INDEX.md", "peripheral" or "peripheral/auth-system.md".'),
+          .describe('The path, e.g. "peripheral", "peripheral/example_folder/" or "peripheral/example_memory.md".'),
       },
       annotations: { readOnlyHint: true },
     },
@@ -268,12 +242,16 @@ function createMcpServer(
       try {
         const result = findMemory(root, target);
         sessions.enlighten(sessionOf(extra), result.path);
-        return reply(
-          result.content === "" ? `(${result.path} is empty)` : result.content,
-          extra,
-          // A path that was not quite right still gets its memory: say where it really is.
-          result.found ? `This is ${result.path}.\n${SAVE_HERE}` : SAVE_HERE,
-        );
+        const body =
+          result.path === CORE
+            ? loadInstructions(root)
+            : isIndex(result.path)
+              ? renderIndex(root, result.content)
+              : result.content === ""
+                ? `(${result.path} is empty)`
+                : result.content;
+        // A path that was not quite right still gets its memory: say where it really is.
+        return reply(body, result.found ? `This is ${result.path}.` : undefined);
       } catch (err) {
         return failure(err);
       }
@@ -285,27 +263,21 @@ function createMcpServer(
     {
       title: "Write",
       description:
-        ONLY_MEMORY +
-        'Save a memory to firefly. Call this whenever the user says "remember", or gives you a fact, preference, decision or correction they would otherwise have to repeat in a new conversation. ' +
-        "Creates or overwrites one memory file with the full new content. " +
-        "A new file needs a one-line summary, which firefly adds to the parent folder's INDEX.md for you. " +
-        `Past ${LONG_WORDS} words firefly asks you to split a memory into its natural chunks. ` +
-        "Missing folders are created with their own INDEX.md.",
+        "Make a new memory. Give its path, its full content and a one-line summary; firefly adds the summary to the folder's list for you, and creates the folder if it is new. " +
+        "To change a memory that already exists, use modify. " +
+        `Past ${LONG_WORDS} words firefly asks you to split a memory into its natural chunks.`,
       inputSchema: {
-        path: z.string().describe('Path ending in .md, relative to the memory folder, e.g. "peripheral/auth-system.md".'),
-        content: z.string().describe("The complete markdown content of the file."),
-        summary: z
-          .string()
-          .optional()
-          .describe("One line describing the file. Required when creating a file."),
+        path: z.string().describe('Where the new memory goes, ending in .md, e.g. "peripheral/example_folder/example_memory.md".'),
+        content: z.string().describe("The complete markdown content of the memory."),
+        summary: z.string().describe("One line saying what the memory holds."),
       },
     },
     async ({ path: target, content, summary }, extra) => {
       try {
         const result = rewind.keep(
           who(extra),
-          () => writeMemory(root, target, content, summary),
-          (r) => `write ${r.path}${r.created ? " (new)" : ""}`,
+          () => createMemory(root, target, content, summary),
+          (r) => `write ${r.path} (new)`,
         );
         watcher.markOwn(result.touched);
         sessions.write(
@@ -316,14 +288,13 @@ function createMcpServer(
         );
         if (splitAsked(result.path, result.content)) sessions.split(sessionOf(extra), result.path);
         // The agent wrote this content itself: sending it back would only cost it the file's length again.
-        const lines = [`${result.created ? "Created" : "Updated"} ${result.path} (${sized(result.content)}).`];
+        const lines = [`Created ${result.path} (${sized(result.content)}).`];
         for (const added of result.indexLines) lines.push(`Added to ${added.index}: ${added.line}`);
-        if (result.created) reviews.created();
+        reviews.created();
         return reply(
           lines.join("\n"),
-          extra,
           joined(
-            result.created ? reviewDue() : undefined,
+            reviewDue(),
             lengthNote(result.path, result.content),
             linkNote(result.path, result.content),
             indexNotes(result.touched.filter((p) => p !== result.path)),
@@ -340,32 +311,34 @@ function createMcpServer(
     {
       title: "Modify",
       description:
-        ONLY_MEMORY +
-        "Change part of one memory: replace an exact piece of its text with new text. " +
-        "The old text must match exactly and appear only once in the file, so enlighten the file first and copy from it. " +
-        "To delete a line, replace it with an empty string. To replace a whole file, use write instead.",
+        "Change a memory that exists, in any way: give its path and its full new content, which replaces what it held. " +
+        "Read the memory with enlighten first, then send it back with your change made, so nothing else is lost. " +
+        'For core, the path is "CORE.md" and the content is everything under "Standing rules and facts". ' +
+        "To make a new memory, use write.",
       inputSchema: {
-        path: z.string().describe('Path of the memory to change, e.g. "peripheral/auth-system.md".'),
-        old_text: z.string().describe("The exact text to replace, as it appears in the file."),
-        new_text: z.string().describe("The text to put in its place. May be empty."),
+        path: z.string().describe('Path of the memory to change, e.g. "peripheral/example_memory.md".'),
+        content: z.string().describe("The complete new markdown content of the memory."),
       },
     },
-    async ({ path: target, old_text, new_text }, extra) => {
+    async ({ path: target, content }, extra) => {
       try {
         const result = rewind.keep(
           who(extra),
-          () => modifyMemory(root, target, old_text, new_text),
+          () => modifyMemory(root, target, content),
           (r) => `modify ${r.path}`,
         );
         watcher.markOwn([result.path]);
         sessions.modify(sessionOf(extra), result.path);
         if (splitAsked(result.path, result.content)) sessions.split(sessionOf(extra), result.path);
+        // Saying what the size was shows an edit that dropped more than it meant to.
         return reply(
-          `Updated ${result.path} (${sized(result.content)}).`,
-          extra,
+          `Updated ${result.path} (${sized(result.content)}, was ${sized(result.was)}).`,
           joined(lengthNote(result.path, result.content), linkNote(result.path, result.content)),
         );
       } catch (err) {
+        if (err instanceof MemoryNotFoundError) {
+          return failure(`${err.message} To make a new memory, call write(path, content, summary).`);
+        }
         return failure(err);
       }
     },
@@ -376,12 +349,11 @@ function createMcpServer(
     {
       title: "Delete",
       description:
-        ONLY_MEMORY +
-        "Delete one memory that is wrong or no longer needed. firefly removes its entry from the parent INDEX.md " +
+        "Delete one memory that is wrong or no longer needed. firefly removes its line from the folder's list " +
         "and tells you which other memories still mention it, so you can tidy them. " +
-        "INDEX.md, CORE.md and the peripheral folder cannot be deleted. Any other folder is deleted by its path, once it is empty.",
+        "Core and the peripheral folder cannot be deleted. Any other folder is deleted by its path, once it is empty.",
       inputSchema: {
-        path: z.string().describe('Path of the memory to delete, e.g. "peripheral/old-plan.md".'),
+        path: z.string().describe('Path of the memory to delete, e.g. "peripheral/example_memory.md".'),
       },
       annotations: { destructiveHint: true },
     },
@@ -396,7 +368,7 @@ function createMcpServer(
             `Still linked from: ${result.stillLinkedFrom.join(", ")}. Fix each with modify(): point the link at the memory it now means, or remove it.`,
           );
         }
-        return reply(lines.join("\n"), extra);
+        return reply(lines.join("\n"));
       } catch (err) {
         return failure(err);
       }
@@ -408,9 +380,8 @@ function createMcpServer(
     {
       title: "Move",
       description:
-        ONLY_MEMORY +
         "Move one memory to a new place, for example into a subfolder with related memories. " +
-        "firefly updates both folders' INDEX.md files, creates the folder if it is new, and rewrites [[links]] to the memory. " +
+        "firefly updates both folders' lists, creates the folder if it is new, and rewrites [[links]] to the memory. " +
         "Give `to` as a folder to keep the file's name, or as a full path ending in .md to rename it too.",
       inputSchema: {
         from: z.string().describe('Path of the memory to move, e.g. "peripheral/example_memory.md".'),
@@ -434,7 +405,7 @@ function createMcpServer(
         const lines = [`Moved ${result.from} → ${result.to}.`];
         for (const added of result.indexLines) lines.push(`Added to ${added.index}: ${added.line}`);
         if (result.relinked.length) lines.push(`Links updated in: ${result.relinked.join(", ")}.`);
-        return reply(lines.join("\n"), extra, indexNotes(result.touched));
+        return reply(lines.join("\n"), indexNotes(result.touched));
       } catch (err) {
         try {
           watcher.cancelRemoval(readMemory(root, from).path);
@@ -451,8 +422,7 @@ function createMcpServer(
     {
       title: "Search",
       description:
-        ONLY_MEMORY +
-        "Find memories by the words in them. Use it when the indexes do not lead to what you need. " +
+        "Find memories by the words in them. Use it when the lists do not lead to what you need. " +
         "Returns the paths of the memories that match, best first, each with its matching line. Then enlighten() the one you need.",
       inputSchema: {
         query: z.string().describe('A few words to look for, e.g. "deploy schedule".'),
@@ -467,18 +437,14 @@ function createMcpServer(
         if (hits.length === 0) {
           // Searching again is what an agent does next unless it is told the other way in.
           return reply(
-            `No memory mentions "${asked}". Do not search again. Walk the indexes: call enlighten("peripheral"), ` +
-              "then enlighten() the line closest to what you need, until you reach the memory.",
-            extra,
-            SAVE_HERE,
+            `No memory mentions "${asked}". Do not search again. If you have not looked through the lists, call enlighten("peripheral") ` +
+              "and then enlighten() the line closest to what you need. If you have, nothing is saved on this: say so, and do not guess.",
           );
         }
         return reply(
           `${hits.length} ${hits.length === 1 ? "memory mentions" : "memories mention"} "${asked}", best first:\n` +
             hits.map((hit) => `- ${hit.path}${hit.line ? ` — ${hit.line}` : ""}`).join("\n") +
             "\n\nenlighten() the one you need.",
-          extra,
-          SAVE_HERE,
         );
       } catch (err) {
         return failure(err);
@@ -491,10 +457,9 @@ function createMcpServer(
     {
       title: "Review",
       description:
-        ONLY_MEMORY +
-        "Look over the whole memory in one call, to tidy it. Returns every folder with what its index lists. " +
+        "Look over the whole memory in one call, to tidy it. Returns every folder with what its list holds. " +
         "Use it when firefly says a review is due, or when the memory feels disorganised: then group memories that naturally belong together with move(). " +
-        "It also lists any memory or index that has grown too long, so you can split the memory into chunks or give the index subfolders.",
+        "It also names any memory or list that has grown too long, so you can split the memory into chunks or give the folder subfolders.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -508,47 +473,10 @@ function createMcpServer(
             "How to review:\n" +
             '1. Three or more memories about the same thing: move() them into a subfolder, e.g. move("peripheral/example_memory.md", "peripheral/example_folder").\n' +
             "2. Split each long memory by topic into separate memories in the same folder.\n" +
-            "3. For each long index, move that folder's memories into subfolders.\n" +
+            "3. For each long list, move that folder's memories into subfolders.\n" +
             "4. Fix each broken link with modify(): point it at the memory it now means, or remove it.\n" +
             "5. Merge duplicates and delete what is obsolete.\n" +
             "Leave unrelated memories where they are. If nothing needs sorting, do nothing.",
-          extra,
-        );
-      } catch (err) {
-        return failure(err);
-      }
-    },
-  );
-
-  server.registerTool(
-    "link",
-    {
-      title: "Link",
-      description:
-        ONLY_MEMORY +
-        'Connect two related memories: adds a [[link]] to `to` inside `from`, under a "## Related" heading. ' +
-        "Does nothing if the link is already there.",
-      inputSchema: {
-        from: z.string().describe("Path of the memory that should point to the other."),
-        to: z.string().describe("Path of the memory being pointed to."),
-      },
-    },
-    async ({ from, to }, extra) => {
-      try {
-        const result = rewind.keep(
-          who(extra),
-          () => linkMemory(root, from, to),
-          (r) => `link ${r.from} → ${r.to}`,
-        );
-        if (result.added) {
-          watcher.markOwn([result.from]);
-          sessions.link(sessionOf(extra), result.from, result.to);
-        }
-        return reply(
-          result.added
-            ? `Linked ${result.from} → ${result.to} (added "${result.line}" under ## Related).`
-            : `${result.from} already links to ${result.to}. Nothing changed.`,
-          extra,
         );
       } catch (err) {
         return failure(err);
@@ -566,10 +494,9 @@ function createMcpServer(
     {
       title: "Rewind",
       description:
-        ONLY_MEMORY +
-        `Take back recent changes to the memory. firefly keeps the last ${KEPT} changes made through it (each write, modify, delete, move or link, by any agent or by the user on the map), with every file as it was before. ` +
+        `Take back recent changes to the memory. firefly keeps the last ${KEPT} changes made through it (each write, modify, delete or move, by any agent or by the user on the map), with every file as it was before. ` +
         "Call it with no steps to see those changes, newest first. Call it with steps to take back that many, newest first: the files they touched go back to how they were. " +
-        "Use it when a change went wrong, such as a split that lost something or a memory deleted by mistake, or when the user asks to undo. A rewind cannot itself be rewound, so look at the list first.",
+        "Use it when a change went wrong, such as an edit that lost something or a memory deleted by mistake, or when the user asks to undo. A rewind cannot itself be rewound, so look at the list first.",
       inputSchema: {
         steps: z
           .number()
@@ -585,12 +512,11 @@ function createMcpServer(
       try {
         if (steps === undefined) {
           const kept = rewind.list();
-          if (kept.length === 0) return reply(`There is nothing to rewind. firefly keeps the last ${KEPT} changes made to the memory.`, extra);
+          if (kept.length === 0) return reply(`There is nothing to rewind. firefly keeps the last ${KEPT} changes made to the memory.`);
           const lines = kept.map((change, i) => `${i + 1}. ${change.ts} · ${change.by} · ${change.what} (${filesOf(change)})`);
           return reply(
             `Changes that can be rewound, newest first:\n${lines.join("\n")}\n\n` +
               "rewind({ steps: n }) takes back the first n of these. A change in the middle cannot be taken back on its own.",
-            extra,
           );
         }
         const result = takeBack(rewind, watcher, steps);
@@ -600,95 +526,7 @@ function createMcpServer(
         if (result.restored.length) lines.push(`Put back as it was: ${result.restored.join(", ")}.`);
         if (result.removed.length) lines.push(`Taken away again (it did not exist before): ${result.removed.join(", ")}.`);
         lines.push("Enlighten a memory again before you rely on what it says.");
-        return reply(lines.join("\n"), extra);
-      } catch (err) {
-        return failure(err);
-      }
-    },
-  );
-
-  server.registerTool(
-    "list_fireflies",
-    {
-      title: "List fireflies",
-      description:
-        ONLY_MEMORY +
-        "List the fireflies on this device. Each firefly is a separate memory with its own address; you are connected to one of them and your other tools only reach that one. " +
-        "Use this when the user asks which fireflies exist, or before adding or deleting one.",
-      inputSchema: {},
-      annotations: { readOnlyHint: true },
-    },
-    async (_args, extra) => {
-      try {
-        const lines = fireflies.list().map(
-          (f) =>
-            `- ${f.name}${f.name === fireflies.here ? " (the one you are connected to)" : ""}${f.main ? " (the default; cannot be deleted)" : ""}: ` +
-            `${f.memories} ${f.memories === 1 ? "memory" : "memories"}, ${f.connected} connected, ${f.mcpUrl}`,
-        );
-        return reply(`fireflies on this device:\n${lines.join("\n")}`, extra);
-      } catch (err) {
-        return failure(err);
-      }
-    },
-  );
-
-  server.registerTool(
-    "add_firefly",
-    {
-      title: "Add a firefly",
-      description:
-        ONLY_MEMORY +
-        "Add a new firefly: a separate, empty memory with its own address, for an agent that should not share this one. " +
-        "Only do this when the user asks for it. It does not move you: you stay connected to your own firefly. " +
-        "Tell the user the new address, since they connect an agent to it themselves.",
-      inputSchema: {
-        name: z
-          .string()
-          .describe('A short name using letters, digits and hyphens, e.g. "research". It becomes part of the address.'),
-      },
-    },
-    async ({ name }, extra) => {
-      try {
-        const made = await fireflies.add(name, who(extra));
-        return reply(
-          `Added the firefly "${made.name}". It is empty and ready now.\nIts address for agents: ${made.mcpUrl}\n` +
-            "You are still connected to your own firefly. Give the user that address so they can connect an agent to it.",
-          extra,
-        );
-      } catch (err) {
-        return failure(err);
-      }
-    },
-  );
-
-  server.registerTool(
-    "delete_firefly",
-    {
-      title: "Delete a firefly",
-      description:
-        ONLY_MEMORY +
-        "Delete a whole firefly: every memory in it, its activity log and its trash. Agents connected to it are disconnected. " +
-        "Only do this when the user asks for that firefly by name to be deleted; never on your own judgment. " +
-        'The default firefly, "firefly", can never be deleted, and you cannot delete the one you are connected to. ' +
-        "The folder is moved to firefly's trash rather than destroyed, so the user can restore it by hand.",
-      inputSchema: {
-        name: z.string().describe("The name of the firefly to delete, exactly as list_fireflies shows it."),
-      },
-      annotations: { destructiveHint: true },
-    },
-    async ({ name }, extra) => {
-      try {
-        if (String(name).trim().toLowerCase() === fireflies.here && fireflies.here !== MAIN) {
-          return failure(
-            `You are connected to "${fireflies.here}", so you cannot delete it: it is the memory you are using. ` +
-              "The user can delete it from the map or the terminal.",
-          );
-        }
-        const gone = await fireflies.remove(name, who(extra));
-        return reply(
-          `Deleted the firefly "${gone.name}". Its folder was moved to the trash, where the user can restore it by hand: ${gone.trashedTo}`,
-          extra,
-        );
+        return reply(lines.join("\n"));
       } catch (err) {
         return failure(err);
       }
@@ -927,12 +765,7 @@ export async function startServer(opts: {
         if (!away.delete(id) && !shuttingDown) space.sessions.end(id);
         owner.delete(id);
       };
-      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, space.rewind, {
-        here: space.name,
-        list: () => [...spaces.values()].map(describe),
-        add: addFirefly,
-        remove: removeFirefly,
-      });
+      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, space.rewind);
       // Once the agent has introduced itself, the session exists (all dim).
       mcp.server.oninitialized = () => {
         if (transport.sessionId) {
@@ -1143,8 +976,13 @@ export async function startServer(opts: {
       const { root, watcher, sessions, rewind } = spaceOf(res);
       const { path: target, content } = (req.body ?? {}) as { path?: unknown; content?: unknown };
       const existing = readMemory(root, target); // editing, not creating: the file must exist
-      const result = rewind.keep(USER, () => writeMemory(root, existing.path, content), (r) => `modify ${r.path}`);
-      watcher.markOwn(result.touched);
+      // Saving a memory as it already is changes nothing, and is not a mistake.
+      if (content === existing.content) {
+        res.json({ path: existing.path, content: existing.content });
+        return;
+      }
+      const result = rewind.keep(USER, () => modifyMemory(root, existing.path, content), (r) => `modify ${r.path}`);
+      watcher.markOwn([result.path]);
       sessions.modify(null, result.path);
       res.json({ path: result.path, content: result.content });
     } catch (err) {

@@ -103,7 +103,7 @@ export function App() {
   }, []);
 
   // What the shown session has read, and when. A read lights the whole path to the memory, from
-  // INDEX down, so nothing is ever lit without what leads to it, and the path fades as one.
+  // core down, so nothing is ever lit without what leads to it, and the path fades as one.
   const reading = useMemo(() => {
     const parentOf = new Map<string, string>();
     const linked = new Set<string>();
@@ -111,7 +111,7 @@ export function App() {
       if (edge.type === "hierarchy") parentOf.set(edge.target, edge.source);
       else linked.add(`${edge.source}\n${edge.target}`);
     }
-    /** INDEX, then each folder on the way down, then the memory itself. */
+    /** Core, then each folder on the way down, then the memory itself. */
     const pathTo = (id: string) => {
       const chain = [id];
       const seen = new Set(chain);

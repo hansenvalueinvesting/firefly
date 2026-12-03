@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { buildGraph, type Graph } from "./graph.js";
-import { INDEX } from "./memory.js";
+import { CORE } from "./memory.js";
 
 /**
  * Everything that happens to the memory is one event. Events are appended as
@@ -90,14 +90,14 @@ interface Session {
 /**
  * Where did the agent come from? The most recently lit node that either
  * contains the target (its folder's INDEX) or links to it. With nothing lit
- * that leads there, the path starts at the root INDEX.md.
+ * that leads there, the path starts at core, which every session holds.
  */
 export function inferFrom(
   lit: ReadonlyMap<string, number>,
   target: string,
   graph: Graph,
 ): string | undefined {
-  if (target === INDEX) return undefined;
+  if (target === CORE) return undefined;
   let best: string | undefined;
   let bestSeen = -1;
   for (const edge of graph.edges) {
@@ -108,7 +108,7 @@ export function inferFrom(
       bestSeen = seen;
     }
   }
-  return best ?? INDEX;
+  return best ?? CORE;
 }
 
 // ------------------------------------------------------- the markdown log

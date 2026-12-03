@@ -87,7 +87,7 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     for (const node of next.values()) {
       if (node.x !== undefined) continue;
       if (node.root) {
-        // INDEX is the centre of the map; CORE sits right beside it.
+        // Core is the centre of the map.
         Object.assign(node, { x: 0, y: 0, fx: 0, fy: 0 });
       } else if (node.kind === "core") {
         Object.assign(node, { x: 44, y: -26, fx: 44, fy: -26 });

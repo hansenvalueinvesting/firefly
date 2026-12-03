@@ -13,7 +13,7 @@ interface FileView {
 const OPEN = "#open:";
 const MISSING = "#missing";
 /** The memory's skeleton: these can be changed but never deleted. */
-const PERMANENT = new Set(["INDEX.md", "CORE.md", "peripheral/INDEX.md"]);
+const PERMANENT = new Set(["CORE.md", "peripheral/INDEX.md"]);
 
 /** Turn [[links]] into ordinary markdown links the reader can make clickable. Code is left alone. */
 function withLinks(markdown: string, links: FileView["links"]): string {

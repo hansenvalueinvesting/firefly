@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
  * firefly's on-disk layout.
  *
  *   <home>/                 the app's own folder (default ~/.firefly, or --dir)
- *   ├── memory/             the memory: INDEX.md, CORE.md, peripheral/
+ *   ├── memory/             the memory: CORE.md and peripheral/
  *   ├── activity-log.md     everything that has happened; the app's, not memory
  *   └── fireflies/<name>/   any further fireflies, each with its own memory/,
  *                           activity-log.md, review.json and trash/
@@ -20,7 +20,11 @@ export const CORE = "CORE.md";
 /** The folder every other memory lives in. */
 export const PERIPHERAL_INDEX = "peripheral/INDEX.md";
 /** The memory's skeleton: these can be changed but never deleted. */
-export const PERMANENT: ReadonlySet<string> = new Set([INDEX, CORE, PERIPHERAL_INDEX]);
+export const PERMANENT: ReadonlySet<string> = new Set([CORE, PERIPHERAL_INDEX]);
+/** In core as an agent reads it, everything under this heading is the firefly's own; everything above it is firefly's. */
+export const CORE_HEADING = "## Standing rules and facts";
+/** What an agent sees under that heading while core holds nothing of its own. */
+export const CORE_EMPTY = "Nothing saved yet.";
 
 export class MemoryPathError extends Error {
   constructor(message: string) {
@@ -203,7 +207,8 @@ export interface ResolvedPath {
 
 /**
  * Turn a tool-supplied path into a safe file inside the memory root.
- * A folder path resolves to that folder's INDEX.md when `allowFolder` is set.
+ * A folder path resolves to that folder's INDEX.md when `allowFolder` is set;
+ * the top of the memory resolves to peripheral's, since the top has no index.
  * Anything that is not markdown, or that escapes the root (including through
  * a symlink), is rejected.
  */
@@ -226,7 +231,17 @@ export function resolvePath(
         `Memory files are markdown. Use a path ending in .md: "${String(input)}"`,
       );
     }
-    fileRel = rel === "" ? INDEX : `${rel}/${INDEX}`;
+    fileRel = rel === "" ? PERIPHERAL_INDEX : `${rel}/${INDEX}`;
+    viaFolder = true;
+  }
+  // Core is one file, however its name is typed.
+  if (fileRel.toLowerCase() === CORE.toLowerCase()) fileRel = CORE;
+  // There is no index at the top of a memory: the first list is peripheral's.
+  if (fileRel === INDEX) {
+    if (!opts.allowFolder) {
+      throw new MemoryPathError('There is no INDEX.md at the top of the memory. Memories go in "peripheral/".');
+    }
+    fileRel = PERIPHERAL_INDEX;
     viaFolder = true;
   }
 
@@ -377,11 +392,16 @@ export interface InitResult {
   memory: string;
   created: string[];
   kept: string[];
+  /** Where an INDEX.md from the top of an older memory was moved, if there was one. */
+  retired?: string;
 }
 
 /**
  * Create the app folder with starter memory. Safe to run again: files that
  * already exist are never overwritten.
+ *
+ * Memories made before 0.3.0 had an INDEX.md at the top. Nothing reads it any
+ * more, so it is moved to the trash, where it can be looked at or put back.
  */
 export function initMemory(
   home: string,
@@ -409,7 +429,17 @@ export function initMemory(
   };
 
   copy(templates, root, "");
-  return { home, memory: root, created: created.sort(), kept: kept.sort() };
+
+  let retired: string | undefined;
+  const oldIndex = path.join(root, INDEX);
+  if (fs.existsSync(oldIndex) && fs.statSync(oldIndex).isFile()) {
+    const trash = trashDir(home);
+    fs.mkdirSync(trash, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    retired = path.join(trash, `${stamp}__${INDEX}`);
+    fs.renameSync(oldIndex, retired);
+  }
+  return { home, memory: root, created: created.sort(), kept: kept.sort(), ...(retired ? { retired } : {}) };
 }
 
 // ------------------------------------------------------------ tool actions
@@ -581,6 +611,8 @@ export function writeMemory(
   const touched = new Set<string>();
 
   const appendToIndex = (indexRel: string, targetRel: string, text: string) => {
+    // The top of the memory has no index: core and peripheral are simply there.
+    if (indexRel === INDEX) return;
     const files = listFiles(root);
     const abs = absOf(root, indexRel);
     const current = fs.readFileSync(abs, "utf8");
@@ -599,7 +631,7 @@ export function writeMemory(
     const folder = folders.slice(0, depth).join("/");
     const indexRel = indexPathOf(folder);
     fs.mkdirSync(absOf(root, folder), { recursive: true });
-    if (indexRel !== target.rel && !fs.existsSync(absOf(root, indexRel))) {
+    if (folder && indexRel !== target.rel && !fs.existsSync(absOf(root, indexRel))) {
       fs.writeFileSync(absOf(root, indexRel), `# ${titleFor(folder)}\n\n`);
       touched.add(indexRel);
       if (folder) newFolders.push(folder);
@@ -689,37 +721,89 @@ export function trashDir(home: string): string {
 export interface ModifyResult {
   path: string;
   content: string;
+  /** The memory's text before the change. */
+  was: string;
 }
 
 /**
- * Change part of a memory: replace one exact piece of text with another.
- * The old text must appear exactly once, so the change lands where intended.
+ * Change a memory that exists: its whole text is replaced with the text given.
+ * For core, the text is the firefly's own part; firefly's block is never stored.
  */
-export function modifyMemory(root: string, input: unknown, oldText: unknown, newText: unknown): ModifyResult {
+export function modifyMemory(root: string, input: unknown, content: unknown): ModifyResult {
   const target = resolvePath(root, input, { allowFolder: true });
-  if (typeof oldText !== "string" || typeof newText !== "string") {
-    throw new MemoryInputError("Both the old text and the new text must be text.");
-  }
-  if (oldText === "") throw new MemoryInputError("The old text is empty. Give the exact text to replace.");
-  if (oldText === newText) throw new MemoryInputError("The old and new text are the same, so nothing would change.");
+  if (typeof content !== "string") throw new MemoryInputError("Content must be text.");
   if (!fs.existsSync(target.abs) || !fs.statSync(target.abs).isFile()) {
     throw new MemoryNotFoundError(target.rel, nearestPaths(target.rel, listFiles(root)));
   }
-  const current = fs.readFileSync(target.abs, "utf8");
-  const count = current.split(oldText).length - 1;
-  if (count === 0) {
+  const was = fs.readFileSync(target.abs, "utf8");
+  const next = target.rel === CORE ? ownCore(content) : content;
+  if (next === was) throw new MemoryInputError(`That is what "${target.rel}" already says, so nothing changed.`);
+  fs.writeFileSync(target.abs, next);
+  return { path: target.rel, content: next, was };
+}
+
+/**
+ * Make a new memory. A path that already holds one is refused: changing a
+ * memory is modify's job. A path outside peripheral is placed inside it, since
+ * that is where every memory but core lives.
+ */
+export function createMemory(root: string, input: unknown, content: unknown, summary?: string): WriteResult {
+  const rel = normalizePath(input);
+  const placed = rel.toLowerCase() === CORE.toLowerCase() || rel === "peripheral" || rel.startsWith("peripheral/") ? rel : `peripheral/${rel}`;
+  const target = resolvePath(root, placed);
+  if (fs.existsSync(target.abs)) {
     throw new MemoryInputError(
-      `That text is not in "${target.rel}". Enlighten the file and copy the text exactly, including spaces and line breaks.`,
+      `There is already a memory at "${target.rel}". To change it, call modify("${target.rel}", content) with its full new text.`,
     );
   }
-  if (count > 1) {
-    throw new MemoryInputError(
-      `That text appears ${count} times in "${target.rel}". Include more of the surrounding text so it matches one place only.`,
-    );
+  return writeMemory(root, target.rel, content, summary);
+}
+
+// --------------------------------------------------------------------- core
+
+/** The firefly's own part of core, from whatever an agent sent: firefly's block and the heading are dropped. */
+export function ownCore(content: string): string {
+  const at = content.lastIndexOf(CORE_HEADING);
+  let own = at === -1 ? content : content.slice(at + CORE_HEADING.length);
+  own = own.replace(/^\s+/, "");
+  if (own.trim() === CORE_EMPTY) return "";
+  return own === "" || own.endsWith("\n") ? own : `${own}\n`;
+}
+
+/** Core as an agent reads it: firefly's block, then the firefly's own standing rules and facts. */
+export function serveCore(root: string, block: string): string {
+  let own = "";
+  try {
+    own = fs.readFileSync(absOf(root, CORE), "utf8");
+  } catch {
+    // A memory with no core file yet has nothing of its own to add.
   }
-  const content = current.replace(oldText, () => newText);
-  fs.writeFileSync(target.abs, content);
-  return { path: target.rel, content };
+  // Older cores open with a "# Core" title, which the heading above now stands in for.
+  own = own.replace(/^\s*# Core[ \t]*\n/i, "").trim();
+  return `${block.trim()}\n\n${CORE_HEADING}\n\n${own || CORE_EMPTY}`;
+}
+
+/**
+ * A folder's list as an agent reads it: each line starts with the full path to
+ * call next, so the agent copies a path and never has to build one. A folder's
+ * path ends in "/", a memory's in ".md". The file on disk keeps its [[links]].
+ */
+export function renderIndex(root: string, content: string): string {
+  const files = listFiles(root);
+  let listed = 0;
+  const lines = content.split("\n").map((line) => {
+    const bullet = LINK_BULLET.exec(line);
+    if (!bullet) return line;
+    const resolved = resolveLink((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim(), files);
+    if (!resolved.ok) return line;
+    listed++;
+    const isFolder = baseName(resolved.path) === INDEX;
+    const shown = isFolder ? `${parentFolder(resolved.path)}/` : resolved.path;
+    const summary = (bullet[2] ?? "").replace(/\s+\(folder\)\s*$/, "");
+    return `${shown}${summary}`;
+  });
+  const text = lines.join("\n").trimEnd();
+  return listed ? text : `${text}\n\nThis list is empty: nothing is saved here yet.`;
 }
 
 export interface DeleteResult {
@@ -753,7 +837,7 @@ export function deleteMemory(root: string, input: unknown, trash: string): Delet
     throw new MemoryInputError(
       target.rel === PERIPHERAL_INDEX
         ? "The peripheral folder holds all other memories and cannot be deleted. Delete the memories inside it instead."
-        : `${target.rel} is part of every session and cannot be deleted. Change it instead.`,
+        : `${target.rel} is part of every session and cannot be deleted. Change it with modify() instead.`,
     );
   }
 
@@ -1037,7 +1121,7 @@ export function moveFolder(root: string, fromInput: unknown, toInput: unknown): 
 
   // The folder's line in its parent's index: taken out now, put into the new parent below.
   let summary = "";
-  const parentLines = fs.readFileSync(absOf(root, oldParentIndex), "utf8").split("\n");
+  const parentLines = (fs.existsSync(absOf(root, oldParentIndex)) ? fs.readFileSync(absOf(root, oldParentIndex), "utf8") : "").split("\n");
   const keptParentLines = parentLines.filter((line) => {
     const bullet = LINK_BULLET.exec(line);
     if (!bullet || targetOf((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim()) !== oldIndex) return true;
@@ -1201,13 +1285,15 @@ export function memoryOverview(root: string): string {
   const files = listFiles(root);
   const folders = foldersOf(files);
   const memories = files.filter((f) => baseName(f) !== INDEX);
-  const out: string[] = [`${memories.length} memories in ${folders.length} ${folders.length === 1 ? "folder" : "folders"}.`, ""];
+  const real = folders.filter(Boolean);
+  const out: string[] = [`${memories.length} memories in ${real.length} ${real.length === 1 ? "folder" : "folders"}.`, ""];
 
-  for (const folder of folders) {
+  // The top holds only core, which has no list.
+  for (const folder of real) {
     const index = indexPathOf(folder);
     const inside = files.filter((f) => parentFolder(f) === folder && baseName(f) !== INDEX);
     const subfolders = folders.filter((f) => f && parentFolder(f) === folder);
-    out.push(`${folder ? `${folder}/` : "(top level)"} — ${inside.length + subfolders.length} things`);
+    out.push(`${folder}/ — ${inside.length + subfolders.length} things`);
 
     const listed = new Set<string>();
     if (files.includes(index)) {

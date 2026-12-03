@@ -2,6 +2,21 @@
 
 Every version of firefly, newest first. To move to the latest, run `npm run update` in the `firefly` folder and restart firefly.
 
+**0.3.0** — 3 December 2026.
+
+This version changes how agents use firefly. See "Updating from before 0.3.0" in the documentation.
+
+- A firefly is now described as what it is: an independent memory carrier. One firefly can serve many agents at once, or carry one agent's memory from session to session.
+- On connecting, an agent is sent core and nothing else. After that firefly only answers. Agents no longer load anything before each reply, and firefly no longer adds reminders to its replies.
+- Core has two parts. The first is firefly's own block: what firefly is, how to find a memory and how to save one. It is the same in every firefly and is not stored in the memory folder. The second is the firefly's own standing rules and facts, kept in `CORE.md`.
+- There is no `INDEX.md` at the top of a memory. An agent starts from the list in `peripheral`. When firefly starts, it moves an older memory's top-level `INDEX.md` to the trash. Everything else is kept.
+- A folder's list shows each line as the full path to read next. A folder's path ends in `/` and a memory's in `.md`, so an agent copies a path and never builds one.
+- `write` only makes new memories. A path that already holds one is refused, and firefly points to `modify`. A path outside `peripheral` is placed inside it.
+- `modify` changes a memory in any way: it takes the memory's full new text. It works on core too. Its reply gives the size before and after.
+- Agents have eight tools: `enlighten`, `write`, `modify`, `delete`, `move`, `search`, `review` and `rewind`. `link`, `list_fireflies`, `add_firefly` and `delete_firefly` are gone. Fireflies are added, renamed and deleted on the map or with a command.
+- On the map, core is where the memory begins, with `peripheral` below it.
+- The README now points to the documentation, which holds everything.
+
 **0.2.16** — 2 December 2026.
 
 - Agents walk the indexes to a memory instead of searching for it. In tests with a small local model on memories three and four folders deep, searches fell from 2.8 a question to 0.1, tool calls from 9.5 to 6.8, and failed calls from 1.7 to none.

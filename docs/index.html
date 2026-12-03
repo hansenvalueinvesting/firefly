@@ -180,7 +180,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.2.16</small>
+      <small class="version" data-version title="The current version of firefly">v0.3.0</small>
     </a>
     <nav aria-label="On this page">
       <a href="#how">How it works</a>
@@ -192,7 +192,7 @@
   </div>
 
   <canvas id="map" aria-hidden="true"></canvas>
-  <p class="sr">An animated map of an example memory. A light finds its way from the index, to the core memory, then down a path of folders to the one memory a task needs, leaving the rest of the memory dark.</p>
+  <p class="sr">An animated map of an example memory. A light finds its way from core, down a path of folders, to the one memory a task needs, leaving the rest of the memory dark.</p>
 
   <div class="wrap hero-copy" id="top">
     <div class="lede">
@@ -215,16 +215,15 @@
       <div class="layout">
         <div>
           <p>Agents forget when a session ends, and one agent cannot see what another learned. firefly keeps memory outside the agent, in one place that every session and every agent you connect reads from and saves to.</p>
-          <p>Memory is a tree of folders. Every folder has an index that says what is inside it in one line each. The agent reads the top index, then the core file, then walks down only the branch it needs, so each task reads a few short files however large the memory grows.</p>
+          <p>Each firefly is an independent memory carrier. It can serve many agents at once, or carry one agent's memory from session to session. When an agent connects, the firefly sends it core: how to use firefly, and the standing rules and facts it holds. Everything else is a tree of folders, each with a short list of what is inside. The agent walks down only the branch it needs, so each task reads a few short files however large the memory grows.</p>
           <p>As the memory grows, the agent reviews it from time to time and groups memories that belong together into folders, so there is always a short list to read and a path to follow.</p>
           <p>You can do everything the agent can. Click a memory on the map to read it, edit it, move it, or delete it. Deleted memories go to a trash folder, not into thin air, and the last 5 changes can be rewound.</p>
         </div>
         <pre class="tree" aria-label="The firefly folder">~/.firefly/
 ├── memory/
-│   ├── <b>INDEX.md</b>        <i>what is where; read first</i>
-│   ├── <b>CORE.md</b>         <i>the few facts every session needs</i>
+│   ├── <b>CORE.md</b>         <i>standing rules and facts; sent on connect</i>
 │   └── peripheral/     <i>everything else, one topic per file</i>
-│       ├── INDEX.md
+│       ├── INDEX.md    <i>the list of what is here</i>
 │       ├── example_folder/
 │       │   ├── INDEX.md
 │       │   └── example_memory.md
@@ -243,7 +242,7 @@
       <p>Each memory the agent reads lights up on a live map, with the path it took. Every save, change and delete is listed in an activity log, with the agent that made it. Click any memory to read, edit, move or delete it.</p>
 
       <figure>
-        <img src="screenshots/map.png" width="2880" height="1800" loading="lazy" alt="The firefly map in a browser. Memories appear as dots joined by lines. A trail of amber dots runs from INDEX to CORE to three memories, and an activity log lists each read.">
+        <img src="screenshots/map.png" width="2880" height="1800" loading="lazy" alt="The firefly map in a browser. Memories appear as dots joined by lines. A trail of amber dots runs from the top of the memory to three memories, and an activity log lists each read.">
       </figure>
 
       <ul class="claims">
@@ -311,8 +310,8 @@ npm install</code><button type="button">Copy</button></div>
   // An example memory. Positions are fractions of the stage, placed by hand.
   const N = (id, x, y, parent, folder) => ({ id, x, y, parent, folder: !!folder, at: -1e9 });
   const nodes = [
-    N("INDEX", .40, .47, null, true), N("CORE", .50, .35, "INDEX"),
-    N("peripheral", .46, .63, "INDEX", true),
+    N("CORE", .43, .40, null),
+    N("peripheral", .46, .63, "CORE", true),
     N("projects", .65, .55, "peripheral", true), N("atlas-app", .79, .41, "projects"),
     N("atlas-auth", .88, .58, "projects"), N("deploy-process", .76, .72, "projects"),
     N("people", .30, .78, "peripheral", true), N("team", .17, .88, "people"), N("clients", .37, .93, "people"),
@@ -322,7 +321,7 @@ npm install</code><button type="button">Copy</button></div>
   ];
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
   // The ids above only tell the nodes apart. What is shown is deliberately general.
-  const FIXED = new Set(["INDEX", "CORE", "peripheral"]);
+  const FIXED = new Set(["CORE", "peripheral"]);
   const labelOf = (n) => (FIXED.has(n.id) ? n.id : n.folder ? "example_folder" : "example_memory");
   const references = [["atlas-app", "atlas-auth"], ["atlas-auth", "outage"], ["launch", "atlas-app"], ["tooling", "deploy-process"], ["CORE", "atlas-app"]];
   // edge key "a>b" → when the light last travelled it
@@ -344,7 +343,7 @@ npm install</code><button type="button">Copy</button></div>
     scale = Math.max(0.72, Math.min(1.25, stage.w / 720));
   }
   const px = (n) => ({ x: stage.x + n.x * stage.w, y: stage.y + n.y * stage.h });
-  const radius = (n) => (n.id === "INDEX" ? 9 : n.id === "CORE" ? 7.5 : n.folder ? 6.5 : 5) * scale;
+  const radius = (n) => (n.id === "CORE" ? 9 : n.folder ? 6.5 : 5) * scale;
 
   // A memory glows when read, holds, then fades: the same behaviour as the real map, a little quicker.
   const HOLD = 3200, FADE = 2600;
@@ -422,15 +421,15 @@ npm install</code><button type="button">Copy</button></div>
   const pathTo = (id) => {
     const chain = [];
     for (let n = byId[id]; n; n = byId[n.parent]) chain.unshift(n.id);
-    // Every session opens with the index and then the core memory.
-    return chain.length > 1 && id !== "CORE" ? ["INDEX", "CORE", ...chain.slice(1)] : chain;
+    // Every path starts from core, which the agent is sent on connecting.
+    return chain;
   };
   let timers = [], reading = null;
   function walk(ids, stepMs) {
     timers.forEach(clearTimeout); timers = [];
     ids.forEach((id, i) => {
       timers.push(setTimeout(() => {
-        // A read lights the whole path to the memory, from INDEX down, and the path fades as one.
+        // A read lights the whole path to the memory, from core down, and the path fades as one.
         const now = performance.now();
         for (let n = byId[id]; n; n = byId[n.parent]) {
           n.at = now;

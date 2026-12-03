@@ -262,9 +262,6 @@ describe("several fireflies in one firefly", () => {
     expect(res.status).toBe(400);
     expect(((await res.json()) as any).error).toContain("cannot be deleted");
     expect(() => trashFirefly(home, "firefly")).toThrow(FireflyNameError);
-    const tool = await call(agent, "delete_firefly", { name: "firefly" });
-    expect(tool.isError).toBe(true);
-    expect(tool.text).toContain("cannot be deleted");
 
     expect((await call(agent, "enlighten", { path: "peripheral/safe.md" })).text).toContain("safe");
     expect((await remove("nobody")).status).toBe(404);
@@ -272,37 +269,10 @@ describe("several fireflies in one firefly", () => {
     expect(fs.existsSync(path.join(home, "memory", "CORE.md"))).toBe(true);
   });
 
-  it("lets an agent list, add and delete fireflies", async () => {
+  it("gives an agent no tools for managing fireflies: those belong to the person, on the map", async () => {
     const agent = await connect(server.mcpUrl, "jinx");
-    const changes: string[] = [];
-    server.onFireflies((change, name, by) => changes.push(`${change} ${name} by ${by.replace(/ \w{4}$/, "")}`));
-
-    const added = await call(agent, "add_firefly", { name: "Research" });
-    expect(added.isError).toBe(false);
-    expect(added.text).toContain(`${server.url}/mcp/research`);
-    expect((await call(agent, "add_firefly", { name: "research" })).isError).toBe(true);
-    expect((await call(agent, "add_firefly", { name: "../x" })).isError).toBe(true);
-
-    const listed = await call(agent, "list_fireflies", {});
-    expect(listed.text).toContain("- firefly (the one you are connected to) (the default; cannot be deleted)");
-    expect(listed.text).toContain("- research: 1 memory, 0 connected");
-
-    // The new one is a real, separate firefly, and the agent stays in its own.
-    const other = await connect(`${server.url}/mcp/research`, "researcher");
-    await call(other, "write", { path: "peripheral/r.md", content: "r\n", summary: "R" });
-    expect((await call(agent, "enlighten", { path: "peripheral/r.md" })).isError).toBe(true);
-
-    // An agent cannot delete the firefly it is using.
-    const own = await call(other, "delete_firefly", { name: "research" });
-    expect(own.isError).toBe(true);
-    expect(own.text).toContain("you cannot delete it");
-
-    const gone = await call(agent, "delete_firefly", { name: "research" });
-    expect(gone.isError).toBe(false);
-    expect(gone.text).toContain(path.join(home, "trash", "fireflies"));
-    expect((await call(agent, "delete_firefly", { name: "research" })).isError).toBe(true);
-    expect(server.fireflies().map((f) => f.name)).toEqual(["firefly"]);
-    expect(changes).toEqual(["added research by jinx", "deleted research by jinx"]);
+    const names = (await agent.listTools()).tools.map((t) => t.name);
+    expect(names.some((n) => n.includes("firefly") || n.includes("fireflies"))).toBe(false);
   });
 
   it("serves them all again after a restart", async () => {

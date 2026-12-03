@@ -39,9 +39,8 @@ describe("trail inference", () => {
   });
 
   it("starts at the root with no origin, then follows the hierarchy down", () => {
-    expect(sessions.enlighten("a", "INDEX.md").from).toBeUndefined();
-    expect(sessions.enlighten("a", "CORE.md").from).toBe("INDEX.md");
-    expect(sessions.enlighten("a", "peripheral/INDEX.md").from).toBe("INDEX.md");
+    expect(sessions.enlighten("a", "CORE.md").from).toBeUndefined();
+    expect(sessions.enlighten("a", "peripheral/INDEX.md").from).toBe("CORE.md");
     expect(sessions.enlighten("a", "peripheral/auth-system.md").from).toBe("peripheral/INDEX.md");
   });
 
@@ -61,8 +60,8 @@ describe("trail inference", () => {
     );
   });
 
-  it("falls back to the root INDEX when nothing lit leads there", () => {
-    expect(sessions.enlighten("a", "peripheral/events/2026-launch.md").from).toBe("INDEX.md");
+  it("falls back to core when nothing lit leads there", () => {
+    expect(sessions.enlighten("a", "peripheral/events/2026-launch.md").from).toBe("CORE.md");
   });
 
   it("sees links added during the session", () => {
@@ -76,15 +75,15 @@ describe("session state", () => {
   it("keeps lit nodes and trails separate per session", () => {
     const sessions = new Sessions(logFile(home), root);
     sessions.start("a", "claude-code");
-    sessions.enlighten("a", "INDEX.md");
     sessions.enlighten("a", "CORE.md");
+    sessions.enlighten("a", "peripheral/INDEX.md");
     sessions.start("b", "other-agent");
 
     expect(sessions.state("a")).toMatchObject({
       client: "claude-code",
-      lit: ["INDEX.md", "CORE.md"],
-      latest: "CORE.md",
-      trail: [{ from: "INDEX.md", to: "CORE.md" }],
+      lit: ["CORE.md", "peripheral/INDEX.md"],
+      latest: "peripheral/INDEX.md",
+      trail: [{ from: "CORE.md", to: "peripheral/INDEX.md" }],
     });
     // A new session starts with everything dim.
     expect(sessions.state("b")).toMatchObject({ lit: [], latest: null, trail: [] });
@@ -106,7 +105,7 @@ describe("session state", () => {
   it("persists to a markdown log beside the memory folder and survives a restart", () => {
     const first = new Sessions(logFile(home), root);
     first.start("a", "claude-code");
-    first.enlighten("a", "INDEX.md");
+    first.enlighten("a", "CORE.md");
     first.enlighten("a", "peripheral/INDEX.md");
     first.write("a", "peripheral/x.md", true, ["peripheral/INDEX.md"]);
     first.link("a", "CORE.md", "peripheral/x.md");
@@ -118,7 +117,7 @@ describe("session state", () => {
     expect(text.startsWith("# firefly activity log")).toBe(true);
     expect(text).toContain("| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |");
     const rows = text.trim().split("\n").slice(-6);
-    expect(rows[2]).toMatch(/^\| \S+ \| a \| claude-code \| enlighten \| peripheral\/INDEX\.md \| INDEX\.md \|  \|  \|  \|$/);
+    expect(rows[2]).toMatch(/^\| \S+ \| a \| claude-code \| enlighten \| peripheral\/INDEX\.md \| CORE\.md \|  \|  \|  \|$/);
     expect(rows[3]).toContain("| write | peripheral/x.md |  |  | new | peripheral/INDEX.md |");
     expect(rows[5]).toContain("| outside firefly |  | external-edit | CORE.md |  |  | changed |");
 
@@ -240,11 +239,11 @@ describe("server: sessions and the file watcher", () => {
   it("records each agent's tool calls under its own session", async () => {
     const one = await connect("agent-one");
     const two = await connect("agent-two");
-    await one.callTool({ name: "enlighten", arguments: { path: "INDEX.md" } });
+    await one.callTool({ name: "enlighten", arguments: { path: "CORE.md" } });
     await one.callTool({ name: "enlighten", arguments: { path: "peripheral" } });
     await two.callTool({ name: "enlighten", arguments: { path: "CORE.md" } });
     await one.callTool({ name: "write", arguments: { path: "peripheral/notes.md", content: "n", summary: "notes" } });
-    await one.callTool({ name: "link", arguments: { from: "peripheral/notes.md", to: "CORE.md" } });
+    await one.callTool({ name: "modify", arguments: { path: "peripheral/notes.md", content: "n, and more" } });
     // Failed calls leave no trace.
     await one.callTool({ name: "enlighten", arguments: { path: "peripheral/nope.md" } });
 
@@ -255,15 +254,15 @@ describe("server: sessions and the file watcher", () => {
     expect(latest).toBe(idOne);
 
     const stateOne = await get(`/api/sessions/${idOne}`);
-    expect(stateOne.lit).toEqual(["INDEX.md", "peripheral/INDEX.md"]);
-    expect(stateOne.trail).toEqual([{ from: "INDEX.md", to: "peripheral/INDEX.md" }]);
-    expect(stateOne.log.map((e: any) => e.type)).toEqual(["session-start", "enlighten", "enlighten", "write", "link"]);
+    expect(stateOne.lit).toEqual(["CORE.md", "peripheral/INDEX.md"]);
+    expect(stateOne.trail).toEqual([{ from: "CORE.md", to: "peripheral/INDEX.md" }]);
+    expect(stateOne.log.map((e: any) => e.type)).toEqual(["session-start", "enlighten", "enlighten", "write", "modify"]);
     expect(stateOne.log[3]).toMatchObject({ path: "peripheral/notes.md", created: true, indexes: ["peripheral/INDEX.md"] });
-    expect(stateOne.log[4]).toMatchObject({ path: "peripheral/notes.md", to: "CORE.md" });
+    expect(stateOne.log[4]).toMatchObject({ path: "peripheral/notes.md" });
 
     const stateTwo = await get(`/api/sessions/${idTwo}`);
     expect(stateTwo.lit).toEqual(["CORE.md"]);
-    expect(stateTwo.trail).toEqual([{ from: "INDEX.md", to: "CORE.md" }]);
+    expect(stateTwo.trail).toEqual([]);
 
     expect((await get("/api/graph")).nodes.some((n: any) => n.id === "peripheral/notes.md")).toBe(true);
     expect((await fetch(`${server.url}/api/sessions/nope`)).status).toBe(404);
@@ -271,10 +270,10 @@ describe("server: sessions and the file watcher", () => {
     // The aggregate log has every session's events, in order, each naming its session.
     const all = (await get("/api/events")).events;
     expect(all.map((e: any) => e.type)).toEqual([
-      "session-start", "session-start", "enlighten", "enlighten", "enlighten", "write", "link",
+      "session-start", "session-start", "enlighten", "enlighten", "enlighten", "write", "modify",
     ]);
     expect(all.filter((e: any) => e.session === idTwo).map((e: any) => e.path)).toEqual([undefined, "CORE.md"]);
-    expect((await get("/api/events?limit=2")).events.map((e: any) => e.type)).toEqual(["write", "link"]);
+    expect((await get("/api/events?limit=2")).events.map((e: any) => e.type)).toEqual(["write", "modify"]);
 
     await one.close();
     await two.close();
@@ -291,7 +290,7 @@ describe("server: sessions and the file watcher", () => {
     const stays = await connect("stays");
     const leaves = await connect("leaves");
     const goodbye = await connect("says-goodbye");
-    await stays.callTool({ name: "enlighten", arguments: { path: "INDEX.md" } });
+    await stays.callTool({ name: "enlighten", arguments: { path: "peripheral/INDEX.md" } });
     expect(await connectedIds()).toEqual(["leaves", "says-goodbye", "stays"]);
 
     // One agent ends its session properly; another just drops its connection.
@@ -321,7 +320,7 @@ describe("server: sessions and the file watcher", () => {
     await back.connect(transport);
     await back.callTool({ name: "enlighten", arguments: { path: "peripheral" } });
     expect(await connectedIds()).toEqual(["stays"]);
-    expect((await get(`/api/sessions/${id}`)).lit).toEqual(["INDEX.md", "CORE.md", "peripheral/INDEX.md"]);
+    expect((await get(`/api/sessions/${id}`)).lit).toEqual(["CORE.md", "peripheral/INDEX.md"]);
     await back.close();
   });
 
@@ -333,11 +332,11 @@ describe("server: sessions and the file watcher", () => {
     await new Promise((resolve, reject) => socket.once("open", resolve).once("error", reject));
 
     const agent = await connect("agent");
-    await agent.callTool({ name: "enlighten", arguments: { path: "INDEX.md" } });
     await agent.callTool({ name: "enlighten", arguments: { path: "CORE.md" } });
+    await agent.callTool({ name: "enlighten", arguments: { path: "peripheral" } });
     await until(() => received.length >= 3);
     expect(received.map((e) => e.type)).toEqual(["session-start", "enlighten", "enlighten"]);
-    expect(received[2]).toMatchObject({ path: "CORE.md", from: "INDEX.md" });
+    expect(received[2]).toMatchObject({ path: "peripheral/INDEX.md", from: "CORE.md" });
     socket.close();
     await agent.close();
 
@@ -357,7 +356,7 @@ describe("server: sessions and the file watcher", () => {
   it("logs a direct edit as external-edit, but not firefly's own writes", async () => {
     const agent = await connect("agent");
     await agent.callTool({ name: "write", arguments: { path: "peripheral/tool-made.md", content: "t", summary: "by tool" } });
-    await agent.callTool({ name: "link", arguments: { from: "peripheral/tool-made.md", to: "CORE.md" } });
+    await agent.callTool({ name: "modify", arguments: { path: "peripheral/tool-made.md", content: "changed by a tool" } });
     await pause(600);
     expect(seen.filter((e) => e.type === "external-edit")).toEqual([]);
 

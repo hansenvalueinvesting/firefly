@@ -41,7 +41,7 @@ afterEach(() => {
 
 describe("init", () => {
   it("creates the starter memory inside the app folder", () => {
-    expect(listFiles(root)).toEqual(["CORE.md", "INDEX.md", "peripheral/INDEX.md"]);
+    expect(listFiles(root)).toEqual(["CORE.md", "peripheral/INDEX.md"]);
     // The app folder holds only the memory; nothing else lives inside memory/.
     expect(fs.readdirSync(home)).toEqual(["memory"]);
   });
@@ -49,15 +49,15 @@ describe("init", () => {
   it("leaves hidden system files out of a new memory", () => {
     const templates = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-templates-"));
     fs.mkdirSync(path.join(templates, "peripheral"));
-    fs.writeFileSync(path.join(templates, "INDEX.md"), "# Index\n");
+    fs.writeFileSync(path.join(templates, "CORE.md"), "Nothing saved yet.\n");
     fs.writeFileSync(path.join(templates, ".DS_Store"), "junk");
     fs.writeFileSync(path.join(templates, "peripheral", "INDEX.md"), "# Peripheral\n");
     fs.writeFileSync(path.join(templates, "peripheral", ".DS_Store"), "junk");
     const fresh = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-fresh-"));
     try {
       const result = initMemory(fresh, templates);
-      expect(result.created).toEqual(["INDEX.md", "peripheral/INDEX.md"]);
-      expect(fs.readdirSync(memoryRoot(fresh)).sort()).toEqual(["INDEX.md", "peripheral"]);
+      expect(result.created).toEqual(["CORE.md", "peripheral/INDEX.md"]);
+      expect(fs.readdirSync(memoryRoot(fresh)).sort()).toEqual(["CORE.md", "peripheral"]);
       expect(fs.readdirSync(path.join(memoryRoot(fresh), "peripheral"))).toEqual(["INDEX.md"]);
     } finally {
       fs.rmSync(templates, { recursive: true, force: true });
@@ -71,6 +71,16 @@ describe("init", () => {
     expect(again.created).toEqual([]);
     expect(again.kept).toContain("CORE.md");
     expect(fs.readFileSync(path.join(root, "CORE.md"), "utf8")).toBe("my facts");
+  });
+
+  it("retires the top-level INDEX.md of an older memory to the trash, losing nothing", () => {
+    put("INDEX.md", "# Index\n\n- [[peripheral]] — everything else\n");
+    const again = initMemory(home);
+    expect(again.retired).toBeTruthy();
+    expect(listFiles(root)).toEqual(["CORE.md", "peripheral/INDEX.md"]);
+    const kept = fs.readdirSync(path.join(home, "trash")).filter((f) => f.endsWith("__INDEX.md"));
+    expect(kept).toHaveLength(1);
+    expect(fs.readFileSync(path.join(home, "trash", kept[0]!), "utf8")).toContain("[[peripheral]]");
   });
 });
 
@@ -124,7 +134,11 @@ describe("path rejection", () => {
       viaFolder: true,
     });
     expect(resolvePath(root, "peripheral/", { allowFolder: true }).rel).toBe("peripheral/INDEX.md");
-    expect(resolvePath(root, "", { allowFolder: true }).rel).toBe("INDEX.md");
+    // There is no list above peripheral: the top of the memory, and the old INDEX.md, both lead to it.
+    expect(resolvePath(root, "", { allowFolder: true }).rel).toBe("peripheral/INDEX.md");
+    expect(resolvePath(root, "INDEX.md", { allowFolder: true }).rel).toBe("peripheral/INDEX.md");
+    expect(() => resolvePath(root, "INDEX.md")).toThrow(MemoryPathError);
+    expect(resolvePath(root, "core.md").rel).toBe("CORE.md");
     expect(() => resolvePath(root, "peripheral")).toThrow(MemoryPathError);
   });
 });
@@ -216,16 +230,14 @@ describe("graph", () => {
       "core:CORE.md",
       "file:peripheral/auth-system.md",
       "file:peripheral/events/2026-launch.md",
-      "folder:INDEX.md",
       "folder:peripheral/INDEX.md",
       "folder:peripheral/events/INDEX.md",
     ]);
-    expect(graph.nodes.find((n) => n.id === "INDEX.md")?.root).toBe(true);
+    expect(graph.nodes.find((n) => n.id === "CORE.md")?.root).toBe(true);
 
     const edges = graph.edges.map((e) => `${e.type}: ${e.source} -> ${e.target}`).sort();
     expect(edges).toEqual([
-      "hierarchy: INDEX.md -> CORE.md",
-      "hierarchy: INDEX.md -> peripheral/INDEX.md",
+      "hierarchy: CORE.md -> peripheral/INDEX.md",
       "hierarchy: peripheral/INDEX.md -> peripheral/auth-system.md",
       "hierarchy: peripheral/INDEX.md -> peripheral/events/INDEX.md",
       "hierarchy: peripheral/events/INDEX.md -> peripheral/events/2026-launch.md",

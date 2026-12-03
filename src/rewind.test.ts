@@ -69,7 +69,7 @@ describe("rewind", () => {
     write("peripheral/a.md", "one", "a");
     const before = state();
     write("peripheral/a.md", "two");
-    rewind.keep("test", () => modifyMemory(root, "peripheral/a.md", "two", "three"), (r) => `modify ${r.path}`);
+    rewind.keep("test", () => modifyMemory(root, "peripheral/a.md", "three"), (r) => `modify ${r.path}`);
     write("peripheral/b.md", "new", "b");
     const result = rewind.undo(3);
     expect(result.undone.map((c) => c.what)).toEqual(["write peripheral/b.md", "modify peripheral/a.md", "write peripheral/a.md"]);
@@ -122,12 +122,12 @@ describe("rewind through the server", () => {
   it("lets an agent list its changes and take them back", async () => {
     expect((await call("rewind", {})).text).toContain("nothing to rewind");
     await call("write", { path: "peripheral/a.md", content: "the original", summary: "a" });
-    await call("write", { path: "peripheral/a.md", content: "a bad split" });
+    await call("modify", { path: "peripheral/a.md", content: "a bad split" });
     await call("delete", { path: "peripheral/a.md" });
 
     const listed = (await call("rewind", {})).text;
     expect(listed).toMatch(/1\. .*test-agent .* delete peripheral\/a\.md/);
-    expect(listed).toMatch(/2\. .*write peripheral\/a\.md \(1 file: peripheral\/a\.md changed\)/);
+    expect(listed).toMatch(/2\. .*modify peripheral\/a\.md \(1 file: peripheral\/a\.md changed\)/);
     expect(listed).toMatch(/3\. .*write peripheral\/a\.md \(new\)/);
 
     const undone = await call("rewind", { steps: 2 });
