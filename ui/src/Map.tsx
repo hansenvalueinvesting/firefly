@@ -228,8 +228,8 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     const over = hovered.current;
     const mine = over !== null && (source.id === over || target.id === over);
     // Hover is white; amber is kept for what firefly lights.
-    ctx.strokeStyle = mine ? rgba("#FFFFFF", 0.95) : rgba(DIM, reference ? (over ? 0.25 : 0.5) : 0.95);
-    ctx.lineWidth = mine ? (reference ? 1.1 : 1.3) : reference ? 0.5 : 0.9;
+    ctx.strokeStyle = mine ? rgba("#FFFFFF", 0.95) : reference ? rgba("#555562", over ? 0.35 : 0.8) : rgba(DIM, 0.95);
+    ctx.lineWidth = mine ? (reference ? 1.1 : 1.3) : reference ? 0.6 : 0.9;
     if (mine) {
       ctx.shadowColor = rgba("#FFFFFF", 0.9);
       ctx.shadowBlur = 6;
