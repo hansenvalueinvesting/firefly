@@ -10,4 +10,30 @@ visit firefly's documentation:
 
 **<https://hansenvalueinvesting.github.io/firefly/documentation.html>**
 
+## install
+
+You need [Node.js](https://nodejs.org) 20 or newer.
+
+1. Get firefly:
+
+   ```bash
+   npm install -g firefly-memory
+   ```
+
+2. Start it. firefly opens its map at `http://localhost:7077`; leave it running while you work.
+
+   ```bash
+   firefly
+   ```
+
+3. Connect your agent: add firefly as an MCP server of type HTTP at this address, then start a new session in the agent.
+
+   ```
+   http://localhost:7077/mcp/firefly
+   ```
+
+To update later, run `npm update -g firefly-memory` and restart firefly. Your memories are not touched.
+
+## licence
+
 firefly is released under the MIT licence; see [LICENSE](LICENSE).
