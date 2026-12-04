@@ -38,8 +38,9 @@ const repoUrl = () => {
 
 if (!fs.existsSync(path.join(root, ".git"))) {
   stop(
-    "This copy of firefly was not installed with git, so it cannot update itself.\n" +
-      "Download the latest version instead. Your memories are kept in a separate folder and will still be there.",
+    "This copy of firefly was not installed with git, so this command cannot update it.\n" +
+      "If you installed it from npm, update it with:\n\n  npm update -g firefly-memory\n\n" +
+      "Otherwise download the latest version. Your memories are kept in a separate folder and will still be there.",
   );
 }
 

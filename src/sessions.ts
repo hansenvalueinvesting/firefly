@@ -333,7 +333,10 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
 
   /** Sessions, most recently active first. */
   list(): SessionSummary[] {
+    // Newest first. Two sessions active in the same millisecond tie, and then the
+    // one that started later comes first.
     return [...this.sessions.values()]
+      .reverse()
       .map(summarise)
       .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
   }

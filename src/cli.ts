@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { parseArgs } from "node:util";
 import { installSkill } from "./connect.js";
 import { formatEvent, logHeader } from "./logline.js";
@@ -12,11 +14,18 @@ import {
   fireflyName,
   initMemory,
   listFireflies,
+  packageRoot,
   renameFirefly,
   resolveHome,
   trashFirefly,
 } from "./memory.js";
 import { DEFAULT_PORT, packageVersion, startServer } from "./server.js";
+
+// A copy cloned with git runs its commands as "npm start -- …" and updates with
+// "npm run update"; a copy installed from npm has the "firefly" command.
+const fromGit = fs.existsSync(path.join(packageRoot(), ".git"));
+const run = (args = ""): string => (fromGit ? `npm start${args ? ` -- ${args}` : ""}` : `firefly${args ? ` ${args}` : ""}`);
+const UPDATE = fromGit ? 'run "npm run update" in its folder' : 'run "npm update -g firefly-memory"';
 
 const HELP = `firefly — lighting the path onwards
 A memory any AI agent can plug into, with a live map of what it loads.
@@ -46,7 +55,7 @@ Every install starts with one firefly, named "firefly", at /mcp/firefly. Add mor
 with "firefly add <name>" or from the button at the top right of the map. Each is
 a separate memory at its own address, /mcp/<name>. Delete one the same two ways.
 
-To update firefly to the latest version, run "npm run update" in its folder.
+To update firefly to the latest version, ${UPDATE}.
 Your memories are kept separately and are not touched by an update.
 `;
 
@@ -148,7 +157,7 @@ async function runServe(home: string, port: number, open: boolean): Promise<numb
     for (const f of others) console.log(`  ${f.name.padEnd(width)}  ${f.mcpUrl}`);
     console.log("");
   }
-  console.log("Add another firefly: npm start -- add <name>  (or the button at the top right of the map)\n");
+  console.log(`Add another firefly: ${run("add <name>")}  (or the button at the top right of the map)\n`);
   console.log(`Connect your agent: add an HTTP MCP server at ${server.mcpUrl}`);
   console.log("(the button at the top right of the map has a config block to copy)\n");
   console.log(
@@ -187,7 +196,7 @@ async function runServe(home: string, port: number, open: boolean): Promise<numb
  */
 async function runAdd(home: string, port: number, asked: string | undefined): Promise<number> {
   if (!asked) {
-    console.error("Give the new firefly a name, for example: npm start -- add research");
+    console.error(`Give the new firefly a name, for example: ${run("add research")}`);
     return 1;
   }
   let name: string;
@@ -233,7 +242,7 @@ async function runAdd(home: string, port: number, asked: string | undefined): Pr
   }
   initMemory(home);
   initMemory(fireflyHome(home, name));
-  console.log(`Added "${name}". firefly is not running, so it will be ready when you start it: npm start\n`);
+  console.log(`Added "${name}". firefly is not running, so it will be ready when you start it: ${run()}\n`);
   console.log(`  MCP endpoint:  ${address}`);
   return 0;
 }
@@ -244,7 +253,7 @@ async function runAdd(home: string, port: number, asked: string | undefined): Pr
  */
 async function runDelete(home: string, port: number, asked: string | undefined): Promise<number> {
   if (!asked) {
-    console.error("Say which firefly to delete, for example: npm start -- delete research");
+    console.error(`Say which firefly to delete, for example: ${run("delete research")}`);
     return 1;
   }
   let name: string;
@@ -280,7 +289,7 @@ async function runDelete(home: string, port: number, asked: string | undefined):
     // would leave it serving a memory that is gone.
     console.error(
       `Something on port ${port} answered but could not delete "${name}". If firefly was running before an update, ` +
-        "restart it (Ctrl+C, then npm start) and try again.",
+        `restart it (Ctrl+C, then ${run()}) and try again.`,
     );
     return 1;
   } catch {
@@ -303,7 +312,7 @@ async function runRename(
   wanted: string | undefined,
 ): Promise<number> {
   if (!asked || !wanted) {
-    console.error("Give the firefly's name and its new name, for example: npm start -- rename research papers");
+    console.error(`Give the firefly's name and its new name, for example: ${run("rename research papers")}`);
     return 1;
   }
   let old: string;
@@ -340,7 +349,7 @@ async function runRename(
     }
     console.error(
       `Something on port ${port} answered but could not rename "${old}". If firefly was running before an update, ` +
-        "restart it (Ctrl+C, then npm start) and try again.",
+        `restart it (Ctrl+C, then ${run()}) and try again.`,
     );
     return 1;
   } catch {
@@ -361,7 +370,7 @@ function runList(home: string, port: number): number {
   const width = Math.max(...names.map((n) => n.length));
   console.log(`fireflies in ${home}:\n`);
   for (const name of names) console.log(`  ${name.padEnd(width)}  http://localhost:${port}/mcp/${name}`);
-  console.log("\nAdd another: npm start -- add <name>     Delete one: npm start -- delete <name>");
+  console.log(`\nAdd another: ${run("add <name>")}     Delete one: ${run("delete <name>")}`);
   return 0;
 }
 
