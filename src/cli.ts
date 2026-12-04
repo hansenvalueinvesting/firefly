@@ -21,11 +21,24 @@ import {
 } from "./memory.js";
 import { DEFAULT_PORT, packageVersion, startServer } from "./server.js";
 
-// A copy cloned with git runs its commands as "npm start -- …" and updates with
-// "npm run update"; a copy installed from npm has the "firefly" command.
-const fromGit = fs.existsSync(path.join(packageRoot(), ".git"));
-const run = (args = ""): string => (fromGit ? `npm start${args ? ` -- ${args}` : ""}` : `firefly${args ? ` ${args}` : ""}`);
-const UPDATE = fromGit ? 'run "npm run update" in its folder' : 'run "npm update -g firefly-memory"';
+// How firefly was installed decides the commands it shows:
+// - cloned with git: "npm start -- …", updated with "npm run update";
+// - installed into one folder with "npm i firefly-memory" (it sits in that folder's
+//   node_modules, next to its package.json): "npx firefly …", "npm update firefly-memory";
+// - installed with "npm install -g firefly-memory": "firefly …", "npm update -g firefly-memory".
+const root = packageRoot();
+const fromGit = fs.existsSync(path.join(root, ".git"));
+const inFolder =
+  !fromGit &&
+  path.basename(path.dirname(root)) === "node_modules" &&
+  fs.existsSync(path.join(root, "..", "..", "package.json"));
+const command = fromGit ? "npm start --" : inFolder ? "npx firefly" : "firefly";
+const run = (args = ""): string => (fromGit && !args ? "npm start" : `${command}${args ? ` ${args}` : ""}`);
+const UPDATE = fromGit
+  ? 'run "npm run update" in its folder'
+  : inFolder
+    ? 'run "npm update firefly-memory" in the folder it was installed in'
+    : 'run "npm update -g firefly-memory"';
 
 const HELP = `firefly — lighting the path onwards
 A memory any AI agent can plug into, with a live map of what it loads.

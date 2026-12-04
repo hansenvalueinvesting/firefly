@@ -220,6 +220,7 @@
       <ol class="steps">
         <li><div>
           <h3>Get firefly</h3>
+          <p><code>-g</code> installs it for your whole computer, so the <code>firefly</code> command works in any folder.</p>
           <div class="cmd"><code>npm install -g firefly-memory</code><button type="button">Copy</button></div>
         </div></li>
         <li><div>
@@ -231,6 +232,10 @@
       <h3>Update</h3>
       <p>Then restart firefly. Your memories are not touched.</p>
       <div class="cmd"><code>npm update -g firefly-memory</code><button type="button">Copy</button></div>
+      <h3>In one folder only</h3>
+      <p><code>npm i firefly-memory</code>, without <code>-g</code>, installs firefly into the folder you run it in. There is then no <code>firefly</code> command: in that folder, start it with <code>npx firefly</code>, use <code>npx firefly</code> in place of <code>firefly</code> in the commands below, and update with <code>npm update firefly-memory</code>.</p>
+      <div class="cmd"><code>npm i firefly-memory
+npx firefly</code><button type="button">Copy</button></div>
       <h3>From the source code</h3>
       <p>To run firefly from a copy of its code instead, clone it and install it; <code>npm install</code> also builds it, which can take a minute. Start it with <code>npm start</code> and update it with <code>npm run update</code>, both in the <code>firefly</code> folder.</p>
       <div class="cmd"><code>git clone https://github.com/hansenvalueinvesting/firefly.git
@@ -486,7 +491,7 @@ peripheral/example_memory.md — what the memory holds</pre>
 
     <section id="commands">
       <h2>Commands</h2>
-      <p>In a copy cloned from the source code, run these in the <code>firefly</code> folder with <code>npm start --</code> in place of <code>firefly</code>, such as <code>npm start -- list</code>, and update with <code>npm run update</code>.</p>
+      <p>For firefly installed with <code>-g</code>. Installed in one folder only, run them in that folder with <code>npx firefly</code> in place of <code>firefly</code>, such as <code>npx firefly list</code>, and update with <code>npm update firefly-memory</code>. In a copy cloned from the source code, run them in the <code>firefly</code> folder with <code>npm start --</code> in place of <code>firefly</code>, such as <code>npm start -- list</code>, and update with <code>npm run update</code>. firefly's own messages always show the commands for how it was installed.</p>
       <div class="scroll"><table class="wide">
         <thead><tr><th>Command</th><th>What it does</th></tr></thead>
         <tbody>
