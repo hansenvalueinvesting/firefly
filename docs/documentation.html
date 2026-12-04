@@ -314,7 +314,7 @@ npm install</code><button type="button">Copy</button></div>
 │       │   └── example_memory.md
 │       └── example_memory.md
 ├── activity-log.md     <i>everything that has happened</i>
-├── trash/              <i>deleted memories and fireflies</i>
+├── trash/              <i>deleted memories and fireflies, kept for a month</i>
 ├── rewind/             <i>the last 5 changes, each file as it was before</i>
 └── fireflies/          <i>any further fireflies you add</i></pre>
       <ul>
@@ -477,9 +477,9 @@ peripheral/example_memory.md — what the memory holds</pre>
     <section id="undo">
       <h2>Undo and recover</h2>
       <h3>Rewind</h3>
-      <p>Every change made through firefly, by an agent or by you on the map, is kept in <code>rewind/</code> with each file as it was before. The last 5 changes are kept. The Rewind button at the top right of the map lists them; rewinding to one takes back it and every change after it. The agent can do the same when you ask it to undo something.</p>
+      <p>Rewind is the quick undo for recent mistakes. Every change made through firefly, by an agent or by you on the map, is kept in <code>rewind/</code> with each file as it was before. The last 5 changes are kept. The Rewind button at the top right of the map lists them; rewinding to one takes back it and every change after it. The agent can do the same when you ask it to undo something.</p>
       <h3>Trash</h3>
-      <p>Nothing is destroyed. A deleted memory, folder or firefly is moved to <code>trash/</code> with the date in its name. To bring it back, move it out again.</p>
+      <p>The trash is the long-term safety net for deletes. A deleted memory, folder or firefly is moved to <code>trash/</code> with the date in its name. To bring it back, move it out again. The trash is emptied every month: anything that has been there longer than 30 days is removed for good.</p>
     </section>
 
     <section id="commands">

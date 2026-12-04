@@ -8,6 +8,7 @@ import {
   MemoryPathError,
   deleteFolder,
   deleteMemory,
+  emptyTrash,
   extractLinks,
   initMemory,
   listFiles,
@@ -351,5 +352,34 @@ describe("whole folders", () => {
     expect(() => moveFolder(root, "peripheral", "peripheral/target_folder/peripheral")).toThrow(MemoryInputError);
     expect(() => moveFolder(root, "peripheral/example_folder", "../outside")).toThrow(MemoryPathError);
     expect(listFiles(root)).toEqual(before);
+  });
+});
+
+describe("emptyTrash", () => {
+  let home: string;
+  beforeEach(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-trash-"));
+  });
+  afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+  it("removes what has been in the trash longer than a month and keeps the rest", () => {
+    const trash = trashDir(home);
+    fs.mkdirSync(path.join(trash, "fireflies", "2026-10-01T00-00-00-000Z__old-one"), { recursive: true });
+    fs.mkdirSync(path.join(trash, "fireflies", "2026-11-20T00-00-00-000Z__new-one"), { recursive: true });
+    fs.writeFileSync(path.join(trash, "2026-10-15T12-00-00-000Z__peripheral__a.md"), "old");
+    fs.writeFileSync(path.join(trash, "2026-10-20T12-00-00-000Z__rewound__peripheral__b.md"), "old");
+    fs.writeFileSync(path.join(trash, "2026-11-25T12-00-00-000Z__peripheral__c.md"), "new");
+    const now = Date.parse("2026-12-03T00:00:00Z");
+    expect(emptyTrash(home, now)).toEqual([
+      "2026-10-15T12-00-00-000Z__peripheral__a.md",
+      "2026-10-20T12-00-00-000Z__rewound__peripheral__b.md",
+      "fireflies/2026-10-01T00-00-00-000Z__old-one",
+    ]);
+    expect(fs.readdirSync(trash).sort()).toEqual(["2026-11-25T12-00-00-000Z__peripheral__c.md", "fireflies"]);
+    expect(fs.readdirSync(path.join(trash, "fireflies"))).toEqual(["2026-11-20T00-00-00-000Z__new-one"]);
+  });
+
+  it("does nothing when there is no trash", () => {
+    expect(emptyTrash(home)).toEqual([]);
   });
 });

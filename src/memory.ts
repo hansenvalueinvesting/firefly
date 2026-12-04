@@ -718,6 +718,44 @@ export function trashDir(home: string): string {
   return path.join(home, "trash");
 }
 
+/** How long something stays in the trash before it is emptied: a month. */
+export const TRASH_DAYS = 30;
+
+/** When an entry went to the trash, read from the stamp at the start of its name. */
+function trashedAt(name: string): number | null {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z__/.exec(name);
+  if (!m) return null;
+  const t = Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`);
+  return Number.isNaN(t) ? null : t;
+}
+
+/**
+ * Empty the trash of everything that has been there longer than a month.
+ * Deleted fireflies (in trash/fireflies) are emptied the same way. Returns
+ * the names of what was removed. Rewind keeps its own copies and is not touched.
+ */
+export function emptyTrash(home: string, now: number = Date.now()): string[] {
+  const cutoff = now - TRASH_DAYS * 24 * 60 * 60 * 1000;
+  const removed: string[] = [];
+  const sweep = (dir: string, prefix: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith(".")) continue;
+      if (entry.isDirectory() && entry.name === "fireflies" && !prefix) {
+        sweep(path.join(dir, entry.name), "fireflies/");
+        continue;
+      }
+      const abs = path.join(dir, entry.name);
+      const at = trashedAt(entry.name) ?? fs.statSync(abs).mtimeMs;
+      if (at >= cutoff) continue;
+      fs.rmSync(abs, { recursive: true, force: true });
+      removed.push(prefix + entry.name);
+    }
+  };
+  sweep(trashDir(home), "");
+  return removed.sort();
+}
+
 export interface ModifyResult {
   path: string;
   content: string;

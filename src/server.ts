@@ -53,6 +53,7 @@ import {
   statsFile,
   trashDir,
   trashFirefly,
+  emptyTrash,
 } from "./memory.js";
 import { ReviewClock } from "./review.js";
 import { KEPT, Rewind, RewindError, rewindDir, type Change } from "./rewind.js";
@@ -649,6 +650,21 @@ export async function startServer(opts: {
   };
   for (const name of listFireflies(opts.home)) await openSpace(name);
   const main = spaces.get(MAIN)!;
+
+  // The trash is a safety net for deletes, kept for a month. It is emptied of
+  // anything older on start and checked again once a day.
+  const sweepTrash = () => {
+    for (const space of spaces.values()) {
+      try {
+        emptyTrash(path.dirname(space.trash));
+      } catch {
+        // A trash that cannot be emptied now is tried again tomorrow.
+      }
+    }
+  };
+  sweepTrash();
+  const trashTimer = setInterval(sweepTrash, 24 * 60 * 60 * 1000);
+  trashTimer.unref();
   const sessions = main.sessions;
 
   const stats = new GlobalStats({ file: statsFile(opts.home), ...(opts.stats ?? { enabled: false }) });
@@ -1176,6 +1192,7 @@ export async function startServer(opts: {
     },
     close: async () => {
       shuttingDown = true;
+      clearInterval(trashTimer);
       listeners.clear();
       changeListeners.clear();
       await stats.stop();
