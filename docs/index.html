@@ -267,14 +267,12 @@
       <ol class="steps">
         <li><div>
           <h3>Get firefly</h3>
-          <div class="cmd"><code>git clone https://github.com/hansenvalueinvesting/firefly.git
-cd firefly
-npm install</code><button type="button">Copy</button></div>
+          <div class="cmd"><code>npm install -g firefly-memory</code><button type="button">Copy</button></div>
         </div></li>
         <li><div>
           <h3>Start it</h3>
           <p>firefly creates its memory folder and opens the map in your browser. Leave the window open while you work.</p>
-          <div class="cmd"><code>npm start</code><button type="button">Copy</button></div>
+          <div class="cmd"><code>firefly</code><button type="button">Copy</button></div>
           <p>Everything is controlled from that page, <code style="color:#F1D9B4;font-size:.9rem">http://localhost:7077</code>: read, edit, move and delete memories, watch what each agent does, connect agents, and add or delete fireflies.</p>
         </div></li>
         <li><div>
@@ -283,11 +281,11 @@ npm install</code><button type="button">Copy</button></div>
           <div class="cmd"><code>http://localhost:7077/mcp/firefly</code><button type="button">Copy</button></div>
           <p>The map has this address and a ready-made config block to copy, under the button at its top right.</p>
           <p>Every agent you connect here shares one memory. To give an agent a memory of its own, add another firefly, from the map, by asking your agent, or with one command, and connect that agent to its address instead. Delete one the same ways.</p>
-          <div class="cmd"><code>npm start -- add new_firefly_name</code><button type="button">Copy</button></div>
+          <div class="cmd"><code>firefly add new_firefly_name</code><button type="button">Copy</button></div>
         </div></li>
         <li><div>
           <h3>Talk to your agent as usual</h3>
-          <p>Tell it something worth keeping, such as “remember that we deploy every Friday”, and watch the map. To update later, run <code style="color:#F1D9B4;font-size:.9rem">npm run update</code>; your memories are never touched.</p>
+          <p>Tell it something worth keeping, such as “remember that we deploy every Friday”, and watch the map. To update later, run <code style="color:#F1D9B4;font-size:.9rem">npm update -g firefly-memory</code>; your memories are never touched.</p>
         </div></li>
       </ol>
     </div>

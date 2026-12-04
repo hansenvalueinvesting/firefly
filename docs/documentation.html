@@ -220,20 +220,22 @@
       <ol class="steps">
         <li><div>
           <h3>Get firefly</h3>
-          <p><code>npm install</code> also builds it, which can take a minute.</p>
-          <div class="cmd"><code>git clone https://github.com/hansenvalueinvesting/firefly.git
-cd firefly
-npm install</code><button type="button">Copy</button></div>
+          <div class="cmd"><code>npm install -g firefly-memory</code><button type="button">Copy</button></div>
         </div></li>
         <li><div>
           <h3>Start it</h3>
           <p>firefly creates its memory folder at <code>~/.firefly</code> and opens the map at <code>http://localhost:7077</code>. Leave the terminal window open: firefly has to be running for agents to reach their memory.</p>
-          <div class="cmd"><code>npm start</code><button type="button">Copy</button></div>
+          <div class="cmd"><code>firefly</code><button type="button">Copy</button></div>
         </div></li>
       </ol>
       <h3>Update</h3>
-      <p>Run this in the <code>firefly</code> folder, then restart firefly. Your memories are not touched.</p>
-      <div class="cmd"><code>npm run update</code><button type="button">Copy</button></div>
+      <p>Then restart firefly. Your memories are not touched.</p>
+      <div class="cmd"><code>npm update -g firefly-memory</code><button type="button">Copy</button></div>
+      <h3>From the source code</h3>
+      <p>To run firefly from a copy of its code instead, clone it and install it; <code>npm install</code> also builds it, which can take a minute. Start it with <code>npm start</code> and update it with <code>npm run update</code>, both in the <code>firefly</code> folder.</p>
+      <div class="cmd"><code>git clone https://github.com/hansenvalueinvesting/firefly.git
+cd firefly
+npm install</code><button type="button">Copy</button></div>
     </section>
 
     <section id="connect">
@@ -484,23 +486,23 @@ peripheral/example_memory.md — what the memory holds</pre>
 
     <section id="commands">
       <h2>Commands</h2>
-      <p>Run these in the <code>firefly</code> folder.</p>
+      <p>In a copy cloned from the source code, run these in the <code>firefly</code> folder with <code>npm start --</code> in place of <code>firefly</code>, such as <code>npm start -- list</code>, and update with <code>npm run update</code>.</p>
       <div class="scroll"><table class="wide">
         <thead><tr><th>Command</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>npm start</code></td><td>Start firefly and open the map</td></tr>
+          <tr><td><code>firefly</code></td><td>Start firefly and open the map</td></tr>
           <tr><td><code>Ctrl+C</code></td><td>Stop firefly</td></tr>
-          <tr><td><code>npm run update</code></td><td>Update to the latest version. Your memories are not touched. Restart firefly afterwards</td></tr>
-          <tr><td><code>npm start -- add new_firefly_name</code></td><td>Add a firefly: a separate memory with its own address</td></tr>
-          <tr><td><code>npm start -- rename firefly_name new_firefly_name</code></td><td>Rename a firefly. Its address changes with its name</td></tr>
-          <tr><td><code>npm start -- delete firefly_name</code></td><td>Delete a firefly. Its folder goes to the trash</td></tr>
-          <tr><td><code>npm start -- list</code></td><td>List the fireflies on this device and their addresses</td></tr>
-          <tr><td><code>npm start -- --port 8080</code></td><td>Start on a different port. Addresses change with the port</td></tr>
-          <tr><td><code>npm start -- --dir path/to/folder</code></td><td>Start with firefly's folder somewhere other than <code>~/.firefly</code></td></tr>
-          <tr><td><code>npm start -- --no-open</code></td><td>Start without opening the browser</td></tr>
-          <tr><td><code>npm start -- init</code></td><td>Create firefly's folder and starter memory without starting it</td></tr>
-          <tr><td><code>npm start -- --version</code></td><td>Show which version is installed</td></tr>
-          <tr><td><code>npm start -- --help</code></td><td>Show this list in the terminal</td></tr>
+          <tr><td><code>npm update -g firefly-memory</code></td><td>Update to the latest version. Your memories are not touched. Restart firefly afterwards</td></tr>
+          <tr><td><code>firefly add new_firefly_name</code></td><td>Add a firefly: a separate memory with its own address</td></tr>
+          <tr><td><code>firefly rename firefly_name new_firefly_name</code></td><td>Rename a firefly. Its address changes with its name</td></tr>
+          <tr><td><code>firefly delete firefly_name</code></td><td>Delete a firefly. Its folder goes to the trash</td></tr>
+          <tr><td><code>firefly list</code></td><td>List the fireflies on this device and their addresses</td></tr>
+          <tr><td><code>firefly --port 8080</code></td><td>Start on a different port. Addresses change with the port</td></tr>
+          <tr><td><code>firefly --dir path/to/folder</code></td><td>Start with firefly's folder somewhere other than <code>~/.firefly</code></td></tr>
+          <tr><td><code>firefly --no-open</code></td><td>Start without opening the browser</td></tr>
+          <tr><td><code>firefly init</code></td><td>Create firefly's folder and starter memory without starting it</td></tr>
+          <tr><td><code>firefly --version</code></td><td>Show which version is installed</td></tr>
+          <tr><td><code>firefly --help</code></td><td>Show this list in the terminal</td></tr>
         </tbody>
       </table></div>
     </section>
