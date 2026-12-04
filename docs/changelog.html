@@ -216,7 +216,7 @@
 
   <article>
     <h1>Change log</h1>
-    <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> (or <code>npm run update</code> in a copy cloned from the source code) and restart firefly.</p>
+    <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
     <section id="v0-3-11">
       <h2>0.3.11</h2>
@@ -239,7 +239,7 @@
       <h2>0.3.9</h2>
       <p class="date">3 December 2026</p>
       <ul>
-        <li>firefly is ready to be installed from npm. Its messages and help show the commands for how it was installed: <code>firefly add …</code> and <code>npm update -g firefly-memory</code> for npm, <code>npm start -- add …</code> and <code>npm run update</code> for a copy cloned with git.</li>
+        <li>firefly is ready to be installed from npm. Its messages and help show the commands for an npm install, such as <code>firefly add …</code> and <code>npm update -g firefly-memory</code>.</li>
         <li>When two sessions are active at the same moment, the map follows the newer one.</li>
       </ul>
     </section>
@@ -456,7 +456,7 @@
       <h2>0.2.3</h2>
       <p class="date">29 November 2026</p>
       <ul>
-        <li>Fireflies can be renamed: from the map, with a pencil beside each one, or from the terminal with <code>npm start -- rename &lt;name&gt; &lt;new name&gt;</code>. A firefly's address changes with its name, so its agents need connecting again. The default firefly keeps its name.</li>
+        <li>Fireflies can be renamed: from the map, with a pencil beside each one, or from the terminal with <code>firefly rename &lt;name&gt; &lt;new name&gt;</code>. A firefly's address changes with its name, so its agents need connecting again. The default firefly keeps its name.</li>
       </ul>
     </section>
 
@@ -464,7 +464,7 @@
       <h2>0.2.2</h2>
       <p class="date">29 November 2026</p>
       <ul>
-        <li>Fireflies can be deleted: from the map, with a bin beside each one that asks once, or from the terminal with <code>npm start -- delete &lt;name&gt;</code>. The folder is moved to the trash, not destroyed. The default firefly, <code>firefly</code>, can never be deleted.</li>
+        <li>Fireflies can be deleted: from the map, with a bin beside each one that asks once, or from the terminal with <code>firefly delete &lt;name&gt;</code>. The folder is moved to the trash, not destroyed. The default firefly, <code>firefly</code>, can never be deleted.</li>
         <li>Agents can add and delete fireflies when you ask them to, with three new tools: <code>list_fireflies</code>, <code>add_firefly</code> and <code>delete_firefly</code>. An agent cannot delete the firefly it is connected to.</li>
         <li>The terminal shows when a firefly is added or deleted, and by whom.</li>
         <li>After an update, restart firefly. If you do not, the map says so when you ask for something the running firefly is too old to do, instead of showing an error.</li>
@@ -475,7 +475,7 @@
       <h2>0.2.1</h2>
       <p class="date">29 November 2026</p>
       <ul>
-        <li>More than one firefly. Every install starts with one, named <code>firefly</code>, at <code>/mcp/firefly</code>, and you can add more, each a separate memory with its own address, <code>/mcp/&lt;name&gt;</code>. Add them from the terminal with <code>npm start -- add &lt;name&gt;</code> or from a new button on the map, which also lists them and switches between them. Agents already connected at <code>/mcp</code> keep working.</li>
+        <li>More than one firefly. Every install starts with one, named <code>firefly</code>, at <code>/mcp/firefly</code>, and you can add more, each a separate memory with its own address, <code>/mcp/&lt;name&gt;</code>. Add them from the terminal with <code>firefly add &lt;name&gt;</code> or from a new button on the map, which also lists them and switches between them. Agents already connected at <code>/mcp</code> keep working.</li>
         <li>On the map, reading a memory now lights the whole path to it, from INDEX down through each folder, and the path fades together. Before, a folder could be lit with nothing lit leading to it, and the start of a path went dark before the end.</li>
       </ul>
     </section>
@@ -517,7 +517,7 @@
         <li>Memories open in their own tabs on the map, where you can edit and delete them. Deleted memories go to a trash folder. <code>INDEX.md</code>, <code>CORE.md</code> and the <code>peripheral</code> folder cannot be deleted.</li>
         <li>An activity log across all sessions that names who acted, shown on the map and in the terminal and saved as <code>activity-log.md</code>.</li>
         <li>A Connected or Disconnected button with the connection steps and the sessions connected right now.</li>
-        <li><code>npm run update</code> to move to the latest version without touching your memories.</li>
+        <li>One command to move to the latest version without touching your memories.</li>
         <li>A global count of memories enlightened: one anonymous number, which <code>--no-stats</code> turns off.</li>
       </ul>
     </section>
