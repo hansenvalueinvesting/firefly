@@ -440,7 +440,39 @@ export interface Found {
   unknown: string[];
   /** False when meaning search was not available (the model could not load). */
   semantic: boolean;
+  /** Each folder looked into on the way, for showing how the answer was found. */
+  steps: Step[];
 }
+
+/** One option weighed in a folder: a memory, or a folder (given as its own memory). */
+export interface Option {
+  path: string;
+  folder: boolean;
+  score: number;
+}
+
+/**
+ * One turn of the walk. outcome: "in" went into a folder, "landed" ended on a
+ * memory, "tie" / "broad" / "itself" / "empty" stopped at this folder because
+ * the top matches were about equal, there was no clear winner and the folder's
+ * own memory fit about as well, the folder's own memory fit best, or nothing
+ * inside fit.
+ */
+export interface Step {
+  folder: string;
+  /** The best few options, best first. */
+  options: Option[];
+  /** How well the folder's own memory fit. */
+  own: number;
+  picked?: string;
+  outcome: "in" | "landed" | "tie" | "broad" | "itself" | "empty";
+  /** in / landed: the pick beat the next one by a clear margin (or had no rival). */
+  clear?: boolean;
+}
+
+/** How many options a step keeps for showing. */
+const SHOWN = 3;
+const round = (n: number) => Math.round(n * 100) / 100;
 
 /** Two things inside a folder this close (the first under this many times the second) are a tie: the topic is the folder. */
 export const TIE = 1.1;
@@ -535,27 +567,42 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
     return top?.[0] ?? child;
   };
   const route: string[] = ["peripheral/"];
+  const steps: Step[] = [];
   let folder = "peripheral";
   let runnerUp: string | undefined;
   let first = true;
   for (;;) {
     const options = ranked(folder);
     const top = options[0];
+    const ownScore = own.get(folderMemoryOf(folder)) ?? 0;
+    const step: Step = {
+      folder: `${folder}/`,
+      options: options.slice(0, SHOWN).map((o) => ({ path: o.child, folder: isFolderMemory(o.child), score: round(o.score) })),
+      own: round(ownScore),
+      outcome: "empty",
+    };
+    steps.push(step);
     if (!top) break; // nothing below matches: the folder's own memory is what matched
     const second = options[1];
     // Below the top, a folder with no clear winner inside is the answer: the topic is the folder.
-    const ownScore = own.get(folderMemoryOf(folder)) ?? 0;
     const tie = second && top.score < second.score * TIE;
     const broad = second && top.score < second.score * CLEAR_WIN && ownScore >= top.score * CLOSE;
     const itself = ownScore >= top.score * CLEAR_WIN;
-    if (!first && (tie || broad || itself)) break;
+    if (!first && (tie || broad || itself)) {
+      step.outcome = tie ? "tie" : broad ? "broad" : "itself";
+      break;
+    }
     first = false;
+    step.picked = top.child;
+    step.clear = !second || top.score >= second.score * CLEAR_WIN;
     // The closest alternative seen on the way down stays named until a closer turn replaces it.
     if (second && second.score >= top.score * CLOSE) runnerUp = second.child;
     if (!isFolderMemory(top.child)) {
+      step.outcome = "landed";
       runnerUp = bestIn(runnerUp);
-      return { path: top.child, folder: false, route, line: lineOf(top.child), ...(runnerUp ? { runnerUp } : {}), ...result };
+      return { path: top.child, folder: false, route, line: lineOf(top.child), ...(runnerUp ? { runnerUp } : {}), ...result, steps };
     }
+    step.outcome = "in";
     folder = folderOf(top.child);
     route.push(`${folder}/`);
   }
@@ -567,5 +614,5 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
     if (inside) line = lineOf(inside[0]);
   }
   runnerUp = bestIn(runnerUp);
-  return { path: landed, folder: true, route, line, ...(runnerUp ? { runnerUp } : {}), ...result };
+  return { path: landed, folder: true, route, line, ...(runnerUp ? { runnerUp } : {}), ...result, steps };
 }

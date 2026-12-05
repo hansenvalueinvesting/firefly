@@ -102,6 +102,56 @@ describe("session state", () => {
     expect(sessions.events("a").map((e) => e.type)).toEqual(["enlighten", "enlighten", "enlighten", "write", "link"]);
   });
 
+  it("keeps how a search found its answer, across a restart", () => {
+    const first = new Sessions(logFile(home), root);
+    first.start("a", "claude-code");
+    const thinking = {
+      steps: [
+        {
+          folder: "peripheral/",
+          options: [{ path: "peripheral/people/people.md", folder: true, score: 1.5 }],
+          own: 0,
+          picked: "peripheral/people/people.md",
+          outcome: "in" as const,
+          clear: true,
+        },
+        {
+          folder: "peripheral/people/",
+          options: [
+            { path: "peripheral/people/emma.md", folder: false, score: 1.5 },
+            { path: "peripheral/people/sam.md", folder: false, score: 0.4 },
+          ],
+          own: 0.2,
+          picked: "peripheral/people/emma.md",
+          outcome: "landed" as const,
+          clear: true,
+        },
+      ],
+      found: "peripheral/people/emma.md",
+      folder: false,
+      unknown: ["dating|now"],
+    };
+    first.search("a", "who is he dating", thinking);
+    first.search("a", "zebra", { steps: [] });
+    const second = new Sessions(logFile(home), root);
+    const searches = second.events("a").filter((e) => e.type === "search");
+    expect(searches.map((e) => e.thinking)).toEqual([thinking, { steps: [] }]);
+    expect(searches[0]?.query).toBe("who is he dating");
+  });
+
+  it("adds the Details column to a log from before it, keeping every row", () => {
+    const file = logFile(home);
+    fs.writeFileSync(
+      file,
+      "# firefly activity log\n\nNotes.\n\n| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |\n|---|---|---|---|---|---|---|---|---|\n| 2026-12-01T10:00:00.000Z | a | claude-code | session-start |  |  |  |  |  |\n| 2026-12-01T10:00:01.000Z | a |  | search |  |  |  | old words |  |\n",
+    );
+    const sessions = new Sessions(file, root);
+    expect(sessions.events().map((e) => e.type)).toEqual(["session-start", "search"]);
+    expect(sessions.events()[1]?.thinking).toBeUndefined();
+    const text = fs.readFileSync(file, "utf8");
+    expect(text).toContain("| Indexes updated | Details |\n|---|---|---|---|---|---|---|---|---|---|\n| 2026-12-01T10:00:00.000Z");
+  });
+
   it("persists to a markdown log beside the memory folder and survives a restart", () => {
     const first = new Sessions(logFile(home), root);
     first.start("a", "claude-code");
@@ -115,9 +165,9 @@ describe("session state", () => {
     expect(logFile(home)).toBe(file);
     const text = fs.readFileSync(file, "utf8");
     expect(text.startsWith("# firefly activity log")).toBe(true);
-    expect(text).toContain("| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |");
+    expect(text).toContain("| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated | Details |");
     const rows = text.trim().split("\n").slice(-6);
-    expect(rows[2]).toMatch(/^\| \S+ \| a \| claude-code \| enlighten \| peripheral\/peripheral\.md \| CORE\.md \|  \|  \|  \|$/);
+    expect(rows[2]).toMatch(/^\| \S+ \| a \| claude-code \| enlighten \| peripheral\/peripheral\.md \| CORE\.md \|  \|  \|  \|  \|$/);
     expect(rows[3]).toContain("| write | peripheral/x.md |  |  | new | peripheral/peripheral.md |");
     expect(rows[5]).toContain("| outside firefly |  | external-edit | CORE.md |  |  | changed |");
 

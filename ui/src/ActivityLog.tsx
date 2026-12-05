@@ -1,4 +1,5 @@
-import type { FireflyEvent, SessionSummary } from "./api";
+import { useState } from "react";
+import type { FireflyEvent, SessionSummary, Thinking, ThinkingOption, ThinkingStep } from "./api";
 
 export const timeOf = (ts: string) =>
   new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -48,8 +49,12 @@ function describe(event: FireflyEvent): string {
       return `${event.from} → ${event.path}`;
     case "review":
       return "looked over the whole memory";
-    case "search":
-      return `searched for "${event.query ?? ""}"`;
+    case "search": {
+      const asked = `looked for "${event.query ?? ""}"`;
+      const t = event.thinking;
+      if (!t) return asked;
+      return t.found ? `${asked} → ${nameOf(t.found, Boolean(t.folder))}` : `${asked} → nothing fit`;
+    }
     case "split":
       return `${event.path} (too long: split triggered)`;
     case "link":
@@ -61,6 +66,82 @@ function describe(event: FireflyEvent): string {
     default:
       return event.path ?? "";
   }
+}
+
+/** A memory by its file name, or a folder (given as its own memory) by its folder name. */
+function nameOf(path: string, folder: boolean): string {
+  const parts = path.split("/");
+  return folder ? `${parts[parts.length - 2] ?? path}/` : (parts[parts.length - 1] ?? path);
+}
+
+const isFolderMemory = (path: string) => {
+  const parts = path.split("/");
+  return parts.length > 1 && parts[parts.length - 1] === `${parts[parts.length - 2]}.md`;
+};
+
+/** Why a step went where it went, in plain words. */
+function why(step: ThinkingStep): string {
+  const picked = step.options.find((o) => o.path === step.picked);
+  const name = picked ? nameOf(picked.path, picked.folder) : "";
+  const margin = step.options.length < 2 ? ", the only match" : step.clear ? ", a clear win" : ", ahead of the rest";
+  switch (step.outcome) {
+    case "in":
+      return `Went into ${name}${margin}.`;
+    case "landed":
+      return `Landed on ${name}${margin}.`;
+    case "tie":
+      return "Stopped here: the top matches were about equal, so the answer is this whole folder.";
+    case "broad":
+      return `Stopped here: no clear winner inside, and the folder's own memory fits about as well (${step.own.toFixed(2)}).`;
+    case "itself":
+      return `Stopped here: the folder's own memory fits best (${step.own.toFixed(2)}).`;
+    default:
+      return "Stopped here: nothing inside fits, so the answer is the folder's own memory.";
+  }
+}
+
+/** The steps of an enlighten search, opened from its row in the log. */
+function ThinkingSteps({ thinking, onSelect }: { thinking: Thinking; onSelect: (path: string) => void }) {
+  const option = (o: ThinkingOption, picked: boolean) => (
+    <button key={o.path} type="button" className={`thinking-option${picked ? " picked" : ""}`} onClick={() => onSelect(o.path)} title={o.path}>
+      {nameOf(o.path, o.folder)} <span className="thinking-score">{o.score.toFixed(2)}</span>
+    </button>
+  );
+  if (thinking.steps.length === 0) {
+    return (
+      <div className="thinking">
+        <p className="thinking-why">Nothing in the memory fit, so nothing came back.</p>
+      </div>
+    );
+  }
+  const runnerUp = thinking.runnerUp;
+  return (
+    <div className="thinking">
+      <ol className="thinking-steps">
+        {thinking.steps.map((step, i) => (
+          <li key={`${step.folder}-${i}`}>
+            <span className="thinking-where">In {step.folder}</span>
+            {step.options.length > 0 && <span className="thinking-options">{step.options.map((o) => option(o, o.path === step.picked))}</span>}
+            <span className="thinking-why">{why(step)}</span>
+          </li>
+        ))}
+      </ol>
+      {runnerUp && (
+        <p className="thinking-why">
+          Also close:{" "}
+          <button type="button" className="thinking-option" onClick={() => onSelect(runnerUp)} title={runnerUp}>
+            {nameOf(runnerUp, isFolderMemory(runnerUp))}
+          </button>
+        </p>
+      )}
+      {thinking.unknown && thinking.unknown.length > 0 && (
+        <p className="thinking-why">
+          No memory has the word{thinking.unknown.length === 1 ? "" : "s"}: {thinking.unknown.join(", ")}.
+        </p>
+      )}
+      <p className="thinking-note">Each score adds how well the words match and how well the meaning matches, up to 1 each.</p>
+    </div>
+  );
 }
 
 interface Props {
@@ -79,6 +160,14 @@ export function ActivityLog({ events, sessions, current, following, onChoose, on
   const newestFirst = [...events].reverse();
   const names = new Map(sessions.map((s) => [s.id, s.client]));
   const label = (id: string) => sessionLabel(names.get(id), id);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (key: string) =>
+    setOpen((was) => {
+      const now = new Set(was);
+      if (now.has(key)) now.delete(key);
+      else now.add(key);
+      return now;
+    });
 
   return (
     <div className="log">
@@ -124,8 +213,21 @@ export function ActivityLog({ events, sessions, current, following, onChoose, on
                 <span className="log-path">{describe(event)}</span>
               </>
             );
+            const key = `${event.ts}-${newestFirst.length - i}`;
+            if (event.type === "search" && event.thinking) {
+              const expanded = open.has(key);
+              return (
+                <li key={key}>
+                  <button type="button" className="log-row" aria-expanded={expanded} onClick={() => toggle(key)}>
+                    {row}
+                    <span className="log-more">{expanded ? "Hide how it was found" : "Show how it was found"}</span>
+                  </button>
+                  {expanded && <ThinkingSteps thinking={event.thinking} onSelect={onSelect} />}
+                </li>
+              );
+            }
             return (
-              <li key={`${event.ts}-${newestFirst.length - i}`}>
+              <li key={key}>
                 {clickable ? (
                   <button type="button" className="log-row" onClick={() => onSelect(event.path!)}>
                     {row}

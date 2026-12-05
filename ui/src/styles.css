@@ -422,6 +422,85 @@ button.log-row:hover {
   overflow-wrap: anywhere;
 }
 
+.log-more {
+  grid-column: 2;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+button.log-row:hover .log-more {
+  color: var(--amber);
+}
+
+.thinking {
+  margin: 2px 12px 8px 36px;
+  padding: 8px 10px;
+  border-left: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.thinking-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.thinking-steps li {
+  display: grid;
+  gap: 3px;
+}
+
+.thinking-where {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.thinking-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.thinking-option {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.thinking-option:hover {
+  border-color: var(--amber);
+}
+
+.thinking-option.picked {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.thinking-score {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.thinking-why {
+  margin: 0;
+}
+
+.thinking > .thinking-why {
+  margin-top: 8px;
+}
+
+.thinking-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 /* ------------------------------------------------------------------ reader */
 
 .reader {

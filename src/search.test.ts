@@ -185,6 +185,21 @@ describe("searching in layers", () => {
     expect(await findByLayers(root, "parents")).toMatchObject({ path: "peripheral/family/family.md", folder: true });
   });
 
+  it("keeps each step of the walk: the options weighed, the pick and why", async () => {
+    seedTopics();
+    writeMemory(root, "peripheral/coffee.md", "# Coffee\nOat milk latte.\n");
+    const fishing = await findByLayers(root, "fishing");
+    expect(fishing?.steps.map((s) => [s.folder, s.picked, s.outcome])).toEqual([
+      ["peripheral/", "peripheral/family/family.md", "in"],
+      ["peripheral/family/", "peripheral/family/dad.md", "landed"],
+    ]);
+    expect(fishing?.steps[0]?.options[0]).toMatchObject({ path: "peripheral/family/family.md", folder: true });
+    const toronto = await findByLayers(root, "Toronto");
+    expect(toronto?.steps.at(-1)).toMatchObject({ folder: "peripheral/family/", outcome: "tie" });
+    expect(toronto?.steps.at(-1)?.options.length).toBe(3);
+    expect(toronto?.steps.at(-1)?.picked).toBeUndefined();
+  });
+
   it("names a close second, as the best memory in it", async () => {
     writeMemory(root, "peripheral/home/notes.md", "# Home notes\nThe boiler is old.\n");
     writeMemory(root, "peripheral/work/notes.md", "# Work notes\nThe laptop is old.\n");

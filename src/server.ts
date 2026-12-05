@@ -312,7 +312,19 @@ function createMcpServer(
         const found = wanted.trim() ? await findByLayers(root, wanted, semantic) : undefined;
         // A path that led nowhere and matched nothing is a failed call, and leaves no trace.
         if (!found && looksLikePath) return failure(missed);
-        sessions.search(sessionOf(extra), asked);
+        sessions.search(
+          sessionOf(extra),
+          asked,
+          found
+            ? {
+                steps: found.steps,
+                found: found.path,
+                folder: found.folder,
+                ...(found.runnerUp ? { runnerUp: found.runnerUp } : {}),
+                ...(found.unknown.length ? { unknown: found.unknown } : {}),
+              }
+            : { steps: [] },
+        );
         if (!found) return reply(`Nothing is saved on "${asked}". Say so, and do not guess.`);
         const { content } = readMemory(root, found.path);
         sessions.enlighten(sessionOf(extra), found.path);

@@ -187,7 +187,7 @@ export function App() {
 
       {release && <p className="release">firefly {release}</p>}
       <p className="release counts">
-        {plural(graph.nodes.filter((n) => n.kind === "folder").length, "index", "indexes")} ·{" "}
+        {plural(graph.nodes.filter((n) => n.kind === "folder").length, "folder", "folders")} ·{" "}
         {plural(graph.nodes.filter((n) => n.kind !== "folder").length, "memory", "memories")} ·{" "}
         {plural(graph.edges.length, "path", "paths")}
       </p>

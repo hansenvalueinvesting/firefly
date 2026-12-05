@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { buildGraph, type Graph } from "./graph.js";
 import { CORE } from "./memory.js";
+import type { Step } from "./search.js";
 
 /**
  * Everything that happens to the memory is one event. Events are appended as
@@ -48,8 +49,23 @@ export interface FireflyEvent {
   steps?: number;
   /** search: the words the agent searched for. */
   query?: string;
+  /** search: how firefly found its answer, step by step. */
+  thinking?: Thinking;
   /** session-start: the agent's name, as it introduced itself. */
   client?: string;
+}
+
+/** How an enlighten search reached its answer, kept for the activity log. */
+export interface Thinking {
+  /** Each folder looked into, from "peripheral/" down. Empty when nothing fit. */
+  steps: Step[];
+  /** The memory, or the folder's own memory, it ended on. */
+  found?: string;
+  /** True when it ended on a folder. */
+  folder?: boolean;
+  runnerUp?: string;
+  /** Words looked for that no memory holds. */
+  unknown?: string[];
 }
 
 export interface TrailEdge {
@@ -113,14 +129,19 @@ export function inferFrom(
 
 // ------------------------------------------------------- the markdown log
 
+const HEADER_ROW = "| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated | Details |";
+const HEADER_LINE = "|---|---|---|---|---|---|---|---|---|---|";
+/** The header before 0.4.1, without Details; updated in place on start. */
+const OLD_HEADER = "| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |\n|---|---|---|---|---|---|---|---|---|\n";
+
 const LOG_HEADER = `# firefly activity log
 
 Everything that has happened to the memory, oldest first. firefly adds a row
 for each action and reads this file when it starts, so leave the table's shape
 as it is. This file belongs to the app; it is not part of the memory.
 
-| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |
-|---|---|---|---|---|---|---|---|---|
+${HEADER_ROW}
+${HEADER_LINE}
 `;
 
 const NOTES: Record<string, string> = { add: "added", change: "changed", remove: "removed" };
@@ -169,6 +190,7 @@ export function toRow(event: FireflyEvent, agent: string | null): string {
     event.to,
     note,
     event.indexes?.join(", "),
+    event.thinking ? JSON.stringify(event.thinking) : undefined,
   ]
     .map(cell)
     .join(" | ")} |`;
@@ -188,7 +210,7 @@ export function fromRow(line: string): FireflyEvent | undefined {
       current = "";
     } else current += char;
   }
-  const [ts, session, agent, type, target, from, to, note, indexes] = cells;
+  const [ts, session, agent, type, target, from, to, note, indexes, details] = cells;
   if (!ts || !type || !TYPES.has(type) || Number.isNaN(Date.parse(ts))) return undefined;
 
   const event: FireflyEvent = {
@@ -203,6 +225,14 @@ export function fromRow(line: string): FireflyEvent | undefined {
   if (type === "write") event.created = note === "new";
   if (type === "external-edit" && note && CHANGES[note]) event.change = CHANGES[note];
   if (type === "search" && note) event.query = note;
+  if (type === "search" && details) {
+    try {
+      const thinking = JSON.parse(details) as Thinking;
+      if (Array.isArray(thinking?.steps)) event.thinking = thinking;
+    } catch {
+      // A damaged details cell loses only the steps, never the row.
+    }
+  }
   if (type === "rewind") event.steps = Number.parseInt(note ?? "", 10) || 1;
   if (indexes) event.indexes = indexes.split(", ");
   if (type === "session-start" && agent) event.client = agent;
@@ -293,9 +323,9 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
     return this.record({ session, type: "review" });
   }
 
-  /** The agent searched the memory by its words. */
-  search(session: string, query: string): FireflyEvent {
-    return this.record({ session, type: "search", query });
+  /** The agent looked for something by what it is about, and how firefly found it. */
+  search(session: string, query: string, thinking?: Thinking): FireflyEvent {
+    return this.record({ session, type: "search", query, ...(thinking ? { thinking } : {}) });
   }
 
   /** firefly asked the agent to split a memory that has grown too long. */
@@ -391,6 +421,12 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
       raw = fs.readFileSync(this.file, "utf8");
     } catch {
       return;
+    }
+    // A log from before 0.4.1 gets the Details column in its header; old rows simply leave it empty.
+    const old = raw.indexOf(OLD_HEADER);
+    if (old !== -1 && old < 1000) {
+      raw = raw.slice(0, old) + `${HEADER_ROW}\n${HEADER_LINE}\n` + raw.slice(old + OLD_HEADER.length);
+      fs.writeFileSync(this.file, raw);
     }
     for (const line of raw.split("\n")) {
       // Anything that is not a valid row (headings, notes, a damaged line) is skipped.

@@ -24,6 +24,32 @@ export interface TrailEdge {
   to: string;
 }
 
+/** One option weighed in a folder during an enlighten search. */
+export interface ThinkingOption {
+  path: string;
+  folder: boolean;
+  score: number;
+}
+
+/** One turn of an enlighten search, as the activity log shows it. */
+export interface ThinkingStep {
+  folder: string;
+  options: ThinkingOption[];
+  own: number;
+  picked?: string;
+  outcome: "in" | "landed" | "tie" | "broad" | "itself" | "empty";
+  clear?: boolean;
+}
+
+/** How an enlighten search reached its answer. */
+export interface Thinking {
+  steps: ThinkingStep[];
+  found?: string;
+  folder?: boolean;
+  runnerUp?: string;
+  unknown?: string[];
+}
+
 export interface FireflyEvent {
   ts: string;
   session: string | null;
@@ -45,6 +71,8 @@ export interface FireflyEvent {
   actor?: "user";
   /** search: the words searched for. */
   query?: string;
+  /** search: how firefly found its answer, step by step. */
+  thinking?: Thinking;
   path?: string;
   from?: string;
   to?: string;
