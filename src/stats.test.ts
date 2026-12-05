@@ -122,7 +122,7 @@ describe("global count of memories enlightened", () => {
     const quiet = await startServer({ home, port: 0 });
     const agent = new Client({ name: "agent", version: "1" });
     await agent.connect(new StreamableHTTPClientTransport(new URL(quiet.mcpUrl)));
-    await agent.callTool({ name: "enlighten", arguments: { path: "INDEX.md" } });
+    await agent.callTool({ name: "enlighten", arguments: { path: "peripheral" } });
     await agent.callTool({ name: "enlighten", arguments: { path: "CORE.md" } });
     await agent.close();
     await quiet.close();
@@ -147,7 +147,7 @@ describe("global count of memories enlightened", () => {
     });
     const agent = new Client({ name: "agent", version: "1" });
     await agent.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
-    await agent.callTool({ name: "enlighten", arguments: { path: "INDEX.md" } });
+    await agent.callTool({ name: "enlighten", arguments: { path: "peripheral" } });
     await agent.callTool({ name: "enlighten", arguments: { path: "CORE.md" } });
     await agent.callTool({ name: "write", arguments: { path: "peripheral/a.md", content: "x", summary: "a" } });
     await agent.callTool({ name: "enlighten", arguments: { path: "peripheral/nope.md" } }); // fails: not counted

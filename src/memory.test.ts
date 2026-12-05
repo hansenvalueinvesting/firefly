@@ -42,7 +42,7 @@ afterEach(() => {
 
 describe("init", () => {
   it("creates the starter memory inside the app folder", () => {
-    expect(listFiles(root)).toEqual(["CORE.md", "peripheral/INDEX.md"]);
+    expect(listFiles(root)).toEqual(["CORE.md", "peripheral/peripheral.md"]);
     // The app folder holds only the memory; nothing else lives inside memory/.
     expect(fs.readdirSync(home)).toEqual(["memory"]);
   });
@@ -52,14 +52,14 @@ describe("init", () => {
     fs.mkdirSync(path.join(templates, "peripheral"));
     fs.writeFileSync(path.join(templates, "CORE.md"), "Nothing saved yet.\n");
     fs.writeFileSync(path.join(templates, ".DS_Store"), "junk");
-    fs.writeFileSync(path.join(templates, "peripheral", "INDEX.md"), "# Peripheral\n");
+    fs.writeFileSync(path.join(templates, "peripheral", "peripheral.md"), "# Peripheral\n");
     fs.writeFileSync(path.join(templates, "peripheral", ".DS_Store"), "junk");
     const fresh = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-fresh-"));
     try {
       const result = initMemory(fresh, templates);
-      expect(result.created).toEqual(["CORE.md", "peripheral/INDEX.md"]);
+      expect(result.created).toEqual(["CORE.md", "peripheral/peripheral.md"]);
       expect(fs.readdirSync(memoryRoot(fresh)).sort()).toEqual(["CORE.md", "peripheral"]);
-      expect(fs.readdirSync(path.join(memoryRoot(fresh), "peripheral"))).toEqual(["INDEX.md"]);
+      expect(fs.readdirSync(path.join(memoryRoot(fresh), "peripheral"))).toEqual(["peripheral.md"]);
     } finally {
       fs.rmSync(templates, { recursive: true, force: true });
       fs.rmSync(fresh, { recursive: true, force: true });
@@ -74,11 +74,38 @@ describe("init", () => {
     expect(fs.readFileSync(path.join(root, "CORE.md"), "utf8")).toBe("my facts");
   });
 
+  it("turns each folder's INDEX.md into the folder's own memory, losing nothing", () => {
+    put("peripheral/INDEX.md", "# Peripheral\n\n- [[people]] — family and friends (folder)\n- [[jinx]] — the assistant (folder)\n");
+    put("peripheral/people/INDEX.md", "# People\n\n- [[emma]] — Hansen's girlfriend\n");
+    put("peripheral/people/emma.md", "# Emma\n");
+    // A memory already named for its folder becomes the folder's memory, with the list added at its end.
+    put("peripheral/jinx/INDEX.md", "# Jinx\n\n- [[bridge]] — how messages reach it\n");
+    put("peripheral/jinx/jinx.md", "# Jinx\nThe assistant.\n");
+    put("peripheral/jinx/bridge.md", "See [[people/INDEX]] and [[jinx/INDEX.md|the folder]].\n");
+    const result = initMemory(home);
+    expect(result.converted).toHaveLength(3);
+    const files = listFiles(root);
+    expect(files.some((f) => f.endsWith("INDEX.md"))).toBe(false);
+    expect(fs.readFileSync(path.join(root, "peripheral", "people", "people.md"), "utf8")).toBe("# People\n\n- [[emma]] — Hansen's girlfriend\n");
+    expect(fs.readFileSync(path.join(root, "peripheral", "jinx", "jinx.md"), "utf8")).toBe(
+      "# Jinx\nThe assistant.\n\n## In this folder\n\n- [[bridge]] — how messages reach it\n",
+    );
+    expect(fs.readFileSync(path.join(root, "peripheral", "peripheral.md"), "utf8")).toContain("[[people]] — family and friends");
+    expect(fs.readFileSync(path.join(root, "peripheral", "jinx", "bridge.md"), "utf8")).toBe("See [[people]] and [[jinx|the folder]].\n");
+    for (const file of files) {
+      for (const link of extractLinks(fs.readFileSync(path.join(root, ...file.split("/")), "utf8"))) {
+        expect(resolveLink(link, files).ok, `${file}: [[${link}]]`).toBe(true);
+      }
+    }
+    // Running again changes nothing.
+    expect(initMemory(home).converted).toBeUndefined();
+  });
+
   it("retires the top-level INDEX.md of an older memory to the trash, losing nothing", () => {
     put("INDEX.md", "# Index\n\n- [[peripheral]] — everything else\n");
     const again = initMemory(home);
     expect(again.retired).toBeTruthy();
-    expect(listFiles(root)).toEqual(["CORE.md", "peripheral/INDEX.md"]);
+    expect(listFiles(root)).toEqual(["CORE.md", "peripheral/peripheral.md"]);
     const kept = fs.readdirSync(path.join(home, "trash")).filter((f) => f.endsWith("__INDEX.md"));
     expect(kept).toHaveLength(1);
     expect(fs.readFileSync(path.join(home, "trash", kept[0]!), "utf8")).toContain("[[peripheral]]");
@@ -129,16 +156,14 @@ describe("path rejection", () => {
     expect(resolvePath(root, "CORE.md").abs).toBe(path.join(root, "CORE.md"));
   });
 
-  it("resolves a folder to its INDEX.md only when folders are allowed", () => {
+  it("resolves a folder to its own memory only when folders are allowed", () => {
     expect(resolvePath(root, "peripheral", { allowFolder: true })).toMatchObject({
-      rel: "peripheral/INDEX.md",
+      rel: "peripheral/peripheral.md",
       viaFolder: true,
     });
-    expect(resolvePath(root, "peripheral/", { allowFolder: true }).rel).toBe("peripheral/INDEX.md");
-    // There is no list above peripheral: the top of the memory, and the old INDEX.md, both lead to it.
-    expect(resolvePath(root, "", { allowFolder: true }).rel).toBe("peripheral/INDEX.md");
-    expect(resolvePath(root, "INDEX.md", { allowFolder: true }).rel).toBe("peripheral/INDEX.md");
-    expect(() => resolvePath(root, "INDEX.md")).toThrow(MemoryPathError);
+    expect(resolvePath(root, "peripheral/", { allowFolder: true }).rel).toBe("peripheral/peripheral.md");
+    // There is nothing above peripheral: the top of the memory leads to it.
+    expect(resolvePath(root, "", { allowFolder: true }).rel).toBe("peripheral/peripheral.md");
     expect(resolvePath(root, "core.md").rel).toBe("CORE.md");
     expect(() => resolvePath(root, "peripheral")).toThrow(MemoryPathError);
   });
@@ -161,13 +186,12 @@ describe("link extraction", () => {
 describe("link resolution", () => {
   const files = [
     "CORE.md",
-    "INDEX.md",
-    "peripheral/INDEX.md",
+    "peripheral/peripheral.md",
     "peripheral/auth-system.md",
     "peripheral/project-alpha.md",
-    "peripheral/events/INDEX.md",
+    "peripheral/events/events.md",
     "peripheral/events/2026-launch.md",
-    "peripheral/archive/INDEX.md",
+    "peripheral/archive/archive.md",
     "peripheral/archive/2026-launch.md",
   ];
 
@@ -196,15 +220,15 @@ describe("link resolution", () => {
     });
   });
 
-  it("resolves a folder link to that folder's INDEX.md", () => {
-    expect(resolveLink("events", files)).toEqual({ ok: true, path: "peripheral/events/INDEX.md" });
-    expect(resolveLink("peripheral", files)).toEqual({ ok: true, path: "peripheral/INDEX.md" });
-    expect(resolveLink("peripheral/events/", files)).toEqual({ ok: true, path: "peripheral/events/INDEX.md" });
+  it("resolves a folder link to that folder's own memory", () => {
+    expect(resolveLink("events", files)).toEqual({ ok: true, path: "peripheral/events/events.md" });
+    expect(resolveLink("peripheral", files)).toEqual({ ok: true, path: "peripheral/peripheral.md" });
+    expect(resolveLink("peripheral/events/", files)).toEqual({ ok: true, path: "peripheral/events/events.md" });
   });
 
-  it("resolves [[INDEX]] to the root index, and a path to a folder's own", () => {
-    expect(resolveLink("INDEX", files)).toEqual({ ok: true, path: "INDEX.md" });
-    expect(resolveLink("events/INDEX", files)).toEqual({ ok: true, path: "peripheral/events/INDEX.md" });
+  it("treats a folder and its own memory as one target", () => {
+    expect(resolveLink("events/events", files)).toEqual({ ok: true, path: "peripheral/events/events.md" });
+    expect(resolveLink("events/events.md", files)).toEqual({ ok: true, path: "peripheral/events/events.md" });
   });
 
   it("falls back to a case-insensitive match", () => {
@@ -220,9 +244,9 @@ describe("link resolution", () => {
 
 describe("graph", () => {
   it("builds hierarchy and reference edges from the files on disk", () => {
-    put("peripheral/INDEX.md", "# Peripheral\n\n- [[auth-system]] — login\n- [[events]] — dated events (folder)\n");
+    put("peripheral/peripheral.md", "# Peripheral\n\n- [[auth-system]] — login\n- [[events]] — dated events (folder)\n");
     put("peripheral/auth-system.md", "Login. Related: [[2026-launch]] and [[ghost]].");
-    put("peripheral/events/INDEX.md", "# Events\n\n- [[2026-launch]] — the launch\n");
+    put("peripheral/events/events.md", "# Events\n\n- [[2026-launch]] — the launch\n");
     put("peripheral/events/2026-launch.md", "Launched. See [[CORE]].");
 
     const graph = buildGraph(root);
@@ -231,17 +255,17 @@ describe("graph", () => {
       "core:CORE.md",
       "file:peripheral/auth-system.md",
       "file:peripheral/events/2026-launch.md",
-      "folder:peripheral/INDEX.md",
-      "folder:peripheral/events/INDEX.md",
+      "folder:peripheral/events/events.md",
+      "folder:peripheral/peripheral.md",
     ]);
     expect(graph.nodes.find((n) => n.id === "CORE.md")?.root).toBe(true);
 
     const edges = graph.edges.map((e) => `${e.type}: ${e.source} -> ${e.target}`).sort();
     expect(edges).toEqual([
-      "hierarchy: CORE.md -> peripheral/INDEX.md",
-      "hierarchy: peripheral/INDEX.md -> peripheral/auth-system.md",
-      "hierarchy: peripheral/INDEX.md -> peripheral/events/INDEX.md",
-      "hierarchy: peripheral/events/INDEX.md -> peripheral/events/2026-launch.md",
+      "hierarchy: CORE.md -> peripheral/peripheral.md",
+      "hierarchy: peripheral/events/events.md -> peripheral/events/2026-launch.md",
+      "hierarchy: peripheral/peripheral.md -> peripheral/auth-system.md",
+      "hierarchy: peripheral/peripheral.md -> peripheral/events/events.md",
       "reference: peripheral/auth-system.md -> peripheral/events/2026-launch.md",
       "reference: peripheral/events/2026-launch.md -> CORE.md",
     ]);
@@ -251,14 +275,14 @@ describe("graph", () => {
     ]);
   });
 
-  it("ignores app state and flags a folder with no INDEX.md", () => {
+  it("ignores app state and flags a folder with no memory of its own", () => {
     fs.mkdirSync(path.join(root, ".state"), { recursive: true });
     fs.writeFileSync(path.join(root, ".state", "notes.md"), "x");
     put("peripheral/loose/thing.md", "x");
 
     const graph = buildGraph(root);
     expect(graph.nodes.some((n) => n.id.includes(".state"))).toBe(false);
-    expect(graph.nodes.find((n) => n.id === "peripheral/loose/INDEX.md")?.missing).toBe(true);
+    expect(graph.nodes.find((n) => n.id === "peripheral/loose/loose.md")?.missing).toBe(true);
   });
 });
 
@@ -275,23 +299,23 @@ describe("whole folders", () => {
     seed();
     const result = deleteFolder(root, "peripheral/example_folder", trashDir(home));
     expect(result.removed).toEqual([
-      "peripheral/example_folder/INDEX.md",
+      "peripheral/example_folder/example_folder.md",
       "peripheral/example_folder/example_memory.md",
-      "peripheral/example_folder/inner/INDEX.md",
       "peripheral/example_folder/inner/deep_memory.md",
+      "peripheral/example_folder/inner/inner.md",
     ]);
     expect(listFiles(root).some((file) => file.startsWith("peripheral/example_folder/"))).toBe(false);
     // Nothing is destroyed: the folder sits in the trash as it was.
     expect(fs.readFileSync(path.join(result.trashedTo, "inner", "deep_memory.md"), "utf8")).toContain("two");
     // The parent index no longer lists it, a bare link line elsewhere is gone, a link in prose is reported.
-    expect(read("peripheral/INDEX.md")).not.toContain("example_folder");
+    expect(read("peripheral/peripheral.md")).not.toContain("example_folder");
     expect(read("peripheral/other_memory.md")).not.toContain("- [[example_memory]]");
     expect(result.stillLinkedFrom).toEqual(["peripheral/other_memory.md"]);
   });
 
-  it("accepts the folder named by its INDEX.md", () => {
+  it("accepts the folder named by its own memory", () => {
     seed();
-    expect(deleteFolder(root, "peripheral/example_folder/INDEX.md", trashDir(home)).folder).toBe("peripheral/example_folder");
+    expect(deleteFolder(root, "peripheral/example_folder/example_folder.md", trashDir(home)).folder).toBe("peripheral/example_folder");
   });
 
   it("will not delete the folders every memory hangs from, or a plain memory", () => {
@@ -310,14 +334,14 @@ describe("whole folders", () => {
   it("moves a folder with everything in it and keeps it findable", () => {
     seed();
     const result = moveFolder(root, "peripheral/example_folder", "peripheral/target_folder/example_folder");
-    expect(result.from).toBe("peripheral/example_folder/INDEX.md");
-    expect(result.to).toBe("peripheral/target_folder/example_folder/INDEX.md");
+    expect(result.from).toBe("peripheral/example_folder/example_folder.md");
+    expect(result.to).toBe("peripheral/target_folder/example_folder/example_folder.md");
     expect(result.moved).toHaveLength(4);
     expect(listFiles(root)).toContain("peripheral/target_folder/example_folder/inner/deep_memory.md");
     expect(listFiles(root).some((file) => file.startsWith("peripheral/example_folder/"))).toBe(false);
     // The entry moved from the old parent's index to the new one, with its summary.
-    expect(read("peripheral/INDEX.md")).not.toContain("[[example_folder]]");
-    expect(read("peripheral/target_folder/INDEX.md")).toContain("[[example_folder]] — first memory (folder)");
+    expect(read("peripheral/peripheral.md")).not.toContain("[[example_folder]]");
+    expect(read("peripheral/target_folder/target_folder.md")).toContain("[[example_folder]] — Example folder");
     // Every link still leads to the same memory.
     const files = listFiles(root);
     for (const file of files) {
@@ -328,9 +352,9 @@ describe("whole folders", () => {
   it("renames a folder and its title", () => {
     seed();
     moveFolder(root, "peripheral/example_folder", "peripheral/new_name");
-    expect(read("peripheral/new_name/INDEX.md").startsWith("# New name\n")).toBe(true);
-    expect(read("peripheral/INDEX.md")).toContain("[[new_name]] — first memory (folder)");
-    expect(read("peripheral/INDEX.md")).not.toContain("[[example_folder]]");
+    expect(read("peripheral/new_name/new_name.md").startsWith("# New name\n")).toBe(true);
+    expect(read("peripheral/peripheral.md")).toContain("[[new_name]] — Example folder");
+    expect(read("peripheral/peripheral.md")).not.toContain("[[example_folder]]");
   });
 
   it("rewrites a link that only a path could tell apart", () => {

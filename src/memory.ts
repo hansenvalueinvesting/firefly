@@ -15,10 +15,11 @@ import { fileURLToPath } from "node:url";
  * Every path the tools accept is relative to <home>/memory and uses "/".
  */
 
-export const INDEX = "INDEX.md";
 export const CORE = "CORE.md";
-/** The folder every other memory lives in. */
-export const PERIPHERAL_INDEX = "peripheral/INDEX.md";
+/** What described a folder before 0.4.0. Read once, to turn it into the folder's own memory. */
+export const LEGACY_INDEX = "INDEX.md";
+/** The folder every other memory lives in, as its own memory. */
+export const PERIPHERAL_INDEX = "peripheral/peripheral.md";
 /** The memory's skeleton: these can be changed but never deleted. */
 export const PERMANENT: ReadonlySet<string> = new Set([CORE, PERIPHERAL_INDEX]);
 /** In core as an agent reads it, everything under this heading is the firefly's own; everything above it is firefly's. */
@@ -201,14 +202,14 @@ export interface ResolvedPath {
   rel: string;
   /** Absolute path on disk */
   abs: string;
-  /** True when the caller named a folder and got its INDEX.md */
+  /** True when the caller named a folder and got its own memory */
   viaFolder: boolean;
 }
 
 /**
  * Turn a tool-supplied path into a safe file inside the memory root.
- * A folder path resolves to that folder's INDEX.md when `allowFolder` is set;
- * the top of the memory resolves to peripheral's, since the top has no index.
+ * A folder path resolves to that folder's own memory when `allowFolder` is set;
+ * the top of the memory resolves to peripheral's, since the top has none.
  * Anything that is not markdown, or that escapes the root (including through
  * a symlink), is rejected.
  */
@@ -231,19 +232,11 @@ export function resolvePath(
         `Memory files are markdown. Use a path ending in .md: "${String(input)}"`,
       );
     }
-    fileRel = rel === "" ? PERIPHERAL_INDEX : `${rel}/${INDEX}`;
+    fileRel = rel === "" ? PERIPHERAL_INDEX : folderMemoryOf(rel);
     viaFolder = true;
   }
   // Core is one file, however its name is typed.
   if (fileRel.toLowerCase() === CORE.toLowerCase()) fileRel = CORE;
-  // There is no index at the top of a memory: the first list is peripheral's.
-  if (fileRel === INDEX) {
-    if (!opts.allowFolder) {
-      throw new MemoryPathError('There is no INDEX.md at the top of the memory. Memories go in "peripheral/".');
-    }
-    fileRel = PERIPHERAL_INDEX;
-    viaFolder = true;
-  }
 
   const abs = path.join(root, ...fileRel.split("/"));
   assertInsideRoot(root, abs, String(input));
@@ -346,7 +339,7 @@ export type LinkResolution =
  *
  *  - [[name]]            the file whose name is name.md, anywhere in the memory
  *  - [[folder/name]]     a path, matched from the right, to tell duplicates apart
- *  - [[folder]]          that folder's INDEX.md
+ *  - [[folder]]          that folder's own memory
  *
  * A full path from the memory root always wins. Matching is exact first, then
  * case-insensitive. More than one match is reported as ambiguous, never guessed.
@@ -359,11 +352,11 @@ export function resolveLink(target: string, files: string[]): LinkResolution {
   }
 
   // Everything a link can point at, keyed by its link name (path without .md).
-  // A folder's key is the folder path and it leads to the folder's INDEX.md.
+  // A folder's key is the folder path and it leads to the folder's own memory.
   const targets: Array<{ key: string; path: string }> = [];
   for (const file of files) targets.push({ key: file.slice(0, -3), path: file });
   for (const folder of foldersOf(files)) {
-    if (folder) targets.push({ key: folder, path: `${folder}/${INDEX}` });
+    if (folder) targets.push({ key: folder, path: folderMemoryOf(folder) });
   }
 
   for (const fold of [(s: string) => s, (s: string) => s.toLowerCase()]) {
@@ -424,7 +417,7 @@ export function linksOf(root: string, rel: string, files: string[] = listFiles(r
   };
   const to = [...new Set(leadsTo(read(rel)))].filter((file) => file !== rel);
   const from = files.filter(
-    (file) => file !== rel && baseName(file) !== INDEX && leadsTo(read(file)).includes(rel),
+    (file) => file !== rel && file !== folderMemoryOf(parentFolder(rel)) && leadsTo(read(file)).includes(rel),
   );
   return { to, from };
 }
@@ -438,6 +431,8 @@ export interface InitResult {
   kept: string[];
   /** Where an INDEX.md from the top of an older memory was moved, if there was one. */
   retired?: string;
+  /** Folders whose INDEX.md became their own memory, each as "old → new". */
+  converted?: string[];
 }
 
 /**
@@ -446,6 +441,9 @@ export interface InitResult {
  *
  * Memories made before 0.3.0 had an INDEX.md at the top. Nothing reads it any
  * more, so it is moved to the trash, where it can be looked at or put back.
+ *
+ * Before 0.4.0 each folder was described by an INDEX.md. It becomes the
+ * folder's own memory, named after the folder, with every line kept.
  */
 export function initMemory(
   home: string,
@@ -454,6 +452,18 @@ export function initMemory(
   const root = memoryRoot(home);
   const created: string[] = [];
   const kept: string[] = [];
+
+  let retired: string | undefined;
+  const oldIndex = path.join(root, LEGACY_INDEX);
+  if (fs.existsSync(oldIndex) && fs.statSync(oldIndex).isFile()) {
+    const trash = trashDir(home);
+    fs.mkdirSync(trash, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    retired = path.join(trash, `${stamp}__${LEGACY_INDEX}`);
+    fs.renameSync(oldIndex, retired);
+  }
+  // Before the starter files are copied, so peripheral keeps its own list.
+  const converted = fs.existsSync(root) ? convertIndexes(root) : [];
 
   const copy = (fromDir: string, toDir: string, rel: string) => {
     fs.mkdirSync(toDir, { recursive: true });
@@ -473,17 +483,47 @@ export function initMemory(
   };
 
   copy(templates, root, "");
+  return {
+    home,
+    memory: root,
+    created: created.sort(),
+    kept: kept.sort(),
+    ...(retired ? { retired } : {}),
+    ...(converted.length ? { converted } : {}),
+  };
+}
 
-  let retired: string | undefined;
-  const oldIndex = path.join(root, INDEX);
-  if (fs.existsSync(oldIndex) && fs.statSync(oldIndex).isFile()) {
-    const trash = trashDir(home);
-    fs.mkdirSync(trash, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    retired = path.join(trash, `${stamp}__${INDEX}`);
-    fs.renameSync(oldIndex, retired);
+/**
+ * Turn every folder's INDEX.md into the folder's own memory. When a memory of
+ * that name is already there, it becomes the folder's memory and the list is
+ * added at its end, so nothing is lost. Links that named an INDEX.md follow.
+ */
+export function convertIndexes(root: string): string[] {
+  const converted: string[] = [];
+  const indexes = listFiles(root).filter((file) => baseName(file) === LEGACY_INDEX && file !== LEGACY_INDEX);
+  for (const index of indexes) {
+    const folder = parentFolder(index);
+    const own = folderMemoryOf(folder);
+    const list = fs.readFileSync(absOf(root, index), "utf8");
+    if (fs.existsSync(absOf(root, own))) {
+      const body = fs.readFileSync(absOf(root, own), "utf8").replace(/\s+$/, "");
+      const items = list.replace(/^#[^\n]*\n+/, "").trim();
+      if (items) fs.writeFileSync(absOf(root, own), `${body}\n\n## In this folder\n\n${items}\n`);
+      fs.rmSync(absOf(root, index));
+    } else {
+      fs.renameSync(absOf(root, index), absOf(root, own));
+    }
+    converted.push(`${index} → ${own}`);
   }
-  return { home, memory: root, created: created.sort(), kept: kept.sort(), ...(retired ? { retired } : {}) };
+  if (converted.length) {
+    // A link written as [[folder/INDEX]] or [[folder/INDEX.md]] now means the folder.
+    for (const file of listFiles(root)) {
+      const text = fs.readFileSync(absOf(root, file), "utf8");
+      const next = text.replace(/\[\[([^\[\]\n|#]*?)\/INDEX(?:\.md)?((?:[|#][^\[\]\n]*)?)\]\]/g, "[[$1$2]]");
+      if (next !== text) fs.writeFileSync(absOf(root, file), next);
+    }
+  }
+  return converted;
 }
 
 // ------------------------------------------------------------ tool actions
@@ -512,7 +552,17 @@ export class MemoryInputError extends Error {
 const absOf = (root: string, rel: string) => path.join(root, ...rel.split("/"));
 const parentFolder = (rel: string) => rel.split("/").slice(0, -1).join("/");
 const baseName = (rel: string) => rel.split("/").pop() ?? rel;
-const indexPathOf = (folder: string) => (folder ? `${folder}/${INDEX}` : INDEX);
+/**
+ * A folder is described by a memory named after it, inside it:
+ * "peripheral/people/" by "peripheral/people/people.md". The top has none.
+ */
+export const folderMemoryOf = (folder: string) => (folder ? `${folder}/${baseName(folder)}.md` : "");
+/** True for a folder's own memory, such as "peripheral/people/people.md". */
+export function isFolderMemory(rel: string): boolean {
+  const parts = rel.split("/");
+  return parts.length >= 2 && parts[parts.length - 1] === `${parts[parts.length - 2]}.md`;
+}
+const indexPathOf = folderMemoryOf;
 
 /** The valid paths closest to one that does not exist. */
 export function nearestPaths(wanted: string, files: string[], limit = 5): string[] {
@@ -551,7 +601,7 @@ export interface ReadResult {
   content: string;
 }
 
-/** Read a memory file. A folder path reads that folder's INDEX.md. */
+/** Read a memory file. A folder path reads that folder's own memory. */
 export function readMemory(root: string, input: unknown): ReadResult {
   const target = resolvePath(root, input, { allowFolder: true });
   if (!fs.existsSync(target.abs) || !fs.statSync(target.abs).isFile()) {
@@ -587,10 +637,10 @@ export function findMemory(root: string, input: unknown): ReadResult & { found?:
 /**
  * The shortest [[link]] text that resolves to exactly this file:
  * the bare name when it is unique, otherwise a path long enough to be.
- * A folder's INDEX.md is linked by the folder's name.
+ * A folder's own memory is linked by the folder's name.
  */
 export function linkNameFor(rel: string, files: string[]): string {
-  const key = baseName(rel) === INDEX && rel !== INDEX ? parentFolder(rel) : rel.slice(0, -3);
+  const key = isFolderMemory(rel) ? parentFolder(rel) : rel.slice(0, -3);
   const parts = key.split("/");
   for (let take = 1; take <= parts.length; take++) {
     const candidate = parts.slice(parts.length - take).join("/");
@@ -625,15 +675,31 @@ export interface WriteResult {
   path: string;
   created: boolean;
   content: string;
-  /** Lines firefly added to INDEX.md files so the new memory can be found. */
+  /** Link lines firefly added to folder memories so the new memory can be found. */
   indexLines: IndexLine[];
-  /** Every file this write touched, including the indexes. */
+  /** Folders this write made, each needing a description in its own memory. */
+  newFolders: string[];
+  /** Every file this write touched, including folder memories. */
   touched: string[];
 }
 
+/** A few words saying what a memory is: its first heading, else its first line, else its name. */
+export function describe(rel: string, content: string): string {
+  const heading = /^#{1,6}\s+(.+)$/m.exec(content)?.[1];
+  const first = content.split("\n").find((line) => line.trim());
+  const text = oneLine(heading ?? first ?? "")
+    .replace(/\[\[([^\[\]|#\n]+)(?:#[^\[\]|\n]*)?(?:\|([^\[\]\n]+))?\]\]/g, (_, target: string, alias?: string) => alias ?? target)
+    .replace(/[*_`]+/g, "")
+    .replace(/^[-+>#\s]+/, "");
+  const words = text.split(" ");
+  return (words.length > 12 ? `${words.slice(0, 12).join(" ")}…` : text) || titleFor(rel.replace(/\.md$/, ""));
+}
+
 /**
- * Create or overwrite a memory file, keeping the indexes above it in step:
- * missing folders get an INDEX.md, and anything new is linked from its parent.
+ * Create or overwrite a memory file, keeping the folders above it in step:
+ * a missing folder gets its own memory, and anything new is linked from its
+ * folder's memory. `summary` says what goes beside the link; without one, the
+ * memory's own heading or first line is used.
  */
 export function writeMemory(
   root: string,
@@ -644,19 +710,14 @@ export function writeMemory(
   const target = resolvePath(root, input);
   if (typeof content !== "string") throw new MemoryInputError("Content must be text.");
   const created = !fs.existsSync(target.abs);
-  const line = oneLine(summary);
-  if (created && !line) {
-    throw new MemoryInputError(
-      `"${target.rel}" is a new file, so it needs a one-line summary. The summary becomes its INDEX entry.`,
-    );
-  }
+  const line = oneLine(summary) || (created ? describe(target.rel, content) : "");
 
   const indexLines: IndexLine[] = [];
   const touched = new Set<string>();
 
   const appendToIndex = (indexRel: string, targetRel: string, text: string) => {
-    // The top of the memory has no index: core and peripheral are simply there.
-    if (indexRel === INDEX) return;
+    // The top of the memory has no folder memory: core and peripheral are simply there.
+    if (!indexRel || indexRel === targetRel) return;
     const files = listFiles(root);
     const abs = absOf(root, indexRel);
     const current = fs.readFileSync(abs, "utf8");
@@ -668,17 +729,17 @@ export function writeMemory(
     touched.add(indexRel);
   };
 
-  // Make sure every folder on the way down exists and has an INDEX.md.
+  // Make sure every folder on the way down exists and has its own memory.
   const folders = parentFolder(target.rel).split("/").filter(Boolean);
   const newFolders: string[] = [];
-  for (let depth = 0; depth <= folders.length; depth++) {
+  for (let depth = 1; depth <= folders.length; depth++) {
     const folder = folders.slice(0, depth).join("/");
     const indexRel = indexPathOf(folder);
+    if (!fs.existsSync(absOf(root, folder))) newFolders.push(folder);
     fs.mkdirSync(absOf(root, folder), { recursive: true });
-    if (folder && indexRel !== target.rel && !fs.existsSync(absOf(root, indexRel))) {
+    if (indexRel !== target.rel && !fs.existsSync(absOf(root, indexRel))) {
       fs.writeFileSync(absOf(root, indexRel), `# ${titleFor(folder)}\n\n`);
       touched.add(indexRel);
-      if (folder) newFolders.push(folder);
     }
   }
 
@@ -687,26 +748,26 @@ export function writeMemory(
 
   // Link new folders from their parents, top down.
   for (const folder of newFolders) {
-    appendToIndex(indexPathOf(parentFolder(folder)), indexPathOf(folder), `${line} (folder)`);
+    appendToIndex(indexPathOf(parentFolder(folder)), indexPathOf(folder), titleFor(folder));
   }
 
-  // Link the file itself (or, for a new INDEX.md, its folder) from the parent.
+  // Link the memory from its folder's memory (or, for a folder's own memory, the folder from its parent).
   if (line) {
-    const isIndex = baseName(target.rel) === INDEX;
-    if (!isIndex) {
+    if (!isFolderMemory(target.rel)) {
       appendToIndex(indexPathOf(parentFolder(target.rel)), target.rel, line);
-    } else if (target.rel !== INDEX) {
+    } else {
       const folder = parentFolder(target.rel);
-      appendToIndex(indexPathOf(parentFolder(folder)), target.rel, `${line} (folder)`);
+      appendToIndex(indexPathOf(parentFolder(folder)), target.rel, line);
     }
   }
 
   return {
     path: target.rel,
     created,
-    // Re-read: when the written file is itself an index, it may have gained a line.
+    // Re-read: when the written file is itself a folder memory, it may have gained a line.
     content: fs.readFileSync(target.abs, "utf8"),
     indexLines,
+    newFolders,
     touched: [...touched],
   };
 }
@@ -866,26 +927,53 @@ export function serveCore(root: string, block: string): string {
 }
 
 /**
- * A folder's list as an agent reads it: each line starts with the full path to
- * call next, so the agent copies a path and never has to build one. A folder's
- * path ends in "/", a memory's in ".md". The file on disk keeps its [[links]].
+ * A folder's own memory as an agent reads it: each link line starts with the
+ * full path to call next, so the agent copies a path and never has to build
+ * one. A folder's path ends in "/", a memory's in ".md". Anything in the folder
+ * the memory does not link is listed after it, so nothing is out of reach.
+ * The file on disk keeps its [[links]].
  */
-export function renderIndex(root: string, content: string): string {
+export function renderIndex(root: string, content: string, rel?: string): string {
   const files = listFiles(root);
-  let listed = 0;
+  const linked = new Set<string>();
   const lines = content.split("\n").map((line) => {
     const bullet = LINK_BULLET.exec(line);
     if (!bullet) return line;
     const resolved = resolveLink((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim(), files);
     if (!resolved.ok) return line;
-    listed++;
-    const isFolder = baseName(resolved.path) === INDEX;
+    linked.add(resolved.path);
+    const isFolder = isFolderMemory(resolved.path);
     const shown = isFolder ? `${parentFolder(resolved.path)}/` : resolved.path;
     const summary = (bullet[2] ?? "").replace(/\s+\(folder\)\s*$/, "");
     return `${shown}${summary}`;
   });
-  const text = lines.join("\n").trimEnd();
-  return listed ? text : `${text}\n\nThis list is empty: nothing is saved here yet.`;
+  for (const link of extractLinks(content)) {
+    const resolved = resolveLink(link, files);
+    if (resolved.ok) linked.add(resolved.path);
+  }
+  let text = lines.join("\n").trimEnd();
+  const folder = rel && isFolderMemory(rel) ? parentFolder(rel) : undefined;
+  if (folder !== undefined) {
+    const children = childrenOf(files, folder).filter((child) => !linked.has(child));
+    if (children.length) {
+      const shown = children.map((child) => (isFolderMemory(child) ? `${parentFolder(child)}/` : child));
+      text += `\n\nAlso in this folder:\n${shown.join("\n")}`;
+    }
+    if (!childrenOf(files, folder).length) text += "\n\nNothing is saved in this folder yet.";
+  }
+  return text;
+}
+
+/** What is directly in a folder: its memories, and each subfolder as its own memory. */
+export function childrenOf(files: string[], folder: string): string[] {
+  const own = indexPathOf(folder);
+  const out = new Set<string>();
+  for (const file of files) {
+    if (!file.startsWith(folder ? `${folder}/` : "") || file === own) continue;
+    const rest = file.slice(folder ? folder.length + 1 : 0).split("/");
+    out.add(rest.length === 1 ? file : folderMemoryOf(folder ? `${folder}/${rest[0]}` : rest[0]!));
+  }
+  return [...out].sort();
 }
 
 export interface DeleteResult {
@@ -905,8 +993,8 @@ const LINK_BULLET = /^\s*[-*+]\s*\[\[([^\[\]\n]+?)\]\](\s+[—–-]\s.*)?\s*$/;
 
 /**
  * Delete a memory. The file is moved to the trash folder rather than destroyed.
- * Its entry in the parent INDEX.md goes with it, as do bare "- [[name]]" lines
- * elsewhere (the kind link() adds). A folder is deleted through its INDEX.md,
+ * Its entry in its folder's memory goes with it, as do bare "- [[name]]" lines
+ * elsewhere (the kind link() adds). A folder is deleted through its own memory,
  * and only once it holds nothing else.
  */
 export function deleteMemory(root: string, input: unknown, trash: string): DeleteResult {
@@ -923,12 +1011,12 @@ export function deleteMemory(root: string, input: unknown, trash: string): Delet
     );
   }
 
-  const isFolder = baseName(target.rel) === INDEX;
+  const isFolder = isFolderMemory(target.rel);
   const folder = parentFolder(target.rel);
   if (isFolder) {
     const others = fs
       .readdirSync(absOf(root, folder), { withFileTypes: true })
-      .filter((entry) => !entry.name.startsWith(".") && entry.name !== INDEX);
+      .filter((entry) => !entry.name.startsWith(".") && entry.name !== baseName(target.rel));
     if (others.length > 0) {
       throw new MemoryInputError(
         `The folder "${folder}" still holds ${others.length} ${others.length === 1 ? "item" : "items"}. Delete or move what is inside it first.`,
@@ -953,7 +1041,7 @@ export function deleteMemory(root: string, input: unknown, trash: string): Delet
     const kept = lines.filter((line) => {
       const bullet = LINK_BULLET.exec(line);
       if (!bullet || !pointsHere((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim())) return true;
-      // The parent INDEX loses its entry; elsewhere only a bare link line goes.
+      // The folder's memory loses its entry; elsewhere only a bare link line goes.
       if (file !== parentIndex && bullet[2]) return true;
       removedLines.push({ index: file, line: line.trim() });
       return false;
@@ -996,7 +1084,7 @@ export interface MoveResult {
 
 /**
  * Move one memory to a new place, keeping the memory whole: its entry leaves
- * the old folder's INDEX.md and joins the new one with the same summary,
+ * the old folder's memory and joins the new one's with the same words,
  * missing folders are created, and [[links]] to it elsewhere are rewritten.
  *
  * `to` may be a full path ending in .md, or a folder, in which case the file
@@ -1007,15 +1095,14 @@ export function moveMemory(root: string, fromInput: unknown, toInput: unknown): 
   const from = resolvePath(root, fromInput);
   if (!before.includes(from.rel)) throw new MemoryNotFoundError(from.rel, nearestPaths(from.rel, before));
   if (PERMANENT.has(from.rel)) throw new MemoryInputError(`${from.rel} is part of every session and stays where it is.`);
-  if (baseName(from.rel) === INDEX) {
-    throw new MemoryInputError("A folder's INDEX.md does not move. Move the memories inside the folder instead.");
+  if (isFolderMemory(from.rel)) {
+    throw new MemoryInputError("A folder's own memory moves with its folder. Move the memories inside the folder instead.");
   }
 
   // A destination without .md is a folder: the memory keeps its file name.
   const wanted = normalizePath(toInput);
   const to = resolvePath(root, wanted.endsWith(".md") ? wanted : `${wanted ? `${wanted}/` : ""}${baseName(from.rel)}`);
   if (to.rel === from.rel) throw new MemoryInputError("That is where the memory already is.");
-  if (baseName(to.rel) === INDEX) throw new MemoryInputError("A memory cannot become a folder's INDEX.md.");
   if (fs.existsSync(to.abs)) {
     throw new MemoryInputError(`There is already a memory at "${to.rel}". Choose another name, or merge the two.`);
   }
@@ -1100,10 +1187,10 @@ export function moveMemory(root: string, fromInput: unknown, toInput: unknown): 
 // These are for a person working on the map. An agent's delete() still takes a
 // folder only once it is empty, and its move() moves one memory at a time.
 
-/** The folder a caller named, as a path with no trailing INDEX.md. Top-level folders that hold everything stay put. */
+/** The folder a caller named, as a path without its own memory. Top-level folders that hold everything stay put. */
 function folderOf(root: string, input: unknown, verb: string): string {
   const target = resolvePath(root, input, { allowFolder: true });
-  if (baseName(target.rel) !== INDEX) throw new MemoryInputError(`"${target.rel}" is a memory, not a folder.`);
+  if (!isFolderMemory(target.rel)) throw new MemoryInputError(`"${target.rel}" is a memory, not a folder.`);
   const folder = parentFolder(target.rel);
   if (!fs.existsSync(target.abs)) throw new MemoryNotFoundError(target.rel, nearestPaths(target.rel, listFiles(root)));
   if (folder === "") throw new MemoryInputError(`The top of the memory cannot be ${verb}.`);
@@ -1114,10 +1201,10 @@ function folderOf(root: string, input: unknown, verb: string): string {
 }
 
 export interface DeleteFolderResult {
-  /** The folder's INDEX.md, as the folder is known on the map. */
+  /** The folder's own memory, as the folder is known on the map. */
   path: string;
   folder: string;
-  /** Every memory file that went to the trash with the folder, its INDEX.md included. */
+  /** Every memory file that went to the trash with the folder, its own memory included. */
   removed: string[];
   trashedTo: string;
   removedLines: IndexLine[];
@@ -1127,7 +1214,7 @@ export interface DeleteFolderResult {
 
 /**
  * Delete a folder and everything in it. The whole folder is moved to the trash
- * as it is. Its entry leaves the parent INDEX.md, as do bare "- [[name]]" lines
+ * as it is. Its entry leaves the parent folder's memory, as do bare "- [[name]]" lines
  * elsewhere that pointed at anything inside.
  */
 export function deleteFolder(root: string, input: unknown, trash: string): DeleteFolderResult {
@@ -1170,7 +1257,7 @@ export function deleteFolder(root: string, input: unknown, trash: string): Delet
 }
 
 export interface MoveFolderResult {
-  /** The folder's INDEX.md before and after. */
+  /** The folder's own memory before and after. */
   from: string;
   to: string;
   /** Each memory file that moved with the folder: where it was, where it is. */
@@ -1184,7 +1271,7 @@ export interface MoveFolderResult {
 /**
  * Move or rename a folder with everything in it. `to` is the folder's new path.
  * The folder it lands in must already exist. The entry in the old parent's
- * INDEX.md moves to the new parent's with its summary, and [[links]] that would
+ * memory moves to the new parent's with its words, and [[links]] that would
  * no longer find their memory are rewritten.
  */
 export function moveFolder(root: string, fromInput: unknown, toInput: unknown): MoveFolderResult {
@@ -1193,17 +1280,19 @@ export function moveFolder(root: string, fromInput: unknown, toInput: unknown): 
   if (!to || to.endsWith(".md")) throw new MemoryInputError("Give the folder's new path, such as \"peripheral/example_folder\".");
   if (to === from) throw new MemoryInputError("That is where the folder already is.");
   if (to === `${from}` || to.startsWith(`${from}/`)) throw new MemoryInputError("A folder cannot be moved into itself.");
-  const toAbs = resolvePath(root, `${to}/${INDEX}`).abs; // also checks the path stays inside the memory
-  const newParent = parentFolder(`${to}/${INDEX}`).split("/").slice(0, -1).join("/");
+  const toAbs = resolvePath(root, folderMemoryOf(to)).abs; // also checks the path stays inside the memory
+  const newParent = parentFolder(to);
   if (!fs.existsSync(absOf(root, indexPathOf(newParent)))) {
     throw new MemoryInputError(`There is no folder "${newParent}" to move it into.`);
   }
   if (fs.existsSync(path.dirname(toAbs))) throw new MemoryInputError(`There is already something at "${to}". Choose another name.`);
 
   const before = listFiles(root);
-  const place = (file: string) => (file.startsWith(`${from}/`) ? `${to}${file.slice(from.length)}` : file);
   const oldIndex = indexPathOf(from);
   const newIndex = indexPathOf(to);
+  // The folder's own memory takes the folder's new name; everything else keeps its own.
+  const place = (file: string) =>
+    file === oldIndex ? newIndex : file.startsWith(`${from}/`) ? `${to}${file.slice(from.length)}` : file;
   const oldParentIndex = indexPathOf(parentFolder(from));
   const newParentIndex = indexPathOf(newParent);
   const targetOf = (link: string) => {
@@ -1222,6 +1311,8 @@ export function moveFolder(root: string, fromInput: unknown, toInput: unknown): 
   });
 
   fs.renameSync(absOf(root, from), absOf(root, to));
+  const carried = absOf(root, `${to}/${baseName(oldIndex)}`);
+  if (carried !== absOf(root, newIndex) && fs.existsSync(carried)) fs.renameSync(carried, absOf(root, newIndex));
   const touched = new Set<string>();
   if (keptParentLines.length !== parentLines.length) {
     fs.writeFileSync(absOf(root, oldParentIndex), keptParentLines.join("\n"));
@@ -1314,14 +1405,14 @@ export function reviewFile(home: string): string {
 export function memoryOverview(root: string): string {
   const files = listFiles(root);
   const folders = foldersOf(files);
-  const memories = files.filter((f) => baseName(f) !== INDEX);
+  const memories = files.filter((f) => !isFolderMemory(f));
   const real = folders.filter(Boolean);
   const out: string[] = [`${memories.length} memories in ${real.length} ${real.length === 1 ? "folder" : "folders"}.`, ""];
 
   // The top holds only core, which has no list.
   for (const folder of real) {
     const index = indexPathOf(folder);
-    const inside = files.filter((f) => parentFolder(f) === folder && baseName(f) !== INDEX);
+    const inside = files.filter((f) => parentFolder(f) === folder && f !== indexPathOf(folder));
     const subfolders = folders.filter((f) => f && parentFolder(f) === folder);
     out.push(`${folder}/ — ${inside.length + subfolders.length} things`);
 
@@ -1362,13 +1453,13 @@ export function memoryOverview(root: string): string {
   }
   // A long index is read on the way to everything in its folder.
   const longIndexes = files
-    .filter((file) => baseName(file) === INDEX)
+    .filter((file) => isFolderMemory(file))
     .map((file) => ({ file, words: wordCount(fs.readFileSync(absOf(root, file), "utf8")) }))
     .filter((m) => m.words > LONG_INDEX_WORDS)
     .sort((a, b) => b.words - a.words);
   if (longIndexes.length) {
     if (long.length && !broken.length) out.push("");
-    out.push(`Long indexes (over ${LONG_INDEX_WORDS} words):`);
+    out.push(`Long folder memories (over ${LONG_INDEX_WORDS} words):`);
     for (const m of longIndexes) out.push(`  - ${m.file} — ${m.words} words`);
   }
   return out.join("\n").trimEnd();

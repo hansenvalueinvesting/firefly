@@ -35,13 +35,13 @@ describe("rewind", () => {
     expect(rewind.list()).toHaveLength(1);
   });
 
-  it("takes a new memory away again, along with its index line and its new folder", () => {
+  it("takes a new memory away again, along with its link line and its new folder", () => {
     const before = state();
     write("peripheral/group/a.md", "x", "a");
     const result = rewind.undo(1);
     expect(state()).toEqual(before);
     expect(fs.existsSync(path.join(root, "peripheral", "group"))).toBe(false);
-    expect(result.removed.sort()).toEqual(["peripheral/group/INDEX.md", "peripheral/group/a.md"]);
+    expect(result.removed.sort()).toEqual(["peripheral/group/a.md", "peripheral/group/group.md"]);
     // Even that loses nothing: what a rewind takes away goes to the trash.
     expect(fs.readdirSync(trashDir(home)).some((name) => name.endsWith("__rewound__peripheral__group__a.md"))).toBe(true);
   });
@@ -87,7 +87,7 @@ describe("rewind", () => {
   });
 
   it("keeps nothing for a change that fails or changes nothing", () => {
-    expect(() => write("peripheral/a.md", "x")).toThrow(); // a new file needs a summary
+    expect(() => write("../a.md", "x", "a")).toThrow(); // outside the memory
     write("peripheral/a.md", "x", "a");
     write("peripheral/a.md", "x");
     expect(rewind.list()).toHaveLength(1);
@@ -134,7 +134,7 @@ describe("rewind through the server", () => {
     expect(undone.isError).toBe(false);
     expect(undone.text).toContain("Took back the last 2 changes");
     expect(read("peripheral/a.md")).toBe("the original");
-    expect(read("peripheral/INDEX.md")).toContain("[[a]]");
+    expect(read("peripheral/peripheral.md")).toContain("[[a]]");
 
     expect((await call("rewind", { steps: 4 })).isError).toBe(true);
     const events = server.sessions.events();

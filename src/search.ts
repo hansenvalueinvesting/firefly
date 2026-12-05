@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { INDEX, MemoryInputError, listFiles } from "./memory.js";
+import { CORE, MemoryInputError, childrenOf, folderMemoryOf, isFolderMemory, listFiles } from "./memory.js";
 
 /**
- * Search, for when the lists do not lead to a memory. Two ways of finding,
+ * How enlighten finds what an agent asks about. Two ways of scoring a memory,
  * put together:
  *
  *  - by words: BM25, the usual way of ranking text by the words it shares with
@@ -13,7 +13,8 @@ import { INDEX, MemoryInputError, listFiles } from "./memory.js";
  *  - by meaning: each memory is turned into vectors by a small model that runs
  *    inside firefly, so "girlfriend" can find a memory that only says "partner".
  *
- * Lists (INDEX.md) are left out: they only repeat what their memories say.
+ * Then findByLayers walks the folders from "peripheral" down, the way an agent
+ * would, and stops at the memory or folder that best fits.
  */
 
 export interface SearchHit {
@@ -22,14 +23,8 @@ export interface SearchHit {
   line: string;
   /** How many of the words searched for the memory holds. */
   matched: number;
-}
-
-export interface SearchResult {
-  hits: SearchHit[];
-  /** Words searched for that no memory holds. */
-  unknown: string[];
-  /** False when meaning search was not available for this search (the model could not load). */
-  semantic: boolean;
+  /** How well the memory matched by words (BM25). */
+  score?: number;
 }
 
 // ------------------------------------------------------------------- words
@@ -69,7 +64,6 @@ interface Doc {
 function readDocs(root: string): Doc[] {
   const docs: Doc[] = [];
   for (const file of listFiles(root)) {
-    if ((file.split("/").pop() ?? file) === INDEX) continue;
     let content: string;
     try {
       content = fs.readFileSync(path.join(root, ...file.split("/")), "utf8");
@@ -77,7 +71,12 @@ function readDocs(root: string): Doc[] {
       continue; // gone between listing and reading
     }
     // The path counts too: a memory named for a thing is about that thing.
-    docs.push({ path: file, content, terms: words(`${file.replace(/\.md$/, "").replace(/[/_-]+/g, " ")}\n${content}`) });
+    // A folder's memory names everything inside it in its links; those names
+    // belong to the memories they lead to, so only the words beside them count.
+    const text = isFolderMemory(file)
+      ? content.replace(/\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?\]\]/g, (_, _target: string, alias?: string) => alias ?? "")
+      : content;
+    docs.push({ path: file, content, terms: words(`${file.replace(/\.md$/, "").replace(/[/_-]+/g, " ")}\n${text}`) });
   }
   return docs;
 }
@@ -87,7 +86,7 @@ const STOP = new Set(
   (
     "a an and are as at be been but by can could did do does for from had has have he her his how i if in into is it its " +
     "me my no not of on or our she so that the their them then there they this to was we were what when where which who " +
-    "whom why will with would you your about any all also am just more most some such than too very"
+    "whom why will with would you your about any all also am just more most some such than too very like"
   ).split(" "),
 );
 
@@ -98,9 +97,9 @@ const fits = (term: string, wanted: string) => term === wanted || (wanted.length
  * Rank memories by the words they share with the query (BM25). Every memory
  * that holds at least one of the words is returned, best first.
  */
-export function keywordSearch(root: string, query: unknown): { hits: SearchHit[]; unknown: string[] } {
+export function keywordSearch(root: string, query: unknown): { hits: SearchHit[]; unknown: string[]; asked: number } {
   const typed = [...new Set(String(query ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])];
-  if (typed.length === 0) throw new MemoryInputError("search() needs at least one word to look for.");
+  if (typed.length === 0) throw new MemoryInputError("Give at least one word to look for.");
   // "what is the wifi password" is about wifi and passwords, not about "what", "is" and "the".
   const meaningful = typed.filter((word) => word.length > 1 && !STOP.has(word));
   const raw = meaningful.length ? meaningful : typed;
@@ -152,7 +151,7 @@ export function keywordSearch(root: string, query: unknown): { hits: SearchHit[]
   scored.sort((x, y) => y.score - x.score || x.path.localeCompare(y.path));
   // Report the words as they were typed, not as they were stemmed.
   const unknown = raw.filter((word) => !df.has(stem(word)));
-  return { hits: scored.map(({ path: p, line, matched }) => ({ path: p, line, matched })), unknown };
+  return { hits: scored, unknown, asked: wanted.length };
 }
 
 // ----------------------------------------------------------------- meaning
@@ -206,8 +205,10 @@ export function localEmbedder(modelsDir: string): Promise<Embedder> {
 
 const RETRY_MS = 10 * 60 * 1000;
 
-/** How close in meaning a memory must be to count as a match on meaning alone. Tuned on test questions. */
+/** How close in meaning a memory must be to count at all, when it also shares a word with the question. Tuned on test questions. */
 export const MIN_SIMILARITY = 0.25;
+/** How close it must be to count with no word in common: below this, a match on meaning alone is mostly chance. */
+export const MEANING_ALONE = 0.3;
 
 /** Words per piece a memory is cut into for meaning search. The model reads about 200 words at most. */
 const CHUNK_WORDS = 80;
@@ -422,23 +423,49 @@ export class SemanticIndex {
   }
 }
 
-// ------------------------------------------------------------------ both
+// ------------------------------------------------------------------ layers
 
-/** The usual constant for reciprocal rank fusion: high enough that one list cannot drown the other. */
-const FUSE = 60;
+export interface Found {
+  /** The memory, or the folder's own memory, the walk stopped at. */
+  path: string;
+  /** True when the walk stopped at a folder: the topic is wider than one memory. */
+  folder: boolean;
+  /** The folders walked through, from "peripheral/" down, each ending in "/". */
+  route: string[];
+  /** The part that matched best, as a pointer to why. */
+  line: string;
+  /** A close second at the last turn, worth opening if the first is not it. */
+  runnerUp?: string;
+  /** Words looked for that no memory holds. */
+  unknown: string[];
+  /** False when meaning search was not available (the model could not load). */
+  semantic: boolean;
+}
+
+/** Two things inside a folder this close (the first under this many times the second) are a tie: the topic is the folder. */
+export const TIE = 1.1;
+/** Closer than this is a tie too when the folder's own memory also fits about as well as the best thing in it. */
+export const CLEAR_WIN = 1.3;
+/** A second this close to the first (as a share of it) is named as a runner-up. */
+export const CLOSE = 0.7;
 
 /**
- * Search by words and by meaning, and put the two rankings together
- * (reciprocal rank fusion): a memory near the top of either list rises, and
- * one near the top of both rises furthest. Without meaning search, this is
- * the word search alone.
+ * Find what a query is about by walking the folders the way an agent would.
+ *
+ *  1. Every memory gets one score: how well it matches by words, plus how well
+ *     by meaning, each as a share of the best match in the firefly.
+ *  2. A folder is as strong as the best thing in it, its own memory included,
+ *     so a short folder description cannot hide a strong match below it.
+ *  3. From "peripheral", pick the best thing inside. A memory ends the walk.
+ *     For a folder, look inside. When two things inside match about equally
+ *     (TIE), or nearly so (CLEAR_WIN) while the folder's own memory fits as
+ *     well, the topic is the folder itself, so stop there. So is a folder
+ *     whose own memory clearly beats everything in it (CLEAR_WIN), or where
+ *     nothing inside fits. Otherwise go into the best thing inside.
+ *
+ * Returns undefined when nothing matches.
  */
-export async function searchAll(
-  root: string,
-  query: unknown,
-  semantic?: SemanticIndex,
-  limit = 8,
-): Promise<SearchResult> {
+export async function findByLayers(root: string, query: unknown, semantic?: SemanticIndex): Promise<Found | undefined> {
   const byWords = keywordSearch(root, query);
   let byMeaning: Array<{ path: string; score: number; piece: string }> = [];
   let usedMeaning = false;
@@ -451,22 +478,94 @@ export async function searchAll(
     }
   }
 
-  const scores = new Map<string, number>();
-  const add = (p: string, rank: number) => scores.set(p, (scores.get(p) ?? 0) + 1 / (FUSE + rank));
-  byWords.hits.forEach((hit, i) => add(hit.path, i + 1));
-  byMeaning.forEach((hit, i) => add(hit.path, i + 1));
+  const inPeripheral = (p: string) => p.startsWith("peripheral/") && p !== CORE;
+  const meant = new Set(byMeaning.filter((h) => h.score >= MEANING_ALONE).map((h) => h.path));
+  const worded = new Set(byWords.hits.map((h) => h.path));
+  // Each way of matching backs the other up. A memory found by words alone
+  // must hold more than half the words asked ("Hansen" alone says little
+  // about "who is Hansen dating"); one found by meaning alone must be close.
+  // When that leaves nothing, half the words will do: a near match, with the
+  // words no memory has named, tells an agent more than nothing at all.
+  const backed = (share: (matched: number) => boolean) =>
+    byWords.hits.filter((h) => inPeripheral(h.path) && (meant.has(h.path) || share(h.matched)));
+  const meaningHits = byMeaning.filter((h) => inPeripheral(h.path) && (worded.has(h.path) || h.score >= MEANING_ALONE));
+  let wordHits = backed((n) => n * 2 > byWords.asked || byWords.asked === 1);
+  if (wordHits.length === 0 && meaningHits.length === 0) wordHits = backed((n) => n * 2 >= byWords.asked);
+  const topMeaning = Math.max(MIN_SIMILARITY, ...meaningHits.map((h) => h.score));
+  const own = new Map<string, number>();
+  const add = (p: string, v: number) => own.set(p, (own.get(p) ?? 0) + v);
+  // A memory holding one of three words asked counts for a third of one holding all three.
+  const share = (h: SearchHit) => Math.min(1, h.matched / Math.max(1, byWords.asked));
+  const topWords = Math.max(0, ...wordHits.map((h) => (h.score ?? 0) * share(h)));
+  for (const h of wordHits) if (topWords > 0) add(h.path, ((h.score ?? 0) * share(h)) / topWords);
+  // Meaning counts from the floor of a match up, so a bare pass adds little.
+  const span = topMeaning - MIN_SIMILARITY;
+  for (const h of meaningHits) add(h.path, span > 0 ? (h.score - MIN_SIMILARITY) / span : 1);
+  const result = { unknown: byWords.unknown, semantic: usedMeaning };
+  if (own.size === 0) return undefined;
 
-  const wordHit = new Map(byWords.hits.map((hit) => [hit.path, hit]));
-  const meaningHit = new Map(byMeaning.map((hit) => [hit.path, hit]));
-  const hits = [...scores.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, limit)
-    .map(([p]): SearchHit => {
-      const w = wordHit.get(p);
-      if (w && w.line) return w;
-      // Found by meaning: show the piece that matched, without the name it carries.
-      const piece = (meaningHit.get(p)?.piece ?? "").split("\n").slice(1).join(" ");
-      return { path: p, line: snippet(piece), matched: w?.matched ?? 0 };
-    });
-  return { hits, unknown: byWords.unknown, semantic: usedMeaning };
+  const files = listFiles(root);
+  // A folder's strength: the best of its own memory and everything below it.
+  const strength = new Map<string, number>();
+  const folderScore = (folder: string): number => {
+    const known = strength.get(folder);
+    if (known !== undefined) return known;
+    let best = own.get(folderMemoryOf(folder)) ?? 0;
+    for (const [p, v] of own) if (p.startsWith(`${folder}/`) && v > best) best = v;
+    strength.set(folder, best);
+    return best;
+  };
+  const scoreOf = (child: string) => (isFolderMemory(child) ? folderScore(child.split("/").slice(0, -1).join("/")) : own.get(child) ?? 0);
+  const ranked = (folder: string) =>
+    childrenOf(files, folder)
+      .map((child) => ({ child, score: scoreOf(child) }))
+      .filter((c) => c.score > 0)
+      .sort((a, b) => b.score - a.score || a.child.localeCompare(b.child));
+
+  const wordLine = new Map(wordHits.map((h) => [h.path, h.line]));
+  const meaningLine = new Map(meaningHits.map((h) => [h.path, h.piece.split("\n").slice(1).join(" ")]));
+  const lineOf = (p: string) => wordLine.get(p) || snippet(meaningLine.get(p) ?? "");
+  const folderOf = (memory: string) => memory.split("/").slice(0, -1).join("/");
+
+  // A folder named as the runner-up is shown as the best memory in it.
+  const bestIn = (child: string | undefined) => {
+    if (!child || !isFolderMemory(child)) return child;
+    const inside = child.split("/").slice(0, -1).join("/");
+    const top = [...own].filter(([p]) => p === child || p.startsWith(`${inside}/`)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+    return top?.[0] ?? child;
+  };
+  const route: string[] = ["peripheral/"];
+  let folder = "peripheral";
+  let runnerUp: string | undefined;
+  let first = true;
+  for (;;) {
+    const options = ranked(folder);
+    const top = options[0];
+    if (!top) break; // nothing below matches: the folder's own memory is what matched
+    const second = options[1];
+    // Below the top, a folder with no clear winner inside is the answer: the topic is the folder.
+    const ownScore = own.get(folderMemoryOf(folder)) ?? 0;
+    const tie = second && top.score < second.score * TIE;
+    const broad = second && top.score < second.score * CLEAR_WIN && ownScore >= top.score * CLOSE;
+    const itself = ownScore >= top.score * CLEAR_WIN;
+    if (!first && (tie || broad || itself)) break;
+    first = false;
+    // The closest alternative seen on the way down stays named until a closer turn replaces it.
+    if (second && second.score >= top.score * CLOSE) runnerUp = second.child;
+    if (!isFolderMemory(top.child)) {
+      runnerUp = bestIn(runnerUp);
+      return { path: top.child, folder: false, route, line: lineOf(top.child), ...(runnerUp ? { runnerUp } : {}), ...result };
+    }
+    folder = folderOf(top.child);
+    route.push(`${folder}/`);
+  }
+  const landed = folderMemoryOf(folder);
+  // A folder found through what is inside it shows the best line from there.
+  let line = lineOf(landed);
+  if (!line) {
+    const inside = [...own].filter(([p]) => p.startsWith(`${folder}/`)).sort((a, b) => b[1] - a[1])[0];
+    if (inside) line = lineOf(inside[0]);
+  }
+  runnerUp = bestIn(runnerUp);
+  return { path: landed, folder: true, route, line, ...(runnerUp ? { runnerUp } : {}), ...result };
 }

@@ -45,8 +45,8 @@ afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 describe("enlighten (read)", () => {
   it("reads a file, and a folder as its INDEX.md", () => {
     expect(readMemory(root, "CORE.md").content).toBe("Nothing saved yet.\n");
-    expect(readMemory(root, "peripheral")).toMatchObject({ path: "peripheral/INDEX.md" });
-    expect(readMemory(root, "").path).toBe("peripheral/INDEX.md");
+    expect(readMemory(root, "peripheral")).toMatchObject({ path: "peripheral/peripheral.md" });
+    expect(readMemory(root, "").path).toBe("peripheral/peripheral.md");
   });
 
   it("lists the nearest valid paths when the file does not exist", () => {
@@ -63,37 +63,44 @@ describe("enlighten (read)", () => {
 });
 
 describe("write", () => {
-  it("creates a file and adds its summary to the parent INDEX", () => {
+  it("creates a file and links it from its folder's memory", () => {
     const result = writeMemory(root, "peripheral/auth-system.md", "# Auth\n", "How login works");
     expect(result.created).toBe(true);
     expect(result.indexLines).toEqual([
-      { index: "peripheral/INDEX.md", line: "- [[auth-system]] — How login works" },
+      { index: "peripheral/peripheral.md", line: "- [[auth-system]] — How login works" },
     ]);
-    expect(read("peripheral/INDEX.md")).toBe("# Peripheral\n\n- [[auth-system]] — How login works\n");
+    expect(read("peripheral/peripheral.md")).toBe("# Peripheral\n\n- [[auth-system]] — How login works\n");
   });
 
-  it("requires a summary for a new file but not for an update", () => {
-    expect(() => writeMemory(root, "peripheral/x.md", "x")).toThrow(MemoryInputError);
-    expect(() => writeMemory(root, "peripheral/x.md", "x", "   ")).toThrow(MemoryInputError);
-    expect(listFiles(root)).not.toContain("peripheral/x.md");
+  it("describes a new memory by its heading or first line when no words are given", () => {
+    writeMemory(root, "peripheral/wifi.md", "# Home wifi\nThe password is on the router.\n");
+    writeMemory(root, "peripheral/plain.md", "Just one line of text about the plants on the balcony and how often they need water.\n");
+    writeMemory(root, "peripheral/empty-note.md", "");
+    const list = read("peripheral/peripheral.md");
+    expect(list).toContain("- [[wifi]] — Home wifi\n");
+    expect(list).toContain("- [[plain]] — Just one line of text about the plants on the balcony and…\n");
+    expect(list).toContain("- [[empty-note]] — Empty note\n");
+  });
 
+  it("adds one link line for a new memory and none for an update", () => {
     writeMemory(root, "peripheral/x.md", "one", "A thing");
     const update = writeMemory(root, "peripheral/x.md", "two");
     expect(update).toMatchObject({ created: false, indexLines: [], content: "two" });
-    expect(read("peripheral/INDEX.md").match(/\[\[x\]\]/g)).toHaveLength(1);
+    expect(read("peripheral/peripheral.md").match(/\[\[x\]\]/g)).toHaveLength(1);
   });
 
-  it("does not add a second index line when the INDEX already links the file", () => {
-    fs.writeFileSync(path.join(root, "peripheral/INDEX.md"), "# Peripheral\n\n- [[notes]] — mine\n");
+  it("does not add a second link line when the folder's memory already links the file", () => {
+    fs.writeFileSync(path.join(root, "peripheral/peripheral.md"), "# Peripheral\n\n- [[notes]] — mine\n");
     const result = writeMemory(root, "peripheral/notes.md", "n", "Some notes");
     expect(result.indexLines).toEqual([]);
   });
 
-  it("creates missing folders with an INDEX.md and links them from the parent", () => {
+  it("creates missing folders with their own memory and links them from the parent", () => {
     const result = writeMemory(root, "peripheral/events/2026-launch.md", "Launched.", "The 2026 launch");
-    expect(read("peripheral/events/INDEX.md")).toBe("# Events\n\n- [[2026-launch]] — The 2026 launch\n");
-    expect(read("peripheral/INDEX.md")).toContain("- [[events]] — The 2026 launch (folder)");
-    expect(result.indexLines.map((l) => l.index)).toEqual(["peripheral/INDEX.md", "peripheral/events/INDEX.md"]);
+    expect(read("peripheral/events/events.md")).toBe("# Events\n\n- [[2026-launch]] — The 2026 launch\n");
+    expect(read("peripheral/peripheral.md")).toContain("- [[events]] — Events");
+    expect(result.newFolders).toEqual(["peripheral/events"]);
+    expect(result.indexLines.map((l) => l.index)).toEqual(["peripheral/peripheral.md", "peripheral/events/events.md"]);
 
     const graph = buildGraph(root);
     expect(graph.broken).toEqual([]);
@@ -104,7 +111,7 @@ describe("write", () => {
     writeMemory(root, "peripheral/events/launch.md", "a", "Launch event");
     const result = writeMemory(root, "peripheral/archive/launch.md", "b", "Old launch");
     expect(result.indexLines.at(-1)).toEqual({
-      index: "peripheral/archive/INDEX.md",
+      index: "peripheral/archive/archive.md",
       line: "- [[archive/launch]] — Old launch",
     });
   });
@@ -191,17 +198,27 @@ describe("lists", () => {
   it("shows each line as the full path to read next: a folder ends in /, a memory in .md", () => {
     writeMemory(root, "peripheral/auth-system.md", "x", "login");
     writeMemory(root, "peripheral/events/2026-launch.md", "x", "the launch");
-    const list = renderIndex(root, read("peripheral/INDEX.md"));
+    const list = renderIndex(root, read("peripheral/peripheral.md"), "peripheral/peripheral.md");
     expect(list).toContain("peripheral/auth-system.md — login");
-    expect(list).toContain("peripheral/events/ — the launch");
+    expect(list).toContain("peripheral/events/ — Events");
     expect(list).not.toContain("[[");
     expect(list).not.toContain("(folder)");
     // The file on disk keeps its links, for the map and for anyone who opens it.
-    expect(read("peripheral/INDEX.md")).toContain("- [[auth-system]] — login");
+    expect(read("peripheral/peripheral.md")).toContain("- [[auth-system]] — login");
   });
 
-  it("says so when a list is empty", () => {
-    expect(renderIndex(root, read("peripheral/INDEX.md"))).toContain("This list is empty: nothing is saved here yet.");
+  it("says so when a folder is empty", () => {
+    expect(renderIndex(root, read("peripheral/peripheral.md"), "peripheral/peripheral.md")).toContain("Nothing is saved in this folder yet.");
+  });
+
+  it("lists what a folder's memory does not link, so nothing is out of reach", () => {
+    writeMemory(root, "peripheral/linked.md", "x", "linked");
+    fs.mkdirSync(path.join(root, "peripheral", "loose"));
+    fs.writeFileSync(path.join(root, "peripheral", "by-hand.md"), "made outside firefly");
+    fs.writeFileSync(path.join(root, "peripheral", "loose", "deep.md"), "also by hand");
+    const list = renderIndex(root, read("peripheral/peripheral.md"), "peripheral/peripheral.md");
+    expect(list).toContain("peripheral/linked.md — linked");
+    expect(list).toContain("Also in this folder:\nperipheral/by-hand.md\nperipheral/loose/");
   });
 });
 
@@ -216,7 +233,7 @@ describe("modify", () => {
     expect(result.was).toContain("- Owner: Sam");
     expect(read("peripheral/deploy.md")).toBe(result.content);
     // The folder's list is untouched.
-    expect(read("peripheral/INDEX.md").match(/\[\[deploy\]\]/g)).toHaveLength(1);
+    expect(read("peripheral/peripheral.md").match(/\[\[deploy\]\]/g)).toHaveLength(1);
   });
 
   it("refuses a change that changes nothing", () => {
@@ -261,23 +278,23 @@ describe("delete", () => {
     linkMemory(root, "peripheral/events/launch.md", "peripheral/old-plan.md");
   });
 
-  it("removes the file, its INDEX entry and bare link lines, and reports remaining mentions", () => {
+  it("removes the file, its folder's link line and bare link lines, and reports remaining mentions", () => {
     const result = deleteMemory(root, "peripheral/old-plan.md", trash());
 
     expect(listFiles(root)).not.toContain("peripheral/old-plan.md");
-    expect(read("peripheral/INDEX.md")).not.toContain("old-plan");
-    expect(read("peripheral/INDEX.md")).toContain("[[project]]");
+    expect(read("peripheral/peripheral.md")).not.toContain("old-plan");
+    expect(read("peripheral/peripheral.md")).toContain("[[project]]");
     // The line link() added is gone; the heading it sat under stays.
     expect(read("peripheral/events/launch.md")).not.toContain("[[old-plan]]");
     // A mention inside a sentence is left for the agent to reword.
     expect(read("peripheral/project.md")).toContain("[[old-plan]]");
 
     expect(result.removedLines).toEqual([
-      { index: "peripheral/INDEX.md", line: "- [[old-plan]] — A plan we dropped" },
       { index: "peripheral/events/launch.md", line: "- [[old-plan]]" },
+      { index: "peripheral/peripheral.md", line: "- [[old-plan]] — A plan we dropped" },
     ]);
     expect(result.stillLinkedFrom).toEqual(["peripheral/project.md"]);
-    expect(result.touched.sort()).toEqual(["peripheral/INDEX.md", "peripheral/events/launch.md"]);
+    expect(result.touched.sort()).toEqual(["peripheral/events/launch.md", "peripheral/peripheral.md"]);
   });
 
   it("moves the file to the trash, outside the memory, instead of destroying it", () => {
@@ -291,16 +308,15 @@ describe("delete", () => {
   it("never deletes CORE.md or the peripheral folder", () => {
     // Even when the peripheral folder is empty, it stays.
     for (const file of listFiles(root)) {
-      if (file.startsWith("peripheral/") && file !== "peripheral/INDEX.md" && !file.endsWith("/INDEX.md")) {
+      if (file.startsWith("peripheral/") && !/(^|\/)([^/]+)\/\2\.md$/.test(file)) {
         deleteMemory(root, file, trash());
       }
     }
     deleteMemory(root, "peripheral/events", trash());
     expect(() => deleteMemory(root, "peripheral", trash())).toThrow(/cannot be deleted/);
-    expect(() => deleteMemory(root, "peripheral/INDEX.md", trash())).toThrow(/cannot be deleted/);
-    expect(listFiles(root)).toEqual(["CORE.md", "peripheral/INDEX.md"]);
+    expect(() => deleteMemory(root, "peripheral/peripheral.md", trash())).toThrow(/cannot be deleted/);
+    expect(listFiles(root)).toEqual(["CORE.md", "peripheral/peripheral.md"]);
     expect(() => deleteMemory(root, "CORE.md", trash())).toThrow(/cannot be deleted/);
-    expect(() => deleteMemory(root, "INDEX.md", trash())).toThrow(/cannot be deleted/);
     expect(() => deleteMemory(root, "", trash())).toThrow(/cannot be deleted/);
     expect(listFiles(root)).toContain("CORE.md");
   });
@@ -309,9 +325,9 @@ describe("delete", () => {
     expect(() => deleteMemory(root, "peripheral/events", trash())).toThrow(/still holds 1 item/);
     deleteMemory(root, "peripheral/events/launch.md", trash());
     const result = deleteMemory(root, "peripheral/events", trash());
-    expect(result.path).toBe("peripheral/events/INDEX.md");
+    expect(result.path).toBe("peripheral/events/events.md");
     expect(fs.existsSync(path.join(root, "peripheral", "events"))).toBe(false);
-    expect(read("peripheral/INDEX.md")).not.toContain("[[events]]");
+    expect(read("peripheral/peripheral.md")).not.toContain("[[events]]");
     expect(buildGraph(root).nodes.some((n) => n.id.includes("events"))).toBe(false);
   });
 
@@ -329,15 +345,15 @@ describe("move", () => {
     writeMemory(root, "peripheral/reading-list.md", "# Reading\n", "Books to read");
   });
 
-  it("moves a memory into a folder, carrying its index entry and summary with it", () => {
+  it("moves a memory into a folder, carrying its link line with it", () => {
     const result = moveMemory(root, "peripheral/atlas-auth.md", "peripheral/atlas");
     expect(result).toMatchObject({ from: "peripheral/atlas-auth.md", to: "peripheral/atlas/atlas-auth.md" });
     expect(listFiles(root)).toContain("peripheral/atlas/atlas-auth.md");
     expect(listFiles(root)).not.toContain("peripheral/atlas-auth.md");
 
-    expect(read("peripheral/atlas/INDEX.md")).toBe("# Atlas\n\n- [[atlas-auth]] — How Atlas login works\n");
-    expect(read("peripheral/INDEX.md")).not.toContain("[[atlas-auth]]");
-    expect(read("peripheral/INDEX.md")).toContain("- [[atlas]] — How Atlas login works (folder)");
+    expect(read("peripheral/atlas/atlas.md")).toBe("# Atlas\n\n- [[atlas-auth]] — How Atlas login works\n");
+    expect(read("peripheral/peripheral.md")).not.toContain("[[atlas-auth]]");
+    expect(read("peripheral/peripheral.md")).toContain("- [[atlas]] — Atlas");
     expect(read("peripheral/atlas/atlas-auth.md")).toBe("# Atlas login\n");
     // Links elsewhere still lead to it, and nothing on the map is broken.
     expect(buildGraph(root).broken).toEqual([]);
@@ -353,7 +369,7 @@ describe("move", () => {
     expect(result.relinked.sort()).toEqual(["peripheral/atlas-app.md", "peripheral/outage.md"]);
     expect(read("peripheral/atlas-app.md")).toContain("Login is in [[login]].");
     expect(read("peripheral/outage.md")).toBe("Token refresh failed. See [[login|the login notes]] and [[login#Gotchas]].\n");
-    expect(read("peripheral/atlas/INDEX.md")).toContain("- [[login]] — How Atlas login works");
+    expect(read("peripheral/atlas/atlas.md")).toContain("- [[login]] — How Atlas login works");
     expect(buildGraph(root).broken).toEqual([]);
   });
 
@@ -370,11 +386,11 @@ describe("move", () => {
   it("groups several memories into one folder", () => {
     moveMemory(root, "peripheral/atlas-app.md", "peripheral/atlas");
     moveMemory(root, "peripheral/atlas-auth.md", "peripheral/atlas");
-    expect(read("peripheral/atlas/INDEX.md")).toBe(
+    expect(read("peripheral/atlas/atlas.md")).toBe(
       "# Atlas\n\n- [[atlas-app]] — The Atlas app\n- [[atlas-auth]] — How Atlas login works\n",
     );
-    expect(read("peripheral/INDEX.md").match(/\[\[atlas\]\]/g)).toHaveLength(1);
-    expect(read("peripheral/INDEX.md")).toContain("[[reading-list]]");
+    expect(read("peripheral/peripheral.md").match(/\[\[atlas\]\]/g)).toHaveLength(1);
+    expect(read("peripheral/peripheral.md")).toContain("[[reading-list]]");
     expect(buildGraph(root).broken).toEqual([]);
   });
 
@@ -383,7 +399,7 @@ describe("move", () => {
     expect(() => moveMemory(root, "peripheral/atlas-auth.md", "peripheral/atlas-app.md")).toThrow(/already a memory/);
     expect(() => moveMemory(root, "peripheral/atlas-auth.md", "peripheral")).toThrow(/already is/);
     expect(() => moveMemory(root, "CORE.md", "peripheral")).toThrow(/stays where it is/);
-    expect(() => moveMemory(root, "peripheral/INDEX.md", "peripheral/x/INDEX.md")).toThrow(MemoryInputError);
+    expect(() => moveMemory(root, "peripheral/peripheral.md", "peripheral/x/x.md")).toThrow(MemoryInputError);
     expect(() => moveMemory(root, "peripheral/nope.md", "peripheral/atlas")).toThrow(MemoryNotFoundError);
     expect(() => moveMemory(root, "peripheral/atlas-auth.md", "../outside")).toThrow(MemoryPathError);
     expect(listFiles(root)).toEqual(before);
@@ -401,7 +417,7 @@ describe("review", () => {
     expect(overview).toContain("4 memories in 2 folders.");
     expect(overview).toContain("peripheral/ — 3 things");
     expect(overview).toContain("  - [[reading-list]] — Books to read");
-    expect(overview).toContain("  - peripheral/stray.md (not listed in peripheral/INDEX.md)");
+    expect(overview).toContain("  - peripheral/stray.md (not listed in peripheral/peripheral.md)");
     expect(overview).toContain("peripheral/atlas/ — 1 things");
     expect(overview).toContain("  - [[app]] — The Atlas app");
   });
@@ -480,7 +496,7 @@ describe("MCP server", () => {
     await fresh.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
     const wrote = await fresh.callTool({ name: "write", arguments: { path: "peripheral/a.md", content: "x", summary: "a" } });
     const said = (wrote.content as Array<{ text: string }>).map((c) => c.text).join("\n");
-    expect(said).toBe("Created peripheral/a.md (1 word).\nAdded to peripheral/INDEX.md: - [[a]] — a");
+    expect(said).toBe("Created peripheral/a.md (1 word).\nAdded to peripheral/peripheral.md: - [[a]] — x");
     expect((await call("enlighten", { path: "peripheral/a.md" })).text).toBe("x");
     await fresh.close();
   });
@@ -499,13 +515,13 @@ describe("MCP server", () => {
     expect((await call("write", { path: "CORE.md", content: "x", summary: "core" })).isError).toBe(true);
   });
 
-  it("exposes eight tools, all of them about memory", async () => {
+  it("exposes seven tools, all of them about memory", async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["delete", "enlighten", "modify", "move", "review", "rewind", "search", "write"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["delete", "enlighten", "modify", "move", "review", "rewind", "write"]);
   });
 
   it("runs a full session: look, write, find, change", async () => {
-    expect((await call("enlighten", { path: "peripheral" })).text).toContain("This list is empty");
+    expect((await call("enlighten", { path: "peripheral" })).text).toContain("Nothing is saved in this folder yet.");
 
     const written = await call("write", {
       path: "peripheral/auth-system.md",
@@ -513,13 +529,11 @@ describe("MCP server", () => {
       summary: "How login works",
     });
     expect(written.isError).toBe(false);
-    expect(written.text).toContain("Added to peripheral/INDEX.md: - [[auth-system]] — How login works");
+    expect(written.text).toContain("Added to peripheral/peripheral.md: - [[auth-system]] — Auth");
 
     // The list gives the path to call next.
     const list = await call("enlighten", { path: "peripheral" });
-    expect(list.text).toContain("peripheral/auth-system.md — How login works");
-    // The old top-level INDEX.md leads to the same list, so an agent used to it is not stopped.
-    expect((await call("enlighten", { path: "INDEX.md" })).text).toContain("peripheral/auth-system.md — How login works");
+    expect(list.text).toContain("peripheral/auth-system.md — Auth");
 
     // write() only creates: a second write to the same path is refused and points to modify().
     const again = await call("write", { path: "peripheral/auth-system.md", content: "gone", summary: "How login works" });
@@ -542,14 +556,15 @@ describe("MCP server", () => {
     // modify() never makes a memory: it says to use write().
     const missing = await call("modify", { path: "peripheral/nope.md", content: "x" });
     expect(missing.isError).toBe(true);
-    expect(missing.text).toContain("call write(path, content, summary)");
+    expect(missing.text).toContain("call write(path, content)");
 
     const deleted = await call("delete", { path: "peripheral/plan.md" });
     expect(deleted.isError).toBe(false);
-    expect(deleted.text).toContain("Removed from peripheral/INDEX.md: - [[plan]] — The plan");
+    expect(deleted.text).toContain("Removed from peripheral/peripheral.md: - [[plan]] — Plan");
     expect(deleted.text).toContain("Still linked from: peripheral/notes.md");
     expect((await call("delete", { path: "CORE.md" })).isError).toBe(true);
-    expect((await call("enlighten", { path: "peripheral/plan.md" })).isError).toBe(true);
+    // The deleted path leads to the closest memory left, and says the path itself is gone.
+    expect((await call("enlighten", { path: "peripheral/plan.md" })).text).toContain('There is no memory at "peripheral/plan.md". This is the closest.');
 
     // The same two actions from the map are logged as the person's, not an agent's.
     const put = await fetch(`${server.url}/api/file`, {
@@ -567,7 +582,7 @@ describe("MCP server", () => {
     expect(create.status).toBe(404);
     expect((await fetch(`${server.url}/api/file?path=CORE.md`, { method: "DELETE" })).status).toBe(400);
     expect((await fetch(`${server.url}/api/file?path=peripheral/notes.md`, { method: "DELETE" })).status).toBe(200);
-    expect(listFiles(root)).toEqual(["CORE.md", "peripheral/INDEX.md"]);
+    expect(listFiles(root)).toEqual(["CORE.md", "peripheral/peripheral.md"]);
 
     const log = server.sessions.events().map((e) => `${e.session ? "agent" : (e.actor ?? "outside")} ${e.type} ${e.path ?? ""}`.trim());
     expect(log).toEqual([
@@ -576,6 +591,8 @@ describe("MCP server", () => {
       "agent write peripheral/notes.md",
       "agent modify peripheral/plan.md",
       "agent delete peripheral/plan.md",
+      "agent search",
+      "agent enlighten peripheral/notes.md",
       "user modify peripheral/notes.md",
       "user delete peripheral/notes.md",
     ]);
@@ -593,8 +610,8 @@ describe("MCP server", () => {
     // Without the folders above it.
     const folder = await call("enlighten", { path: "home" });
     expect(folder.isError).toBe(false);
-    expect(folder.text).toContain("peripheral/home/kitchen/ — Oven");
-    expect(folder.text).toContain("This is peripheral/home/INDEX.md.");
+    expect(folder.text).toContain("peripheral/home/kitchen/ — Kitchen");
+    expect(folder.text).toContain("This is peripheral/home/home.md.");
     // Without ".md", and without both.
     const bare = await call("enlighten", { path: "peripheral/home/kitchen/oven" });
     expect(bare.text.startsWith("Runs hot.")).toBe(true);
@@ -605,48 +622,54 @@ describe("MCP server", () => {
 
     // A right path is read as before, with no note about where it is.
     expect((await call("enlighten", { path: "peripheral/home/kitchen/oven.md" })).text).not.toContain("This is ");
-    // A name that fits two memories is not guessed at: both are offered.
+    // A name that fits two memories is looked for instead: one comes back, and the other is named.
     const two = await call("enlighten", { path: "notes" });
-    expect(two.isError).toBe(true);
+    expect(two.isError).toBe(false);
     expect(two.text).toContain("peripheral/home/notes.md");
     expect(two.text).toContain("peripheral/work/notes.md");
+    expect(two.text).toContain("Also close:");
     // A name that fits nothing is still an error.
     expect((await call("enlighten", { path: "peripheral/home/garage.md" })).isError).toBe(true);
   });
 
-  it("points to the lists when a search finds nothing, and keeps no list above peripheral", async () => {
-    const miss = await call("search", { query: "zzqx" });
-    expect(miss.text).toContain('No memory matches "zzqx". Do not search again.');
-    expect(miss.text).toContain('call enlighten("peripheral")');
-    expect(miss.text).toContain("nothing is saved on this: say so, and do not guess");
+  it("says plainly when nothing is saved on what was asked, and keeps nothing above peripheral", async () => {
+    const miss = await call("enlighten", { path: "zzqx" });
+    expect(miss.isError).toBe(false);
+    expect(miss.text).toBe('Nothing is saved on "zzqx". Say so, and do not guess.');
     expect(fs.existsSync(path.join(root, "INDEX.md"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "peripheral", "INDEX.md"))).toBe(false);
   });
 
-  it("searches memories by their words, and logs the search", async () => {
-    await call("enlighten", { path: "INDEX.md" });
+  it("finds what is asked about and returns it with its path, and logs what was asked", async () => {
     await call("enlighten", { path: "CORE.md" });
-    await call("write", { path: "peripheral/example_memory.md", content: "# Release\nWe deploy every Friday at noon.\n", summary: "How releases go" });
-    await call("write", { path: "peripheral/example_folder/other.md", content: "# Team\nThe deploy is run by two people.\n", summary: "Who is on the team" });
+    await call("write", { path: "peripheral/example_memory.md", content: "# Release\nWe deploy every Friday at noon.\n" });
+    await call("write", { path: "peripheral/example_folder/other.md", content: "# Team\nThe deploy is run by two people.\n" });
 
-    // The index line says nothing about Friday; the search finds it anyway, best match first.
-    const found = await call("search", { query: "Friday deploy" });
-    expect(found.text).toContain('2 memories match "Friday deploy", best first:');
-    expect(found.text.indexOf("peripheral/example_memory.md — We deploy every Friday at noon.")).toBeGreaterThan(0);
-    expect(found.text.indexOf("example_memory.md")).toBeLessThan(found.text.indexOf("example_folder/other.md"));
-    expect(found.text).not.toContain("INDEX.md");
+    // The memory comes back whole, with its path and the way it was found.
+    const found = await call("enlighten", { path: "Friday deploy" });
+    expect(found.isError).toBe(false);
+    expect(found.text).toContain("Memory: peripheral/example_memory.md");
+    expect(found.text).toContain("Found by: peripheral/ → peripheral/example_memory.md");
+    expect(found.text).toContain("We deploy every Friday at noon.");
     expect(found.text).not.toContain("To do");
 
-    expect((await call("search", { query: "zebra" })).text).toContain('No memory matches "zebra"');
-    expect((await call("search", { query: "  " })).text).toContain("needs at least one word");
+    // Inside a folder, the route goes through it.
+    const team = await call("enlighten", { path: "two people" });
+    expect(team.text).toContain("Found by: peripheral/ → peripheral/example_folder/ → peripheral/example_folder/other.md");
+    expect(team.text).toContain("The deploy is run by two people.");
+
+    expect((await call("enlighten", { path: "zebra" })).text).toContain('Nothing is saved on "zebra"');
+    // Nothing at all is the top of the memory, as it always was.
+    expect((await call("enlighten", { path: "  " })).text).toContain("# Peripheral");
     expect(keywordSearch(root, "FRIDAY").hits.map((hit) => hit.path)).toEqual(["peripheral/example_memory.md"]);
 
     const searches = server.sessions.events().filter((e) => e.type === "search");
-    expect(searches.map((e) => e.query)).toEqual(["Friday deploy", "zebra"]);
+    expect(searches.map((e) => e.query)).toEqual(["Friday deploy", "two people", "zebra"]);
     expect(searches[0]!.path).toBeUndefined();
   });
 
   it("asks for a review after enough new memories, and lets the agent sort by what belongs together", async () => {
-    await call("enlighten", { path: "INDEX.md" });
+    await call("enlighten", { path: "peripheral" });
     await call("enlighten", { path: "CORE.md" });
     const names = [
       "atlas-app", "atlas-auth", "atlas-pricing", "reading-list", "team",
@@ -670,21 +693,21 @@ describe("MCP server", () => {
     await later.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
     const text = async (name: string, args: Record<string, unknown>) =>
       ((await later.callTool({ name, arguments: args })).content as Array<{ text: string }>).map((c) => c.text).join("\n");
-    expect(await text("enlighten", { path: "INDEX.md" })).not.toContain("review is due");
+    expect(await text("enlighten", { path: "peripheral" })).not.toContain("review is due");
     expect(await text("enlighten", { path: "CORE.md" })).not.toContain("review is due");
 
     // The review shows everything, says how to sort, and never names a size limit.
     const overview = await text("review", {});
     expect(overview).toContain("12 memories in 1 folder."); // eleven new ones and CORE.md
-    expect(overview).toContain("- [[atlas-pricing]] — About atlas-pricing");
+    expect(overview).toContain("- [[atlas-pricing]] — atlas-pricing");
     expect(overview).toContain("Leave unrelated memories where they are.");
 
     // The agent groups the three that belong together and leaves the rest.
     for (const name of ["atlas-app", "atlas-auth", "atlas-pricing"]) {
       expect(await text("move", { from: `peripheral/${name}.md`, to: "peripheral/atlas" })).toContain(`→ peripheral/atlas/${name}.md.`);
     }
-    expect(read("peripheral/atlas/INDEX.md").match(/^- /gm)).toHaveLength(3);
-    expect(read("peripheral/INDEX.md").match(/^- /gm)).toHaveLength(9); // eight loose memories and the atlas folder
+    expect(read("peripheral/atlas/atlas.md").match(/^- /gm)).toHaveLength(3);
+    expect(read("peripheral/peripheral.md").match(/^- /gm)).toHaveLength(9); // eight loose memories and the atlas folder
     expect(buildGraph(root).broken).toEqual([]);
 
     // Once reviewed, firefly stops asking until more has been saved.
@@ -706,9 +729,6 @@ describe("MCP server", () => {
     expect(missing.isError).toBe(true);
     expect(missing.text).toContain("Nearest paths");
 
-    const noSummary = await call("write", { path: "peripheral/new.md", content: "x", summary: "  " });
-    expect(noSummary.isError).toBe(true);
-    expect(noSummary.text).toContain("one-line summary");
   });
 
   it("tells the agent where a memory's links lead and what links to it, and never saves that note", async () => {
@@ -767,7 +787,7 @@ describe("MCP server", () => {
     expect(grown.text).toContain("Do not make a new folder.");
     // firefly never splits a memory by itself.
     expect((await call("enlighten", { path: "peripheral/topic.md" })).isError).toBe(false);
-    expect((await call("enlighten", { path: "peripheral/first.md" })).isError).toBe(true);
+    expect(listFiles(root).filter((f) => f.startsWith("peripheral/topic"))).toEqual(["peripheral/topic.md"]);
 
     // An edit says the same. Reading it does not: firefly asks only when memory changes.
     const edited = await call("modify", { path: "peripheral/topic.md", content: body.replace("beta", "gamma") });
@@ -783,19 +803,18 @@ describe("MCP server", () => {
     await call("write", { path: "peripheral/topic-second.md", content: "# Second\n\ngamma\n", summary: "The second part of the topic" });
     await call("delete", { path: "peripheral/topic.md" });
     const index = (await call("enlighten", { path: "peripheral" })).text;
-    expect(index).toContain("peripheral/topic-first.md — The first part of the topic");
-    expect(index).toContain("peripheral/topic-second.md — The second part of the topic");
+    expect(index).toContain("peripheral/topic-first.md — First");
+    expect(index).toContain("peripheral/topic-second.md — Second");
     expect(index).not.toContain("peripheral/topic.md");
     expect((await call("review", {})).text).not.toContain("Long memories");
   });
 
-  it("asks for subfolders when an index grows long, and never refuses a write", async () => {
-    // Each entry adds about a dozen words to the folder's index.
-    const summary = "what this one memory is about, in a line of ordinary length";
+  it("asks for subfolders when a folder's memory grows long, and never refuses a write", async () => {
+    // Each entry adds about a dozen words to the folder's memory.
     let crossed: string | undefined;
     for (let i = 1; i <= 40; i++) {
-      const reply = await call("write", { path: `peripheral/things/memory-${i}.md`, content: "x\n", summary: `Memory ${i}: ${summary}` });
-      if (!crossed && reply.text.includes("The list in peripheral/things/ is ")) crossed = reply.text;
+      const reply = await call("write", { path: `peripheral/things/memory-${i}.md`, content: `# Memory ${i}: what this one memory is about, in a line\n` });
+      if (!crossed && reply.text.includes("the memory that describes peripheral/things/, is ")) crossed = reply.text;
     }
     // The write that makes the index long says so, and asks for subfolders.
     expect(crossed).toBeDefined();
@@ -806,11 +825,11 @@ describe("MCP server", () => {
     expect(extra.isError).toBe(false);
     expect(extra.text).toContain("Created peripheral/things/one-more.md");
     // The next write into it says so again. Reading that index does not, and a review lists it.
-    expect(extra.text).toMatch(/The list in peripheral\/things\/ is \d+ words, past the/);
+    expect(extra.text).toMatch(/the memory that describes peripheral\/things\/, is \d+ words, past the/);
     expect((await call("enlighten", { path: "peripheral/things" })).text).not.toContain("past the");
     const review = await call("review", {});
-    expect(review.text).toContain(`Long indexes (over ${LONG_INDEX_WORDS} words):`);
-    expect(review.text).toMatch(/- peripheral\/things\/INDEX\.md — \d+ words/);
+    expect(review.text).toContain(`Long folder memories (over ${LONG_INDEX_WORDS} words):`);
+    expect(review.text).toMatch(/- peripheral\/things\/things\.md — \d+ words/);
     // It is asked for sooner than a memory would be: an index's threshold is the lower one.
     expect(LONG_INDEX_WORDS).toBeLessThan(LONG_WORDS);
     expect(crossed).toContain(`past the limit of ${LONG_INDEX_WORDS}`);
@@ -818,7 +837,7 @@ describe("MCP server", () => {
     // Moving a group into a subfolder shortens it, and the note goes away.
     for (let i = 1; i <= 38; i++) await call("move", { from: `peripheral/things/memory-${i}.md`, to: "peripheral/things/group" });
     expect((await call("enlighten", { path: "peripheral/things" })).text).not.toContain("past the");
-    expect((await call("review", {})).text).not.toContain("- peripheral/things/INDEX.md —");
+    expect((await call("review", {})).text).not.toContain("- peripheral/things/things.md —");
   });
 
   it("tells the agent about links left broken, so it can rewire them", async () => {

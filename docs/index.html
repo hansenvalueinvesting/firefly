@@ -180,7 +180,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.3.14</small>
+      <small class="version" data-version title="The current version of firefly">v0.4.0</small>
     </a>
     <nav aria-label="On this page">
       <a href="#how">How it works</a>
@@ -216,17 +216,17 @@
       <div class="layout">
         <div>
           <p>Agents forget when a session ends, and one agent cannot see what another learned. firefly keeps memory outside the agent, in one place that every session and every agent you connect reads from and saves to.</p>
-          <p>Each firefly is an independent memory carrier. It can serve many agents at once, or carry one agent's memory from session to session. When an agent connects, the firefly sends it core: how to use firefly, and the standing rules and facts it holds. Everything else is a tree of folders, each with a short list of what is inside. The agent walks down only the branch it needs, so each task reads a few short files however large the memory grows.</p>
-          <p>As the memory grows, the agent reviews it from time to time and groups memories that belong together into folders, so there is always a short list to read and a path to follow.</p>
+          <p>Each firefly is an independent memory carrier. It can serve many agents at once, or carry one agent's memory from session to session. When an agent connects, the firefly sends it core: how to use firefly, and the standing rules and facts it holds. Everything else is a tree of folders, each with its own short memory saying what it holds. The agent asks for what it needs in a few words, and firefly searches the tree a layer at a time and sends back the one memory or folder that fits best, so each task reads a few short files however large the memory grows.</p>
+          <p>As the memory grows, the agent reviews it from time to time and groups memories that belong together into folders, so there is always a clear path to follow.</p>
           <p>You can do everything the agent can. Click a memory on the map to read it, edit it, move it, or delete it. Deleted memories go to a trash folder, not into thin air, and the last 5 changes can be rewound.</p>
         </div>
         <pre class="tree" aria-label="The firefly folder">~/.firefly/
 ├── memory/
 │   ├── <b>CORE.md</b>         <i>standing rules and facts; sent on connect</i>
 │   └── peripheral/     <i>everything else, one topic per file</i>
-│       ├── INDEX.md    <i>the list of what is here</i>
+│       ├── peripheral.md  <i>what is here</i>
 │       ├── example_folder/
-│       │   ├── INDEX.md
+│       │   ├── example_folder.md  <i>the folder's own memory</i>
 │       │   └── example_memory.md
 │       └── example_memory.md
 ├── activity-log.md     <i>everything that has happened</i>

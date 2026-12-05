@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { initMemory, memoryRoot, writeMemory } from "./memory.js";
-import { SemanticIndex, chunksOf, keywordSearch, searchAll, stem, type Embedder } from "./search.js";
+import { SemanticIndex, chunksOf, findByLayers, keywordSearch, stem, type Embedder } from "./search.js";
 import { startServer } from "./server.js";
 
 /**
@@ -81,11 +81,14 @@ describe("search by words", () => {
     for (let i = 0; i < 8; i++) writeMemory(root, `peripheral/sam-${i}.md`, `Sam note ${i}.\n`, `Sam ${i}`);
     expect(keywordSearch(root, "sam college").hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
     expect(keywordSearch(root, "sam dating").hits).toEqual([]);
-    expect(keywordSearch(root, "sam").hits.length).toBe(8);
+    // The eight notes, and peripheral's own memory, which describes them.
+    expect(keywordSearch(root, "sam").hits.length).toBe(9);
   });
 
-  it("leaves lists out", () => {
-    expect(keywordSearch(root, "Emma").hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
+  it("counts only the words beside a folder memory's links, not the names they link to", () => {
+    fs.writeFileSync(path.join(root, "peripheral", "people", "people.md"), "# People\n\n- [[emma]] — Hansen's partner\n");
+    expect(keywordSearch(root, "emma").hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
+    expect(keywordSearch(root, "partner").hits.map((h) => h.path)).toEqual(["peripheral/people/people.md"]);
   });
 });
 
@@ -99,26 +102,26 @@ describe("search by meaning", () => {
     expect(chunksOf("peripheral/empty.md", "")).toEqual(["empty"]);
   });
 
-  it("finds a memory by meaning when it shares no word with the question", async () => {
+  it("finds a memory by meaning when it shares no word with the question, walking down to it", async () => {
     const embedder = fakeEmbedder();
     const index = new SemanticIndex(root, path.join(home, "search.json"), async () => embedder);
-    const result = await searchAll(root, "who is his partner", index);
-    expect(result.semantic).toBe(true);
-    expect(result.hits[0]!.path).toBe("peripheral/people/emma.md");
-    expect(result.hits[0]!.line).toContain("girlfriend");
-    // Words and meaning together: the memory that has both comes first.
-    expect((await searchAll(root, "ship hardware", index)).hits.map((h) => h.path).slice(0, 2).sort()).toEqual([
-      "peripheral/mac.md",
-      "peripheral/release-steps.md",
-    ]);
+    const found = await findByLayers(root, "who is his spouse", index);
+    expect(found).toMatchObject({
+      path: "peripheral/people/emma.md",
+      folder: false,
+      route: ["peripheral/", "peripheral/people/"],
+      semantic: true,
+      unknown: ["spouse"],
+    });
+    expect(found!.line).toContain("girlfriend");
   });
 
   it("keeps vectors on disk and works out only what changed", async () => {
     const embedder = fakeEmbedder();
     const file = path.join(home, "search.json");
     await new SemanticIndex(root, file, async () => embedder).refresh();
-    const first = embedder.texts; // core and the four memories, one piece each
-    expect(first).toBe(5);
+    const first = embedder.texts; // core, the four memories and the two folders' own, one piece each
+    expect(first).toBe(7);
 
     // A fresh start reads what was kept and works out nothing again.
     const again = new SemanticIndex(root, file, async () => embedder);
@@ -134,6 +137,8 @@ describe("search by meaning", () => {
       "CORE.md",
       "peripheral/mac.md",
       "peripheral/people/emma.md",
+      "peripheral/people/people.md",
+      "peripheral/peripheral.md",
       "peripheral/release-steps.md",
     ]);
   });
@@ -142,9 +147,8 @@ describe("search by meaning", () => {
     const index = new SemanticIndex(root, path.join(home, "search.json"), async () => {
       throw new Error("no model");
     });
-    const result = await searchAll(root, "college", index);
-    expect(result.semantic).toBe(false);
-    expect(result.hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
+    const found = await findByLayers(root, "college", index);
+    expect(found).toMatchObject({ path: "peripheral/people/emma.md", semantic: false });
   });
 
   it("writes nothing once closed", async () => {
@@ -156,20 +160,61 @@ describe("search by meaning", () => {
   });
 });
 
-describe("search tool", () => {
-  it("answers by meaning through the server, and says which words no memory has", async () => {
+describe("searching in layers", () => {
+  const seedTopics = () => {
+    writeMemory(root, "peripheral/family/family.md", "# Family\nHansen's parents and brother.\n");
+    writeMemory(root, "peripheral/family/mom.md", "# Mom\nLives in Toronto. Birthday in March.\n");
+    writeMemory(root, "peripheral/family/dad.md", "# Dad\nLives in Toronto. Likes fishing.\n");
+    writeMemory(root, "peripheral/family/brother.md", "# Brother\nStudies in Toronto.\n");
+  };
+
+  it("goes into a folder when one thing inside clearly fits, and lands on it", async () => {
+    seedTopics();
+    const found = await findByLayers(root, "fishing");
+    expect(found).toMatchObject({ path: "peripheral/family/dad.md", folder: false, route: ["peripheral/", "peripheral/family/"] });
+  });
+
+  it("stops at the folder when several things inside fit about equally: the topic is the folder", async () => {
+    seedTopics();
+    const found = await findByLayers(root, "Toronto");
+    expect(found).toMatchObject({ path: "peripheral/family/family.md", folder: true, route: ["peripheral/", "peripheral/family/"] });
+  });
+
+  it("stops at a folder whose own memory is what fits", async () => {
+    seedTopics();
+    expect(await findByLayers(root, "parents")).toMatchObject({ path: "peripheral/family/family.md", folder: true });
+  });
+
+  it("names a close second, as the best memory in it", async () => {
+    writeMemory(root, "peripheral/home/notes.md", "# Home notes\nThe boiler is old.\n");
+    writeMemory(root, "peripheral/work/notes.md", "# Work notes\nThe laptop is old.\n");
+    const found = await findByLayers(root, "old");
+    expect([found!.path, found!.runnerUp].sort()).toEqual(["peripheral/home/notes.md", "peripheral/work/notes.md"]);
+  });
+
+  it("finds nothing when nothing fits, and never lands on core", async () => {
+    expect(await findByLayers(root, "zebra")).toBeUndefined();
+    writeMemory(root, "CORE.md", "The wifi password is on the router.\n");
+    expect(await findByLayers(root, "wifi password")).toBeUndefined();
+  });
+});
+
+describe("enlighten by what is asked", () => {
+  it("answers by meaning through the server, with the path, the route and the memory", async () => {
     const server = await startServer({ home, port: 0, semantic: async () => fakeEmbedder() });
     const client = new Client({ name: "t", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
     try {
       const text = async (query: string) =>
-        ((await client.callTool({ name: "search", arguments: { query } })).content as Array<{ text: string }>)
+        ((await client.callTool({ name: "enlighten", arguments: { path: query } })).content as Array<{ text: string }>)
           .map((c) => c.text)
           .join("\n");
-      const found = await text("spouse");
-      expect(found).toContain("1 memory matches \"spouse\", best first:\n- peripheral/people/emma.md — Emma: Hansen's girlfriend. They met in college.");
+      const found = await text("his spouse");
+      expect(found).toContain("Memory: peripheral/people/emma.md");
+      expect(found).toContain("Found by: peripheral/ → peripheral/people/ → peripheral/people/emma.md");
       expect(found).toContain("No memory has the word: spouse.");
-      expect(await text("zebra")).toContain('No memory matches "zebra". Do not search again.');
+      expect(found).toContain("Hansen's girlfriend. They met in college.");
+      expect(await text("zebra")).toBe('Nothing is saved on "zebra". Say so, and do not guess.');
     } finally {
       await client.close();
       await server.close();

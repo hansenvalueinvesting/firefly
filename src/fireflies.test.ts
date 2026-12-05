@@ -95,8 +95,9 @@ describe("several fireflies in one firefly", () => {
     await call(claude, "write", { path: "peripheral/claude-only.md", content: "# Claude\n", summary: "Only Claude knows" });
 
     // Neither can read what the other saved.
-    expect((await call(claude, "enlighten", { path: "peripheral/jinx-only.md" })).isError).toBe(true);
-    expect((await call(jinx, "enlighten", { path: "peripheral/claude-only.md" })).isError).toBe(true);
+    expect((await call(claude, "enlighten", { path: "peripheral/jinx-only.md" })).text).not.toContain("# Jinx");
+    expect((await call(jinx, "enlighten", { path: "what only Claude knows" })).text).not.toContain("# Claude");
+    expect((await call(claude, "enlighten", { path: "only Jinx" })).text).not.toContain("# Jinx");
     expect((await call(claude, "enlighten", { path: "peripheral" })).text).not.toContain("jinx-only");
     expect((await call(claude, "review", {})).text).not.toContain("jinx-only");
 
@@ -171,7 +172,7 @@ describe("several fireflies in one firefly", () => {
     await new Promise((resolve) => socket.once("open", resolve));
 
     const claude = await connect(`${server.url}/mcp/claude`, "claude-code");
-    await call(claude, "enlighten", { path: "INDEX.md" });
+    await call(claude, "enlighten", { path: "peripheral" });
     await new Promise((resolve) => setTimeout(resolve, 50));
     socket.close();
 
@@ -200,7 +201,7 @@ describe("several fireflies in one firefly", () => {
     expect((await get("/api/fireflies")).fireflies.map((f: any) => f.name)).toEqual(["firefly"]);
     expect((await fetch(`${server.url}/api/graph?firefly=claude`)).status).toBe(404);
     // Its agent can no longer reach it.
-    await expect(call(claude, "enlighten", { path: "INDEX.md" })).rejects.toThrow();
+    await expect(call(claude, "enlighten", { path: "peripheral" })).rejects.toThrow();
     // The name is free again, and the new one starts empty.
     expect((await create("claude")).status).toBe(201);
     expect(fs.existsSync(path.join(home, "fireflies", "claude", "memory", "peripheral", "kept.md"))).toBe(false);
@@ -231,7 +232,7 @@ describe("several fireflies in one firefly", () => {
 
     // The old address is gone, the agent connected there was let go, and the new one has everything.
     expect((await fetch(`${server.url}/api/graph?firefly=claude`)).status).toBe(404);
-    await expect(call(agent, "enlighten", { path: "INDEX.md" })).rejects.toThrow();
+    await expect(call(agent, "enlighten", { path: "peripheral" })).rejects.toThrow();
     const again = await connect(`${server.url}/mcp/papers`, "claude-code");
     expect((await call(again, "enlighten", { path: "peripheral/kept.md" })).text).toContain("kept");
     // Its history came with it.

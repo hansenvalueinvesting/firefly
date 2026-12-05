@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { CORE, INDEX, extractLinks, foldersOf, listFiles, resolveLink } from "./memory.js";
+import { CORE, extractLinks, folderMemoryOf, foldersOf, isFolderMemory, listFiles, resolveLink } from "./memory.js";
 
 /**
- * The map's data. A folder is represented by its INDEX.md, so a folder node's
- * id is "<folder>/INDEX.md". The top of the memory has no index: its node is
+ * The map's data. A folder is represented by its own memory, so a folder
+ * node's id is "<folder>/<name>.md". The top of the memory has none: its node is
  * core, which every session starts from.
  */
 export interface GraphNode {
@@ -13,14 +13,14 @@ export interface GraphNode {
   kind: "folder" | "file" | "core";
   /** Core, the centre of the map */
   root?: true;
-  /** A folder that has memory in it but no INDEX.md on disk */
+  /** A folder that has memory in it but no memory of its own on disk */
   missing?: true;
 }
 
 export interface GraphEdge {
   source: string;
   target: string;
-  /** hierarchy: folder INDEX → child. reference: a [[link]] in a file → its target. */
+  /** hierarchy: folder → child. reference: a [[link]] in a file → its target. */
   type: "hierarchy" | "reference";
 }
 
@@ -37,7 +37,7 @@ export interface Graph {
   broken: BrokenLink[];
 }
 
-const indexOf = (folder: string) => (folder ? `${folder}/${INDEX}` : CORE);
+const indexOf = (folder: string) => (folder ? folderMemoryOf(folder) : CORE);
 const parentOf = (p: string) => p.split("/").slice(0, -1).join("/");
 const nameOf = (p: string) => p.split("/").pop() ?? p;
 
@@ -50,7 +50,7 @@ export function buildGraph(root: string): Graph {
   const seenEdges = new Set<string>();
 
   const addEdge = (source: string, target: string, type: GraphEdge["type"]) => {
-    // One edge per pair: a hierarchy edge already covers an INDEX's own link.
+    // One edge per pair: a hierarchy edge already covers a folder memory's own link.
     const key = `${source}\n${target}`;
     if (source === target || seenEdges.has(key)) return;
     seenEdges.add(key);
@@ -71,7 +71,7 @@ export function buildGraph(root: string): Graph {
   }
 
   for (const file of files) {
-    if (nameOf(file) === INDEX || file === CORE) continue;
+    if (isFolderMemory(file) || file === CORE) continue;
     nodes.push({ id: file, label: nameOf(file).slice(0, -3), kind: "file" });
     addEdge(indexOf(parentOf(file)), file, "hierarchy");
   }

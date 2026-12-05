@@ -162,7 +162,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.3.14</small>
+      <small class="version" data-version title="The current version of firefly">v0.4.0</small>
     </a>
     <nav aria-label="Site">
       <a href="./#how">How it works</a>
@@ -179,6 +179,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-4-0">0.4.0</a></li>
       <li><a href="#v0-3-14">0.3.14</a></li>
       <li><a href="#v0-3-13">0.3.13</a></li>
       <li><a href="#v0-3-12">0.3.12</a></li>
@@ -220,6 +221,18 @@
   <article>
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
+
+    <section id="v0-4-0">
+      <h2>0.4.0</h2>
+      <p class="date">4 December 2026</p>
+      <ul>
+        <li>One call to find a memory: <code>enlighten("what you are looking for")</code>. firefly searches a layer at a time, starting in peripheral and going into a folder only when it clearly fits best, and sends back the memory or folder that fits, its path, the way it got there and the next closest match. A path still opens that memory directly.</li>
+        <li>Each folder has its own memory, named after the folder (<code>people/people.md</code>), saying what the folder holds and linking to what is inside. Landing on a folder sends that memory. These replace the <code>INDEX.md</code> lists; existing lists are turned into folder memories on the first start.</li>
+        <li>The <code>search</code> tool is gone: enlighten does its job. <code>write</code> no longer asks for a one-line summary.</li>
+        <li>A new folder comes with a “To do” to write what it holds.</li>
+        <li>Agents connected before this update should reconnect, so they get the new tools and core. See <a href="documentation.html#upgrade-0-4">Updating from before 0.4.0</a>.</li>
+      </ul>
+    </section>
 
     <section id="v0-3-14">
       <h2>0.3.14</h2>

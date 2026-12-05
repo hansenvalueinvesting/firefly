@@ -40,7 +40,7 @@ export interface FireflyEvent {
   to?: string;
   /** write: true when the file was new. */
   created?: boolean;
-  /** write and delete: other files firefly updated alongside (mostly INDEX.md files). rewind: the files put back. */
+  /** write and delete: other files firefly updated alongside (mostly folder memories). rewind: the files put back. */
   indexes?: string[];
   /** external-edit: what happened to the file. */
   change?: "add" | "change" | "remove";
@@ -89,7 +89,7 @@ interface Session {
 
 /**
  * Where did the agent come from? The most recently lit node that either
- * contains the target (its folder's INDEX) or links to it. With nothing lit
+ * contains the target (its folder's own memory) or links to it. With nothing lit
  * that leads there, the path starts at core, which every session holds.
  */
 export function inferFrom(

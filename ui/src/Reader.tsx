@@ -15,8 +15,8 @@ interface FileView {
 const OPEN = "#open:";
 const MISSING = "#missing";
 /** The memory's skeleton: these can be changed but never deleted. */
-const PERMANENT = new Set(["CORE.md", "peripheral/INDEX.md"]);
-/** firefly asks agents to split a memory past this many words, and a list past the second. Kept in step with src/memory.ts. */
+const PERMANENT = new Set(["CORE.md", "peripheral/peripheral.md"]);
+/** firefly asks agents to split a memory past this many words, and a folder's memory past the second. Kept in step with src/memory.ts. */
 const LONG_WORDS = 400;
 const LONG_INDEX_WORDS = 100;
 /** A memory just made from a folder's tab opens ready to write in. */
@@ -33,8 +33,10 @@ const savedMode = (): Mode => {
 
 /** What a link to a memory or folder is matched on: its path without .md, or the folder's path. */
 function linkKeys(nodes: string[]): Array<{ key: string; path: string }> {
-  return nodes.map((id) =>
-    id.endsWith("/INDEX.md") ? { key: id.slice(0, -"/INDEX.md".length), path: id } : { key: id.replace(/\.md$/, ""), path: id },
+  return nodes.flatMap((id) =>
+    isFolderPath(id)
+      ? [{ key: folderOfPath(id), path: id }, { key: id.replace(/\.md$/, ""), path: id }]
+      : [{ key: id.replace(/\.md$/, ""), path: id }],
   );
 }
 
@@ -207,7 +209,7 @@ function Editor({ value, onChange, keys, self, onSave, onEscape }: EditorProps) 
     if (!typing || dismissed === typing.start) return [];
     const q = typing.query.trim().toLowerCase();
     return keys
-      .filter((k) => k.path !== self && k.path !== "INDEX.md")
+      .filter((k, i, all) => k.path !== self && all.findIndex((o) => o.path === k.path) === i)
       .map((k) => ({ ...k, name: shortName(k.path, keys) }))
       .filter((k) => !q || k.key.toLowerCase().includes(q))
       .sort((a, b) => {
@@ -346,24 +348,28 @@ const errorOf = async (res: Response, fallback: string) => {
   }
 };
 
-/** What to call a memory in a tab's title: the file name, or the folder's name for an INDEX. */
+/** What to call a memory in a tab's title: its file name, which for a folder's own memory is the folder's name. */
 function titleOf(path: string): string {
   const parts = path.split("/");
-  const name = parts[parts.length - 1] ?? path;
-  if (name === "INDEX.md" && parts.length > 1) return parts[parts.length - 2]!;
-  return name.replace(/\.md$/, "");
+  return (parts[parts.length - 1] ?? path).replace(/\.md$/, "");
 }
 
-/** The folder a path sits in ("" for the top), and the folder an INDEX.md stands for. */
-const folderOfPath = (path: string) => path.split("/").slice(0, -1).join("/");
-const isFolderPath = (path: string) => path.endsWith("/INDEX.md");
+/** The folder a path sits in ("" for the top). For a folder's own memory, that is the folder it stands for. */
+function folderOfPath(path: string): string {
+  return path.split("/").slice(0, -1).join("/");
+}
+/** A folder's own memory is named after it, inside it: "peripheral/people/people.md". */
+function isFolderPath(path: string): boolean {
+  const parts = path.split("/");
+  return parts.length >= 2 && parts[parts.length - 1] === `${parts[parts.length - 2]}.md`;
+}
 /** A name a person can type for a memory: no slashes, no leading dot, no .md. */
 const cleanName = (name: string) => name.trim().replace(/\.md$/, "");
 const nameOk = (name: string) => name !== "" && !/[\\/]/.test(name) && !name.startsWith(".");
 
 interface Props {
   path: string;
-  /** Every node on the map, by path. Folders are their INDEX.md. */
+  /** Every node on the map, by path. Folders are their own memory. */
   nodes: string[];
   /** Changes whenever the memory may have changed, so the tab reloads. */
   version: number;
@@ -393,7 +399,7 @@ export function ReaderTab({ path, nodes, version, initial, raise, onOpen, onClos
   /** Where the memory or folder is being moved to, or null when not moving. */
   const [moving, setMoving] = useState<{ folder: string; name: string } | null>(null);
   /** The new memory being named in this folder, or null. */
-  const [making, setMaking] = useState<{ name: string; summary: string } | null>(null);
+  const [making, setMaking] = useState<{ name: string } | null>(null);
   /** Something waiting on a yes to throwing away unsaved changes. */
   const [discarding, setDiscarding] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
@@ -482,14 +488,14 @@ export function ReaderTab({ path, nodes, version, initial, raise, onOpen, onClos
     }
   };
 
-  // A folder's tab shows its INDEX.md, and stands for the folder with everything in it.
+  // A folder's tab shows its own memory, and stands for the folder with everything in it.
   const isFolder = isFolderPath(path);
   const ownFolder = isFolder ? folderOfPath(path) : "";
   const inside = isFolder ? nodes.filter((id) => id.startsWith(`${ownFolder}/`) && id !== path).length : 0;
   const thing = isFolder ? "folder" : "memory";
   /** Folders this could be moved into. A folder cannot go inside itself. */
   const places = nodes
-    .filter((id) => id === "INDEX.md" || id.endsWith("/INDEX.md"))
+    .filter((id) => isFolderPath(id))
     .map((id) => folderOfPath(id))
     .filter((folder) => !isFolder || (folder !== ownFolder && !folder.startsWith(`${ownFolder}/`)))
     .sort();
@@ -553,7 +559,7 @@ export function ReaderTab({ path, nodes, version, initial, raise, onOpen, onClos
       const res = await fetch(api("/api/file"), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path: newPath, content: `# ${title[0]!.toUpperCase()}${title.slice(1)}\n\n`, summary: making.summary.trim() || undefined }),
+        body: JSON.stringify({ path: newPath, content: `# ${title[0]!.toUpperCase()}${title.slice(1)}\n\n` }),
       });
       if (res.ok) {
         const { path: made } = (await res.json()) as { path: string };
@@ -583,7 +589,7 @@ export function ReaderTab({ path, nodes, version, initial, raise, onOpen, onClos
             guarded(() => {
               stopEditing();
               resetBars();
-              setMaking((m) => (m ? null : { name: "", summary: "" }));
+              setMaking((m) => (m ? null : { name: "" }));
             })
           }
         >
@@ -591,7 +597,7 @@ export function ReaderTab({ path, nodes, version, initial, raise, onOpen, onClos
         </TabButton>
       )}
       <TabButton
-        label={editing ? "Stop editing" : `Edit this ${isFolder ? "folder's list" : "memory"}`}
+        label={editing ? "Stop editing" : `Edit this ${isFolder ? "folder's memory" : "memory"}`}
         active={editing}
         onClick={() =>
           guarded(() => {
@@ -609,7 +615,7 @@ export function ReaderTab({ path, nodes, version, initial, raise, onOpen, onClos
       <TabButton
         label={
           PERMANENT.has(file.path)
-            ? file.path === "peripheral/INDEX.md"
+            ? file.path === "peripheral/peripheral.md"
               ? "The peripheral folder holds all other memories, so it stays where it is."
               : `${file.path} is loaded in every session, so it stays where it is.`
             : `Move or rename this ${thing}`
@@ -629,7 +635,7 @@ export function ReaderTab({ path, nodes, version, initial, raise, onOpen, onClos
       <TabButton
         label={
           PERMANENT.has(file.path)
-            ? file.path === "peripheral/INDEX.md"
+            ? file.path === "peripheral/peripheral.md"
               ? "The peripheral folder holds all other memories, so it cannot be deleted. You can edit it."
               : `${file.path} is loaded in every session, so it cannot be deleted. You can edit it.`
             : isFolder
@@ -770,18 +776,6 @@ export function ReaderTab({ path, nodes, version, initial, raise, onOpen, onClos
                 spellCheck={false}
                 autoFocus
                 aria-label="Name of the new memory"
-              />
-              <input
-                className="mini-field wide"
-                value={making.summary}
-                placeholder="one line on what it holds (for the folder's list)"
-                onChange={(event) => setMaking({ ...making, summary: event.target.value })}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void make();
-                  if (event.key === "Escape") setMaking(null);
-                }}
-                disabled={busy}
-                aria-label="Summary of the new memory"
               />
               <button type="button" className="mini primary" onClick={make} disabled={busy || !makeReady}>
                 {busy ? "Making…" : "Make"}

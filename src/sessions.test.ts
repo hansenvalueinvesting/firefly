@@ -40,13 +40,13 @@ describe("trail inference", () => {
 
   it("starts at the root with no origin, then follows the hierarchy down", () => {
     expect(sessions.enlighten("a", "CORE.md").from).toBeUndefined();
-    expect(sessions.enlighten("a", "peripheral/INDEX.md").from).toBe("CORE.md");
-    expect(sessions.enlighten("a", "peripheral/auth-system.md").from).toBe("peripheral/INDEX.md");
+    expect(sessions.enlighten("a", "peripheral/peripheral.md").from).toBe("CORE.md");
+    expect(sessions.enlighten("a", "peripheral/auth-system.md").from).toBe("peripheral/peripheral.md");
   });
 
   it("prefers the most recently lit node that leads to the target", () => {
     sessions.enlighten("a", "INDEX.md");
-    sessions.enlighten("a", "peripheral/INDEX.md");
+    sessions.enlighten("a", "peripheral/peripheral.md");
     sessions.enlighten("a", "peripheral/project-alpha.md");
     // Both the folder INDEX and project-alpha lead to auth-system; alpha is more recent.
     expect(sessions.enlighten("a", "peripheral/auth-system.md").from).toBe("peripheral/project-alpha.md");
@@ -76,14 +76,14 @@ describe("session state", () => {
     const sessions = new Sessions(logFile(home), root);
     sessions.start("a", "claude-code");
     sessions.enlighten("a", "CORE.md");
-    sessions.enlighten("a", "peripheral/INDEX.md");
+    sessions.enlighten("a", "peripheral/peripheral.md");
     sessions.start("b", "other-agent");
 
     expect(sessions.state("a")).toMatchObject({
       client: "claude-code",
-      lit: ["CORE.md", "peripheral/INDEX.md"],
-      latest: "peripheral/INDEX.md",
-      trail: [{ from: "CORE.md", to: "peripheral/INDEX.md" }],
+      lit: ["CORE.md", "peripheral/peripheral.md"],
+      latest: "peripheral/peripheral.md",
+      trail: [{ from: "CORE.md", to: "peripheral/peripheral.md" }],
     });
     // A new session starts with everything dim.
     expect(sessions.state("b")).toMatchObject({ lit: [], latest: null, trail: [] });
@@ -95,7 +95,7 @@ describe("session state", () => {
     sessions.enlighten("a", "INDEX.md");
     sessions.enlighten("a", "CORE.md");
     sessions.enlighten("a", "INDEX.md");
-    sessions.write("a", "peripheral/new.md", true, ["peripheral/INDEX.md"]);
+    sessions.write("a", "peripheral/new.md", true, ["peripheral/peripheral.md"]);
     sessions.link("a", "CORE.md", "peripheral/auth-system.md");
 
     expect(sessions.state("a")?.lit).toEqual(["CORE.md", "INDEX.md"]);
@@ -106,8 +106,8 @@ describe("session state", () => {
     const first = new Sessions(logFile(home), root);
     first.start("a", "claude-code");
     first.enlighten("a", "CORE.md");
-    first.enlighten("a", "peripheral/INDEX.md");
-    first.write("a", "peripheral/x.md", true, ["peripheral/INDEX.md"]);
+    first.enlighten("a", "peripheral/peripheral.md");
+    first.write("a", "peripheral/x.md", true, ["peripheral/peripheral.md"]);
     first.link("a", "CORE.md", "peripheral/x.md");
     first.externalEdit("CORE.md", "change");
 
@@ -117,8 +117,8 @@ describe("session state", () => {
     expect(text.startsWith("# firefly activity log")).toBe(true);
     expect(text).toContain("| Time | Session | Agent | Action | Memory | Came from | Links to | Note | Indexes updated |");
     const rows = text.trim().split("\n").slice(-6);
-    expect(rows[2]).toMatch(/^\| \S+ \| a \| claude-code \| enlighten \| peripheral\/INDEX\.md \| CORE\.md \|  \|  \|  \|$/);
-    expect(rows[3]).toContain("| write | peripheral/x.md |  |  | new | peripheral/INDEX.md |");
+    expect(rows[2]).toMatch(/^\| \S+ \| a \| claude-code \| enlighten \| peripheral\/peripheral\.md \| CORE\.md \|  \|  \|  \|$/);
+    expect(rows[3]).toContain("| write | peripheral/x.md |  |  | new | peripheral/peripheral.md |");
     expect(rows[5]).toContain("| outside firefly |  | external-edit | CORE.md |  |  | changed |");
 
     // The log is the app's own file: it is not memory and never shows on the map.
@@ -141,12 +141,12 @@ describe("session state", () => {
       { ts: "2026-11-29T05:00:00.000Z", session: "s1", type: "session-start", client: "my|agent" },
       { ts: "2026-11-29T05:00:01.000Z", session: "s1", type: "enlighten", path: "peripheral/a|b.md", from: "INDEX.md" },
       { ts: "2026-11-29T05:00:02.000Z", session: "s1", type: "write", path: "peripheral/c\\d.md", created: false },
-      { ts: "2026-11-29T05:00:03.000Z", session: "s1", type: "write", path: "x/y.md", created: true, indexes: ["x/INDEX.md", "INDEX.md"] },
+      { ts: "2026-11-29T05:00:03.000Z", session: "s1", type: "write", path: "x/y.md", created: true, indexes: ["x/x.md", "INDEX.md"] },
       { ts: "2026-11-29T05:00:04.000Z", session: "s1", type: "link", path: "CORE.md", to: "x/y.md" },
       { ts: "2026-11-29T05:00:05.000Z", session: null, type: "external-edit", path: "CORE.md", change: "remove" },
       { ts: "2026-11-29T05:00:06.000Z", session: "s1", type: "modify", path: "CORE.md" },
-      { ts: "2026-11-29T05:00:07.000Z", session: "s1", type: "delete", path: "x/y.md", indexes: ["x/INDEX.md"] },
-      { ts: "2026-11-29T05:00:07.500Z", session: "s1", type: "move", path: "x/y.md", from: "y.md", indexes: ["x/INDEX.md", "INDEX.md"] },
+      { ts: "2026-11-29T05:00:07.000Z", session: "s1", type: "delete", path: "x/y.md", indexes: ["x/x.md"] },
+      { ts: "2026-11-29T05:00:07.500Z", session: "s1", type: "move", path: "x/y.md", from: "y.md", indexes: ["x/x.md", "INDEX.md"] },
       { ts: "2026-11-29T05:00:07.800Z", session: "s1", type: "review" },
       { ts: "2026-11-29T05:00:07.900Z", session: "s1", type: "search", query: "deploy | schedule" },
       { ts: "2026-11-29T05:00:08.000Z", session: null, actor: "user", type: "modify", path: "CORE.md" },
@@ -254,10 +254,10 @@ describe("server: sessions and the file watcher", () => {
     expect(latest).toBe(idOne);
 
     const stateOne = await get(`/api/sessions/${idOne}`);
-    expect(stateOne.lit).toEqual(["CORE.md", "peripheral/INDEX.md"]);
-    expect(stateOne.trail).toEqual([{ from: "CORE.md", to: "peripheral/INDEX.md" }]);
+    expect(stateOne.lit).toEqual(["CORE.md", "peripheral/peripheral.md"]);
+    expect(stateOne.trail).toEqual([{ from: "CORE.md", to: "peripheral/peripheral.md" }]);
     expect(stateOne.log.map((e: any) => e.type)).toEqual(["session-start", "enlighten", "enlighten", "write", "modify"]);
-    expect(stateOne.log[3]).toMatchObject({ path: "peripheral/notes.md", created: true, indexes: ["peripheral/INDEX.md"] });
+    expect(stateOne.log[3]).toMatchObject({ path: "peripheral/notes.md", created: true, indexes: ["peripheral/peripheral.md"] });
     expect(stateOne.log[4]).toMatchObject({ path: "peripheral/notes.md" });
 
     const stateTwo = await get(`/api/sessions/${idTwo}`);
@@ -290,7 +290,7 @@ describe("server: sessions and the file watcher", () => {
     const stays = await connect("stays");
     const leaves = await connect("leaves");
     const goodbye = await connect("says-goodbye");
-    await stays.callTool({ name: "enlighten", arguments: { path: "peripheral/INDEX.md" } });
+    await stays.callTool({ name: "enlighten", arguments: { path: "peripheral/peripheral.md" } });
     expect(await connectedIds()).toEqual(["leaves", "says-goodbye", "stays"]);
 
     // One agent ends its session properly; another just drops its connection.
@@ -320,7 +320,7 @@ describe("server: sessions and the file watcher", () => {
     await back.connect(transport);
     await back.callTool({ name: "enlighten", arguments: { path: "peripheral" } });
     expect(await connectedIds()).toEqual(["stays"]);
-    expect((await get(`/api/sessions/${id}`)).lit).toEqual(["CORE.md", "peripheral/INDEX.md"]);
+    expect((await get(`/api/sessions/${id}`)).lit).toEqual(["CORE.md", "peripheral/peripheral.md"]);
     await back.close();
   });
 
@@ -336,7 +336,7 @@ describe("server: sessions and the file watcher", () => {
     await agent.callTool({ name: "enlighten", arguments: { path: "peripheral" } });
     await until(() => received.length >= 3);
     expect(received.map((e) => e.type)).toEqual(["session-start", "enlighten", "enlighten"]);
-    expect(received[2]).toMatchObject({ path: "peripheral/INDEX.md", from: "CORE.md" });
+    expect(received[2]).toMatchObject({ path: "peripheral/peripheral.md", from: "CORE.md" });
     socket.close();
     await agent.close();
 

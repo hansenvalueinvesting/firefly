@@ -20,7 +20,7 @@ import {
   DEFAULT_KEEPS_NAME,
   DEFAULT_STAYS,
   FireflyNameError,
-  INDEX,
+  isFolderMemory,
   MAIN,
   MemoryNotFoundError,
   createMemory,
@@ -56,7 +56,7 @@ import {
   emptyTrash,
 } from "./memory.js";
 import { ReviewClock } from "./review.js";
-import { SemanticIndex, localEmbedder, searchAll, type Embedder } from "./search.js";
+import { SemanticIndex, findByLayers, localEmbedder, type Embedder } from "./search.js";
 import { KEPT, Rewind, RewindError, rewindDir, type Change } from "./rewind.js";
 import { Sessions, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
@@ -166,7 +166,7 @@ function createMcpServer(
   const reply = (body: string, alsoSay?: string) => ({
     content: [body, alsoSay].filter((t): t is string => Boolean(t)).map((t) => ({ type: "text" as const, text: t })),
   });
-  const isIndex = (file: string) => file === INDEX || file.endsWith(`/${INDEX}`);
+  const isIndex = isFolderMemory;
   /**
    * A long memory costs its full length on every read. Say so on the write or
    * the edit that made it long, when the agent holds the content and is already
@@ -177,9 +177,9 @@ function createMcpServer(
     const folder = file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "peripheral";
     if (isIndex(file)) {
       if (words <= LONG_INDEX_WORDS) return undefined;
-      // A list is read on the way to everything below it, so a long one slows every path through it.
+      // A folder's memory is read on the way to everything below it, so a long one slows every path through it.
       return (
-        `${TO_DO}The list in ${folder}/ is ${words} words, past the limit of ${LONG_INDEX_WORDS}.\n` +
+        `${TO_DO}${file}, the memory that describes ${folder}/, is ${words} words, past the limit of ${LONG_INDEX_WORDS}.\n` +
         `1. Find memories in ${folder}/ that belong together.\n` +
         `2. Move each group into a subfolder: move("${folder}/example_memory.md", "${folder}/example_folder").\n` +
         "Leave a memory where it is if it fits no group."
@@ -195,7 +195,7 @@ function createMcpServer(
     }
     return (
       `${TO_DO}${file} is ${words} words, past the limit of ${LONG_WORDS}.\n` +
-      `1. Split it by topic: write() each part as its own memory in ${folder}/, with a one-line summary.\n` +
+      `1. Split it by topic: write() each part as its own memory in ${folder}/.\n` +
       `2. delete("${file}"), or modify() it down to what is left.\n` +
       "Do not make a new folder."
     );
@@ -235,7 +235,7 @@ function createMcpServer(
     return lines.join("\n");
   };
 
-  /** The same note for any list a write or move has just added lines to. */
+  /** The same note for any folder memory a write or move has just added lines to. */
   const indexNotes = (touched: string[]): string | undefined =>
     joined(
       ...touched.filter(isIndex).map((file) => {
@@ -250,6 +250,16 @@ function createMcpServer(
     return notes.filter(Boolean).join("\n\n") || undefined;
   }
 
+  /** Said on a write that made folders: only the agent knows what each one is for. */
+  const folderNote = (folders: string[]): string | undefined => {
+    if (folders.length === 0) return undefined;
+    const steps = folders.map((folder, i) => {
+      const own = `${folder}/${folder.split("/").pop()}.md`;
+      return `${i + 1}. modify("${own}", content): say what ${folder}/ holds, keeping its [[links]].`;
+    });
+    return `${TO_DO}${folders.length === 1 ? "a new folder needs" : "new folders need"} describing, so it can be found.\n${steps.join("\n")}`;
+  };
+
   /** Said on a write that adds a memory while a review is due: firefly asks for tidying only when memory changes. */
   const reviewDue = () =>
     reviews.due
@@ -263,33 +273,63 @@ function createMcpServer(
     {
       title: "Enlighten",
       description:
-        "Read one memory, or one list of memories. " +
-        'A path ending in ".md" returns that memory. A folder, such as "peripheral", returns the list of what is in it: each line starts with the path to read next. ' +
+        'Recall from memory. Give what you are looking for in a few words, such as "deploy schedule": firefly finds the memory or folder that best fits and returns it with its path. ' +
+        'Or give a path to read that memory, such as "peripheral/example_folder/example_memory.md". ' +
+        "A folder comes back as its own memory, which links to what is inside it. " +
         'If you have not seen firefly\'s core in this session, call enlighten("CORE.md") first.',
       inputSchema: {
         path: z
           .string()
-          .describe('The path, e.g. "peripheral", "peripheral/example_folder/" or "peripheral/example_memory.md".'),
+          .describe('What you are looking for, in a few words, or the path of a memory, e.g. "peripheral/example_folder/example_memory.md".'),
       },
       annotations: { readOnlyHint: true },
     },
     async ({ path: target }, extra) => {
+      const shown = (file: string, content: string) =>
+        file === CORE
+          ? loadInstructions(root)
+          : isIndex(file)
+            ? renderIndex(root, content, file)
+            : content === ""
+              ? `(${file} is empty)`
+              : content;
+      const notesFor = (file: string) => (file !== CORE && !isIndex(file) ? linksNote(file) : undefined);
+      let missed: unknown;
       try {
         const result = findMemory(root, target);
         sessions.enlighten(sessionOf(extra), result.path);
-        const body =
-          result.path === CORE
-            ? loadInstructions(root)
-            : isIndex(result.path)
-              ? renderIndex(root, result.content)
-              : result.content === ""
-                ? `(${result.path} is empty)`
-                : result.content;
         // A path that was not quite right still gets its memory: say where it really is.
-        const memory = result.path !== CORE && !isIndex(result.path);
-        return reply(body, joined(result.found ? `This is ${result.path}.` : undefined, memory ? linksNote(result.path) : undefined));
+        return reply(shown(result.path, result.content), joined(result.found ? `This is ${result.path}.` : undefined, notesFor(result.path)));
       } catch (err) {
-        return failure(err);
+        missed = err;
+      }
+      // Not a memory's path: it is what the agent is looking for.
+      const asked = target.trim().replace(/\s+/g, " ");
+      const looksLikePath = /\.md$/i.test(asked) || (asked.includes("/") && !asked.includes(" "));
+      try {
+        // A path that leads nowhere is looked for by its name: the folders in it would match everything.
+        const wanted = looksLikePath ? (asked.split("/").filter(Boolean).pop() ?? "").replace(/\.md$/i, "").replace(/[-_]+/g, " ") : asked;
+        const found = wanted.trim() ? await findByLayers(root, wanted, semantic) : undefined;
+        // A path that led nowhere and matched nothing is a failed call, and leaves no trace.
+        if (!found && looksLikePath) return failure(missed);
+        sessions.search(sessionOf(extra), asked);
+        if (!found) return reply(`Nothing is saved on "${asked}". Say so, and do not guess.`);
+        const { content } = readMemory(root, found.path);
+        sessions.enlighten(sessionOf(extra), found.path);
+        const head = [
+          looksLikePath ? `There is no memory at "${asked}". This is the closest.` : undefined,
+          `${found.folder ? "Folder" : "Memory"}: ${found.folder ? `${found.path.split("/").slice(0, -1).join("/")}/ (${found.path})` : found.path}`,
+          `Found by: ${[...found.route, ...(found.folder ? [] : [found.path])].join(" → ")}`,
+          found.runnerUp ? `Also close: ${isIndex(found.runnerUp) ? `${found.runnerUp.split("/").slice(0, -1).join("/")}/` : found.runnerUp}` : undefined,
+          found.unknown.length ? `No memory has the word${found.unknown.length === 1 ? "" : "s"}: ${found.unknown.join(", ")}.` : undefined,
+        ].filter(Boolean);
+        return {
+          content: [head.join("\n"), shown(found.path, content), notesFor(found.path)]
+            .filter((t): t is string => Boolean(t))
+            .map((text) => ({ type: "text" as const, text })),
+        };
+      } catch (err) {
+        return failure(looksLikePath ? missed : err);
       }
     },
   );
@@ -299,20 +339,19 @@ function createMcpServer(
     {
       title: "Write",
       description:
-        "Make a new memory. Give its path, its full content and a one-line summary; firefly adds the summary to the folder's list for you, and creates the folder if it is new. " +
+        "Make a new memory. Give its path and its full content; firefly links it from its folder's memory for you, and creates the folder if it is new. " +
         "To change a memory that already exists, use modify. " +
         `Past ${LONG_WORDS} words firefly asks you to split a memory into its natural chunks.`,
       inputSchema: {
         path: z.string().describe('Where the new memory goes, ending in .md, e.g. "peripheral/example_folder/example_memory.md".'),
         content: z.string().describe("The complete markdown content of the memory."),
-        summary: z.string().describe("One line saying what the memory holds."),
       },
     },
-    async ({ path: target, content, summary }, extra) => {
+    async ({ path: target, content }, extra) => {
       try {
         const result = rewind.keep(
           who(extra),
-          () => createMemory(root, target, content, summary),
+          () => createMemory(root, target, content),
           (r) => `write ${r.path} (new)`,
         );
         watcher.markOwn(result.touched);
@@ -331,6 +370,7 @@ function createMcpServer(
           lines.join("\n"),
           joined(
             reviewDue(),
+            folderNote(result.newFolders),
             lengthNote(result.path, result.content),
             linkNote(result.path, result.content),
             indexNotes(result.touched.filter((p) => p !== result.path)),
@@ -373,7 +413,7 @@ function createMcpServer(
         );
       } catch (err) {
         if (err instanceof MemoryNotFoundError) {
-          return failure(`${err.message} To make a new memory, call write(path, content, summary).`);
+          return failure(`${err.message} To make a new memory, call write(path, content).`);
         }
         return failure(err);
       }
@@ -385,7 +425,7 @@ function createMcpServer(
     {
       title: "Delete",
       description:
-        "Delete one memory that is wrong or no longer needed. firefly removes its line from the folder's list " +
+        "Delete one memory that is wrong or no longer needed. firefly removes its line from its folder's memory " +
         "and tells you which other memories still mention it, so you can tidy them. " +
         "Core and the peripheral folder cannot be deleted. Any other folder is deleted by its path, once it is empty.",
       inputSchema: {
@@ -417,7 +457,7 @@ function createMcpServer(
       title: "Move",
       description:
         "Move one memory to a new place, for example into a subfolder with related memories. " +
-        "firefly updates both folders' lists, creates the folder if it is new, and rewrites any [[links]] the move would break. " +
+        "firefly updates both folders' memories, creates the folder if it is new, and rewrites any [[links]] the move would break. " +
         "Give `to` as a folder to keep the file's name, or as a full path ending in .md to rename it too.",
       inputSchema: {
         from: z.string().describe('Path of the memory to move, e.g. "peripheral/example_memory.md".'),
@@ -454,50 +494,13 @@ function createMcpServer(
   );
 
   server.registerTool(
-    "search",
-    {
-      title: "Search",
-      description:
-        "Find memories by what they say, in words or in meaning. Use it when the lists do not lead to what you need. " +
-        "Returns the paths of the memories that match, best first, each with the part that matched. Then enlighten() the one you need.",
-      inputSchema: {
-        query: z.string().describe('A few words to look for, e.g. "deploy schedule".'),
-      },
-      annotations: { readOnlyHint: true },
-    },
-    async ({ query }, extra) => {
-      try {
-        const { hits, unknown } = await searchAll(root, query, semantic);
-        const asked = query.trim().replace(/\s+/g, " ");
-        sessions.search(sessionOf(extra), asked);
-        if (hits.length === 0) {
-          // Searching again is what an agent does next unless it is told the other way in.
-          return reply(
-            `No memory matches "${asked}". Do not search again. If you have not looked through the lists, call enlighten("peripheral") ` +
-              "and then enlighten() the line closest to what you need. If you have, nothing is saved on this: say so, and do not guess.",
-          );
-        }
-        // A word no memory holds is worth saying: the matches are for the other words, or for the meaning.
-        const missing = unknown.length ? `\nNo memory has the word${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}.` : "";
-        return reply(
-          `${hits.length} ${hits.length === 1 ? "memory matches" : "memories match"} "${asked}", best first:\n` +
-            hits.map((hit) => `- ${hit.path}${hit.line ? ` — ${hit.line}` : ""}`).join("\n") +
-            `${missing}\n\nenlighten() the one you need.`,
-        );
-      } catch (err) {
-        return failure(err);
-      }
-    },
-  );
-
-  server.registerTool(
     "review",
     {
       title: "Review",
       description:
-        "Look over the whole memory in one call, to tidy it. Returns every folder with what its list holds. " +
+        "Look over the whole memory in one call, to tidy it. Returns every folder with what its memory links to. " +
         "Use it when firefly says a review is due, or when the memory feels disorganised: then group memories that naturally belong together with move(). " +
-        "It also names any memory or list that has grown too long, so you can split the memory into chunks or give the folder subfolders.",
+        "It also names any memory, or folder memory, that has grown too long, so you can split the memory into chunks or give the folder subfolders.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -511,7 +514,7 @@ function createMcpServer(
             "How to review:\n" +
             '1. Three or more memories about the same thing: move() them into a subfolder, e.g. move("peripheral/example_memory.md", "peripheral/example_folder").\n' +
             "2. Split each long memory by topic into separate memories in the same folder.\n" +
-            "3. For each long list, move that folder's memories into subfolders.\n" +
+            "3. For each long folder memory, move that folder's memories into subfolders.\n" +
             "4. Fix each broken link with modify(): point it at the memory it now means, or remove it.\n" +
             "5. Merge duplicates and delete what is obsolete.\n" +
             "Leave unrelated memories where they are. If nothing needs sorting, do nothing.",
@@ -886,7 +889,7 @@ export async function startServer(opts: {
     name: space.name,
     main: space === main,
     mcpUrl: mcpUrlOf(space),
-    memories: listFiles(space.root).filter((file) => path.posix.basename(file) !== INDEX).length,
+    memories: listFiles(space.root).filter((file) => !isFolderMemory(file)).length,
     connected: space.sessions.list().filter((s) => isConnected(s.id)).length,
   });
 
@@ -1077,10 +1080,10 @@ export async function startServer(opts: {
   app.post("/api/file", (req, res) => {
     try {
       const { root, watcher, sessions, rewind } = spaceOf(res);
-      const { path: target, content, summary } = (req.body ?? {}) as { path?: unknown; content?: unknown; summary?: unknown };
+      const { path: target, content } = (req.body ?? {}) as { path?: unknown; content?: unknown };
       const result = rewind.keep(
         USER,
-        () => createMemory(root, target, content, typeof summary === "string" ? summary : undefined),
+        () => createMemory(root, target, content),
         (r) => `write ${r.path} (new)`,
       );
       watcher.markOwn(result.touched);
@@ -1102,10 +1105,10 @@ export async function startServer(opts: {
     }
   });
 
-  // Is this path a folder (named as the folder, or as its INDEX.md)?
+  // Is this path a folder (named as the folder, or as its own memory)?
   const namesFolder = (root: string, target: unknown): boolean => {
     try {
-      return resolvePath(root, target, { allowFolder: true }).rel.split("/").pop() === INDEX;
+      return isFolderMemory(resolvePath(root, target, { allowFolder: true }).rel);
     } catch {
       return false;
     }
@@ -1119,7 +1122,7 @@ export async function startServer(opts: {
       const inside = listFiles(root);
       let going: string[] = [];
       try {
-        const folder = resolvePath(root, target, { allowFolder: true }).rel.replace(/\/?INDEX\.md$/, "");
+        const folder = resolvePath(root, target, { allowFolder: true }).rel.split("/").slice(0, -1).join("/");
         going = folder ? inside.filter((file) => file.startsWith(`${folder}/`)) : [];
         for (const file of going) watcher.expectRemoval(file);
       } catch {
@@ -1147,7 +1150,7 @@ export async function startServer(opts: {
       if (namesFolder(root, from)) {
         let going: string[] = [];
         try {
-          const folder = resolvePath(root, from, { allowFolder: true }).rel.replace(/\/?INDEX\.md$/, "");
+          const folder = resolvePath(root, from, { allowFolder: true }).rel.split("/").slice(0, -1).join("/");
           going = folder ? listFiles(root).filter((file) => file.startsWith(`${folder}/`)) : [];
           for (const file of going) watcher.expectRemoval(file);
         } catch {
