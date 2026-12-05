@@ -162,7 +162,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.3.12</small>
+      <small class="version" data-version title="The current version of firefly">v0.3.13</small>
     </a>
     <nav aria-label="Site">
       <a href="./#how">How it works</a>
@@ -179,6 +179,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-3-13">0.3.13</a></li>
       <li><a href="#v0-3-12">0.3.12</a></li>
       <li><a href="#v0-3-11">0.3.11</a></li>
       <li><a href="#v0-3-10">0.3.10</a></li>
@@ -218,6 +219,19 @@
   <article>
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
+
+    <section id="v0-3-13">
+      <h2>0.3.13</h2>
+      <p class="date">4 December 2026</p>
+      <ul>
+        <li>Search finds memories by meaning as well as by words, so “who is he dating” finds a memory that only says “girlfriend”. A small model (about 23&nbsp;MB) runs inside firefly; it is downloaded once on the first start, and memory never leaves your computer. If it cannot load, search works by words alone.</li>
+        <li>Search by words is smarter: rare words count for more, little words such as “the” are ignored, other forms of a word match, and the reply names any word no memory has.</li>
+        <li>When an agent reads a memory, firefly adds where its links lead and which memories link to it, as paths to read next. The note is never saved with the memory.</li>
+        <li>Moving or renaming a memory rewrites every link the move would break, including links that the new name would make fit two memories.</li>
+        <li>The map's editor has Write, Split and Preview, suggests memories to link to as you type <code>[[</code>, continues lists, saves with ⌘S, counts words, and warns before unsaved changes are lost or when an agent changes the memory while you edit it.</li>
+        <li>A folder's tab on the map can make a new memory in the folder, and each memory shows the memories that link to it.</li>
+      </ul>
+    </section>
 
     <section id="v0-3-12">
       <h2>0.3.12</h2>
