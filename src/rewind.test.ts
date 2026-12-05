@@ -122,7 +122,7 @@ describe("rewind through the server", () => {
   it("lets an agent list its changes and take them back", async () => {
     expect((await call("rewind", {})).text).toContain("nothing to rewind");
     await call("write", { path: "peripheral/a.md", content: "the original", summary: "a" });
-    await call("modify", { path: "peripheral/a.md", content: "a bad split" });
+    await call("modify", { path: "peripheral/a.md", old_text: "the original", new_text: "a bad split" });
     await call("delete", { path: "peripheral/a.md" });
 
     const listed = (await call("rewind", {})).text;

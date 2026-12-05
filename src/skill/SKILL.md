@@ -19,10 +19,12 @@ Do this before you answer anything about the user, their work or an earlier conv
 Do this before you reply, whenever the user gives a fact, a preference, a decision or a correction.
 
 1. Decide where it belongs.
-   - Core: something needed in almost every session. Call modify("CORE.md", content). content is everything under "Standing rules and facts" below, with your change made.
+   - Core: something needed in almost every session. Call modify("CORE.md", old_text, new_text), as in step 3, on the part under "Standing rules and facts" below.
    - Anything else goes in peripheral. Go on to step 2.
 2. Look for a memory on this topic, using "Finding a memory".
-3. One exists: call modify(path, content). content is the whole memory as it should now read: what you just read, with your change made.
+3. One exists: call modify(path, old_text, new_text). old_text is the exact text to change, copied from what you just read; new_text goes in its place.
+   - To add: leave old_text empty, and new_text goes at the end.
+   - To delete: leave new_text empty.
 4. None exists: call write(path, content).
    - path: the folder that fits, then a short name, such as "peripheral/example_folder/example_memory.md". No folder fits: "peripheral/example_memory.md".
    - content: the fact in full sentences, with the date and who said it. One topic per memory.

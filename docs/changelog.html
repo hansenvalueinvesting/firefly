@@ -162,7 +162,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.4.1</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.0</small>
     </a>
     <nav aria-label="Site">
       <a href="./#how">How it works</a>
@@ -179,6 +179,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-0">0.5.0</a></li>
       <li><a href="#v0-4-1">0.4.1</a></li>
       <li><a href="#v0-4-0">0.4.0</a></li>
       <li><a href="#v0-3-14">0.3.14</a></li>
@@ -222,6 +223,18 @@
   <article>
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
+
+    <section id="v0-5-0">
+      <h2>0.5.0</h2>
+      <p class="date">5 December 2026</p>
+      <ul>
+        <li><code>modify</code> changes part of a memory and leaves the rest as it was. It takes <code>old_text</code>, the exact text to change, and <code>new_text</code>, what goes in its place. An empty <code>new_text</code> deletes; an empty <code>old_text</code> adds at the end. Before, it took the memory's full new text, so an agent that sent only the new fact wiped everything else.</li>
+        <li>If <code>old_text</code> is not in the memory, or is in it more than once, nothing changes, and firefly says why and shows the closest line.</li>
+        <li>Spacing at the ends of lines does not have to match, and a folder memory's links can be copied as <code>enlighten</code> shows them.</li>
+        <li>When a new folder needs describing, firefly gives the exact <code>modify</code> call to make.</li>
+        <li>Editing a memory on the map still saves its whole text.</li>
+      </ul>
+    </section>
 
     <section id="v0-4-1">
       <h2>0.4.1</h2>

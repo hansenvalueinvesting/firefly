@@ -161,7 +161,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.4.1</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.0</small>
     </a>
     <nav aria-label="Site">
       <a href="./#how">How it works</a>
@@ -193,6 +193,7 @@
       <li><a href="#undo">Undo and recover</a></li>
       <li><a href="#commands">Commands</a></li>
       <li><a href="#privacy">Privacy</a></li>
+      <li><a href="#upgrade-0-5">Updating from before 0.5.0</a></li>
       <li><a href="#upgrade-0-4">Updating from before 0.4.0</a></li>
       <li><a href="#upgrade">Updating from before 0.3.0</a></li>
       <li><a href="#help">If something is wrong</a></li>
@@ -353,10 +354,12 @@ Do this before you answer anything about the user, their work or an earlier conv
 Do this before you reply, whenever the user gives a fact, a preference, a decision or a correction.
 
 1. Decide where it belongs.
-   - Core: something needed in almost every session. Call modify("CORE.md", content). content is everything under "Standing rules and facts" below, with your change made.
+   - Core: something needed in almost every session. Call modify("CORE.md", old_text, new_text), as in step 3, on the part under "Standing rules and facts" below.
    - Anything else goes in peripheral. Go on to step 2.
 2. Look for a memory on this topic, using "Finding a memory".
-3. One exists: call modify(path, content). content is the whole memory as it should now read: what you just read, with your change made.
+3. One exists: call modify(path, old_text, new_text). old_text is the exact text to change, copied from what you just read; new_text goes in its place.
+   - To add: leave old_text empty, and new_text goes at the end.
+   - To delete: leave new_text empty.
 4. None exists: call write(path, content).
    - path: the folder that fits, then a short name, such as "peripheral/example_folder/example_memory.md". No folder fits: "peripheral/example_memory.md".
    - content: the fact in full sentences, with the date and who said it. One topic per memory.
@@ -367,7 +370,7 @@ Do this before you reply, whenever the user gives a fact, a preference, a decisi
 - Only change memory through firefly's tools, never by editing its files.</pre>
       <h3>2. Standing rules and facts</h3>
       <p>What this firefly holds for every session: who the user is, how the agent should work, and facts needed almost every time. This part is stored in <code>CORE.md</code>. It follows the block under the heading “Standing rules and facts”. A new firefly's reads “Nothing saved yet.”</p>
-      <p>An agent changes it with <code>modify("CORE.md", content)</code>, where the content is everything under that heading with the change made. You can change it on the map by opening <code>CORE.md</code>. If an agent sends the whole of core back, firefly keeps only the part under the heading.</p>
+      <p>An agent changes it with <code>modify("CORE.md", old_text, new_text)</code>, like any other memory. Only the part under that heading can change. You can change it on the map by opening <code>CORE.md</code>.</p>
       <p>Core is sent in full to every session, so it should stay short. When the stored part passes about 400 words, firefly asks the agent to move the detail into memories in <code>peripheral</code>.</p>
     </section>
 
@@ -414,7 +417,7 @@ peripheral/example_folder/inner/ — what the folder inside holds</pre>
       <ol class="plain">
         <li>If almost every session needs it, it goes in core.</li>
         <li>Otherwise the agent looks for a memory on the topic, as above.</li>
-        <li>If one exists, the agent calls <code>modify</code> with the memory's full new text.</li>
+        <li>If one exists, the agent calls <code>modify</code> with the text to change and what goes in its place. The rest of the memory stays as it was.</li>
         <li>If none exists, the agent calls <code>write</code> with a path and the content. firefly links it from the folder's memory, using the memory's heading. A new folder gets its own memory, and firefly asks the agent to say what the folder holds.</li>
       </ol>
       <p>The same fact is never saved in two places.</p>
@@ -428,7 +431,7 @@ peripheral/example_folder/inner/ — what the folder inside holds</pre>
         <tbody>
           <tr><td><code>enlighten(what)</code></td><td>Recall what the agent is looking for, given in a few words: firefly finds the memory or folder that fits best and returns it with its path. Or read the memory at a path. A memory comes with where its links lead and what links to it. <code>enlighten("CORE.md")</code> returns core as it was sent on connecting</td></tr>
           <tr><td><code>write(path, content)</code></td><td>Make a new memory. firefly links it from its folder's memory and creates the folder if it is new. A path that already holds a memory is refused, with a pointer to <code>modify</code>. A path outside <code>peripheral</code> is placed inside it</td></tr>
-          <tr><td><code>modify(path, content)</code></td><td>Change a memory that exists, in any way. The content is the memory's full new text and replaces what it held. Works on core too. The reply gives the size before and after. A path with no memory is refused, with a pointer to <code>write</code></td></tr>
+          <tr><td><code>modify(path, old_text, new_text)</code></td><td>Change part of a memory that exists, and leave the rest as it was. <code>old_text</code> is the exact text to change, copied from the memory: part of a line, a line or several lines. <code>new_text</code> goes in its place. An empty <code>new_text</code> deletes; an empty <code>old_text</code> adds <code>new_text</code> at the end. To add in the middle, copy the line it should follow into <code>old_text</code> and put it back, with the new line after it, in <code>new_text</code>. <code>old_text</code> must appear once: if it appears twice, or not at all, nothing changes and firefly says why, showing the closest line. Spacing at the ends of lines does not have to match, and a folder memory's links can be copied as <code>enlighten</code> shows them. Works on core too, on the part under “Standing rules and facts”. The reply gives the size before and after. A path with no memory is refused, with a pointer to <code>write</code></td></tr>
           <tr><td><code>delete(path)</code></td><td>Remove a memory. It goes to the trash. firefly removes its line from its folder's memory and names any memory that still links to it. Core and <code>peripheral</code> cannot be deleted; any other folder can, once it is empty</td></tr>
           <tr><td><code>move(from, to)</code></td><td>Move or rename a memory. firefly updates both folders' memories and rewrites every link the move would break: links to the memory, and any other link whose name the new one would make fit two memories</td></tr>
           <tr><td><code>review()</code></td><td>Look over the whole memory in one call, to sort it</td></tr>
@@ -540,6 +543,16 @@ peripheral/example_folder/inner/ — what the folder inside holds</pre>
         <li>firefly answers only on your own computer, at <code>localhost</code>.</li>
         <li>The one thing firefly sends out is a count of how many memories were read, which is added to the worldwide counter on the home page. Nothing about what the memories say is sent: no content, names or paths.</li>
         <li>The first time it starts, firefly downloads the model for search by meaning from Hugging Face. That is a download only. The model then runs on your computer, and memory never leaves it.</li>
+      </ul>
+    </section>
+
+    <section id="upgrade-0-5">
+      <h2>Updating from before 0.5.0</h2>
+      <p>Version 0.5.0 changed how agents change a memory. Update and restart as usual; your memories are kept.</p>
+      <ul>
+        <li><strong><code>modify</code> changes part of a memory, not all of it.</strong> It takes <code>old_text</code> and <code>new_text</code> instead of the memory's full new text, so an agent that sends only the new fact can no longer wipe the rest.</li>
+        <li><strong>Start a new session in each agent</strong> after updating, so it is sent the new core and tool list. A program that calls <code>modify</code> with <code>content</code> needs to send <code>old_text</code> and <code>new_text</code> instead.</li>
+        <li>On the map, editing a memory still saves its whole text, as before.</li>
       </ul>
     </section>
 

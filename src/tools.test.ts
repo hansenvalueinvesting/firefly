@@ -19,6 +19,7 @@ import {
   memoryRoot,
   memoryOverview,
   modifyMemory,
+  editMemory,
   moveMemory,
   ownCore,
   readMemory,
@@ -182,7 +183,7 @@ describe("link", () => {
 describe("write, as an agent calls it", () => {
   it("only makes new memories: a path that holds one is refused and left alone", () => {
     createMemory(root, "peripheral/x.md", "one", "A thing");
-    expect(() => createMemory(root, "peripheral/x.md", "two", "A thing")).toThrow(/modify\("peripheral\/x\.md", content\)/);
+    expect(() => createMemory(root, "peripheral/x.md", "two", "A thing")).toThrow(/modify\("peripheral\/x\.md", old_text, new_text\)/);
     expect(() => createMemory(root, "CORE.md", "two")).toThrow(MemoryInputError);
     expect(read("peripheral/x.md")).toBe("one");
   });
@@ -243,6 +244,77 @@ describe("modify", () => {
   it("refuses missing files and unsafe paths", () => {
     expect(() => modifyMemory(root, "peripheral/nope.md", "b")).toThrow(MemoryNotFoundError);
     expect(() => modifyMemory(root, "../x.md", "b")).toThrow(MemoryPathError);
+  });
+});
+
+describe("edit (modify for agents)", () => {
+  const emma = "# Emma\n\nGirlfriend since 2024.\n\n- Birthday: 14 June.\n- Loves hiking.\n";
+  beforeEach(() => {
+    writeMemory(root, "peripheral/people/emma.md", emma, "Emma");
+  });
+
+  it("replaces part of a line and leaves the rest as it was", () => {
+    const result = editMemory(root, "peripheral/people/emma.md", "14 June", "15 June");
+    expect(read("peripheral/people/emma.md")).toBe(emma.replace("14 June", "15 June"));
+    expect(result.was).toBe(emma);
+    expect(result.loose).toBe(false);
+  });
+
+  it("replaces several lines at once", () => {
+    editMemory(root, "peripheral/people/emma.md", "- Birthday: 14 June.\n- Loves hiking.", "- Birthday: 14 June, born 1999.");
+    expect(read("peripheral/people/emma.md")).toBe("# Emma\n\nGirlfriend since 2024.\n\n- Birthday: 14 June, born 1999.\n");
+  });
+
+  it("deletes a line without leaving an empty one", () => {
+    editMemory(root, "peripheral/people/emma.md", "- Birthday: 14 June.", "");
+    expect(read("peripheral/people/emma.md")).toBe("# Emma\n\nGirlfriend since 2024.\n\n- Loves hiking.\n");
+    editMemory(root, "peripheral/people/emma.md", "- Loves hiking.\n", "");
+    expect(read("peripheral/people/emma.md")).toBe("# Emma\n\nGirlfriend since 2024.\n");
+  });
+
+  it("adds at the end when old_text is empty, or after the line given", () => {
+    editMemory(root, "peripheral/people/emma.md", "", "- Favourite food: Thai.");
+    expect(read("peripheral/people/emma.md")).toBe(`${emma}- Favourite food: Thai.\n`);
+    editMemory(root, "peripheral/people/emma.md", "- Birthday: 14 June.", "- Birthday: 14 June.\n- Lives in Leeds.");
+    expect(read("peripheral/people/emma.md")).toContain("- Birthday: 14 June.\n- Lives in Leeds.\n- Loves hiking.");
+  });
+
+  it("refuses old_text that is in the memory more than once, and changes nothing", () => {
+    expect(() => editMemory(root, "peripheral/people/emma.md", "- ", "* ")).toThrow(/2 times/);
+    expect(read("peripheral/people/emma.md")).toBe(emma);
+  });
+
+  it("refuses old_text that is not there, and shows the closest line", () => {
+    expect(() => editMemory(root, "peripheral/people/emma.md", "- Birthday: 4 July.", "x")).toThrow(
+      /old_text is not in "peripheral\/people\/emma\.md", so nothing changed\. The closest line is:\n- Birthday: 14 June\./,
+    );
+    expect(() => editMemory(root, "peripheral/people/emma.md", "Loves hiking.", "Loves hiking.")).toThrow(/nothing changed/);
+    expect(() => editMemory(root, "peripheral/people/emma.md", "", "")).toThrow(MemoryInputError);
+    expect(() => editMemory(root, "peripheral/people/nope.md", "a", "b")).toThrow(MemoryNotFoundError);
+    expect(read("peripheral/people/emma.md")).toBe(emma);
+  });
+
+  it("finds whole lines copied with different spacing", () => {
+    const result = editMemory(root, "peripheral/people/emma.md", "-  Loves hiking.  \n", "- Loves climbing.");
+    expect(result.loose).toBe(true);
+    expect(read("peripheral/people/emma.md")).toBe(emma.replace("hiking", "climbing"));
+  });
+
+  it("finds a folder memory's link line as enlighten shows it", () => {
+    writeMemory(root, "peripheral/people/sam.md", "# Sam\n", "Sam");
+    const shown = renderIndex(root, read("peripheral/people/people.md"), "peripheral/people/people.md");
+    expect(shown).toContain("peripheral/people/sam.md — Sam");
+    editMemory(root, "peripheral/people/people.md", "peripheral/people/sam.md — Sam", "- [[sam]] — Sam, Hansen's brother");
+    expect(read("peripheral/people/people.md")).toContain("- [[sam]] — Sam, Hansen's brother\n");
+    expect(read("peripheral/people/people.md")).toContain("- [[emma]] — Emma");
+  });
+
+  it("changes only core's own part", () => {
+    editMemory(root, "CORE.md", "", "- The user is Sam.");
+    expect(read("CORE.md")).toBe("- The user is Sam.\n");
+    editMemory(root, "CORE.md", "Sam", "Alex");
+    expect(read("CORE.md")).toBe("- The user is Alex.\n");
+    expect(() => editMemory(root, "CORE.md", "## Saving a memory", "x")).toThrow(/Only the part under "Standing rules and facts" can be changed/);
   });
 });
 
@@ -503,7 +575,7 @@ describe("MCP server", () => {
 
   it("serves a change to core to every session that connects after it", async () => {
     const core = client.getInstructions() ?? "";
-    const changed = await call("modify", { path: "CORE.md", content: core.replace("Nothing saved yet.", "- The user is Sam.") });
+    const changed = await call("modify", { path: "CORE.md", old_text: "", new_text: "- The user is Sam." });
     expect(changed.isError).toBe(false);
     expect(read("CORE.md")).toBe("- The user is Sam.\n");
 
@@ -538,23 +610,37 @@ describe("MCP server", () => {
     // write() only creates: a second write to the same path is refused and points to modify().
     const again = await call("write", { path: "peripheral/auth-system.md", content: "gone", summary: "How login works" });
     expect(again.isError).toBe(true);
-    expect(again.text).toContain('modify("peripheral/auth-system.md", content)');
+    expect(again.text).toContain('modify("peripheral/auth-system.md", old_text, new_text)');
     expect(read("peripheral/auth-system.md")).toContain("Sessions expire after 24h.");
 
     // A path that names no folder lands in peripheral.
     expect((await call("write", { path: "notes.md", content: "n", summary: "Notes" })).text).toContain("Created peripheral/notes.md");
   });
 
+  it("asks for a new folder to be described with the exact modify call", async () => {
+    const made = await call("write", { path: "peripheral/people/emma.md", content: "# Emma\n", summary: "Emma" });
+    expect(made.text).toContain(
+      'modify("peripheral/people/people.md", old_text: "# People", new_text: "# People\\n\\n" and a sentence saying what peripheral/people/ holds).',
+    );
+    const described = await call("modify", {
+      path: "peripheral/people/people.md",
+      old_text: "# People",
+      new_text: "# People\n\nThe people in Hansen's life.",
+    });
+    expect(described.isError).toBe(false);
+    expect(read("peripheral/people/people.md")).toBe("# People\n\nThe people in Hansen's life.\n\n- [[emma]] — Emma\n");
+  });
+
   it("lets an agent modify and delete, and lets a person do the same from the map", async () => {
     await call("write", { path: "peripheral/plan.md", content: "# Plan\n\nShip in May.\n", summary: "The plan" });
     await call("write", { path: "peripheral/notes.md", content: "See [[plan]] for dates.\n", summary: "Notes" });
 
-    const modified = await call("modify", { path: "peripheral/plan.md", content: "# Plan\n\nShip in June.\n" });
+    const modified = await call("modify", { path: "peripheral/plan.md", old_text: "May", new_text: "June" });
     expect(modified.isError).toBe(false);
     // The reply confirms the change, with the size before and after, without sending the memory back.
     expect(modified.text).toBe("Updated peripheral/plan.md (5 words, was 5 words).");
     // modify() never makes a memory: it says to use write().
-    const missing = await call("modify", { path: "peripheral/nope.md", content: "x" });
+    const missing = await call("modify", { path: "peripheral/nope.md", old_text: "", new_text: "x" });
     expect(missing.isError).toBe(true);
     expect(missing.text).toContain("call write(path, content)");
 
@@ -686,7 +772,7 @@ describe("MCP server", () => {
     const ninth = await call("write", { path: "peripheral/clients.md", content: "x", summary: "Clients" });
     expect(ninth.text).toContain("a memory review is due: 11 new memories");
     // Replacing a memory adds nothing to sort, so it says nothing.
-    expect((await call("modify", { path: "peripheral/clients.md", content: "y" })).text).not.toContain("review is due");
+    expect((await call("modify", { path: "peripheral/clients.md", old_text: "x", new_text: "y" })).text).not.toContain("review is due");
 
     // A new session hears nothing when it opens: firefly asks only on a change.
     const later = new Client({ name: "later", version: "1" });
@@ -747,12 +833,12 @@ describe("MCP server", () => {
     await call("write", { path: "peripheral/d.md", content: "Alone.\n", summary: "d" });
     expect((await call("enlighten", { path: "peripheral/d.md" })).text).toBe("Alone.\n");
 
-    // An agent that sends back everything it read does not save firefly's note.
-    await call("modify", { path: "peripheral/b.md", content: `${b.text.replace("# B", "# B\nMore.")}` });
-    expect(read("peripheral/b.md")).toBe("# B\nMore.\n");
+    // An agent that copies firefly's note into new_text does not save it.
+    await call("modify", { path: "peripheral/b.md", old_text: "# B", new_text: `${b.text.replace("# B", "# B\nMore.")}` });
+    expect(read("peripheral/b.md")).toBe("# B\nMore.\n\n");
     // A memory that only mentions the words keeps them.
-    await call("modify", { path: "peripheral/d.md", content: "Not part of the memory, added by firefly:\nsomething else" });
-    expect(read("peripheral/d.md")).toBe("Not part of the memory, added by firefly:\nsomething else");
+    await call("modify", { path: "peripheral/d.md", old_text: "Alone.", new_text: "Not part of the memory, added by firefly:\nsomething else" });
+    expect(read("peripheral/d.md")).toBe("Not part of the memory, added by firefly:\nsomething else\n");
   });
 
   it("serves a memory to the reader with its links resolved, without lighting it", async () => {
@@ -778,7 +864,7 @@ describe("MCP server", () => {
     expect(created.text).not.toContain("is long");
 
     // A write that takes a memory past the length is kept whole: firefly asks the agent to split it.
-    const grown = await call("modify", { path: "peripheral/topic.md", content: body });
+    const grown = await call("modify", { path: "peripheral/topic.md", old_text: "# Topic\n\nShort.\n", new_text: body });
     expect(grown.isError).toBe(false);
     expect(grown.text).not.toContain("alpha alpha");
     expect(grown.text).toMatch(/peripheral\/topic\.md is \d+ words, past the/);
@@ -790,7 +876,7 @@ describe("MCP server", () => {
     expect(listFiles(root).filter((f) => f.startsWith("peripheral/topic"))).toEqual(["peripheral/topic.md"]);
 
     // An edit says the same. Reading it does not: firefly asks only when memory changes.
-    const edited = await call("modify", { path: "peripheral/topic.md", content: body.replace("beta", "gamma") });
+    const edited = await call("modify", { path: "peripheral/topic.md", old_text: "beta", new_text: "gamma" });
     expect(edited.text).toMatch(/Updated peripheral\/topic\.md \(\d+ words, was \d+ words\)\./);
     expect(edited.text).not.toContain("alpha alpha");
     expect(edited.text).toContain('delete("peripheral/topic.md")');
@@ -852,16 +938,16 @@ describe("MCP server", () => {
 
     // Reading a memory that linked to it says nothing; the next edit of it does.
     expect((await call("enlighten", { path: "peripheral/notes.md" })).text).not.toContain("To do");
-    const read = await call("modify", { path: "peripheral/notes.md", content: "The dates are in [[plan]]. Budget is in [[budget]].\n" });
+    const read = await call("modify", { path: "peripheral/notes.md", old_text: "Dates are", new_text: "The dates are" });
     expect(read.text).toContain("links to [[plan]], [[budget]], which do not exist");
-    expect(read.text).toContain("so each link points at the memory it now means, or is gone");
+    expect(read.text).toContain("old_text is the link, new_text the link to the memory it now means, or nothing to remove it");
     // A review lists every one.
     const review = await call("review", {});
     expect(review.text).toContain("Broken links:");
     expect(review.text).toContain("- peripheral/notes.md links to [[plan]], [[budget]], which do not exist");
 
     // Rewiring clears it.
-    const fixed = await call("modify", { path: "peripheral/notes.md", content: "No dates yet.\n" });
+    const fixed = await call("modify", { path: "peripheral/notes.md", old_text: "The dates are in [[plan]]. Budget is in [[budget]].", new_text: "No dates yet." });
     expect(fixed.text).not.toContain("which do");
     expect((await call("enlighten", { path: "peripheral/notes.md" })).text).not.toContain("not exist");
     expect((await call("review", {})).text).not.toContain("Broken links:");

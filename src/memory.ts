@@ -885,6 +885,131 @@ export function modifyMemory(root: string, input: unknown, content: unknown): Mo
   return { path: target.rel, content: next, was };
 }
 
+export interface EditResult extends ModifyResult {
+  /** True when old_text matched only once spaces at line ends, or a folder memory's shown links, were allowed for. */
+  loose: boolean;
+}
+
+/** How a line compares when matching loosely: no space at either end, runs of spaces as one. */
+const looseLine = (line: string) => line.trim().replace(/\s+/g, " ");
+
+/**
+ * Change part of a memory that exists, leaving the rest as it is.
+ * `oldText` is the exact text to change, as the agent read it; `newText` goes
+ * in its place. An empty `newText` deletes; an empty `oldText` adds `newText`
+ * at the end. old_text must be in the memory once: twice is refused, since
+ * firefly cannot know which one was meant.
+ *
+ * When the exact text is not there, whole lines are matched loosely, so text
+ * copied with different spacing, or a folder memory's links copied as
+ * enlighten shows them (as paths), still finds its lines.
+ */
+export function editMemory(root: string, input: unknown, oldText: unknown, newText: unknown): EditResult {
+  const target = resolvePath(root, input, { allowFolder: true });
+  if (typeof oldText !== "string" || typeof newText !== "string") {
+    throw new MemoryInputError("old_text and new_text must both be text.");
+  }
+  if (!fs.existsSync(target.abs) || !fs.statSync(target.abs).isFile()) {
+    throw new MemoryNotFoundError(target.rel, nearestPaths(target.rel, listFiles(root)));
+  }
+  const was = fs.readFileSync(target.abs, "utf8");
+  if (oldText === "" && newText === "") {
+    throw new MemoryInputError("Give old_text, the text to change, and new_text, what goes in its place.");
+  }
+
+  let next: string;
+  let loose = false;
+  if (oldText === "") {
+    // Add at the end, on a line of its own. An empty core reads "Nothing saved yet.", which the first fact replaces.
+    const body = target.rel === CORE && was.trim() === CORE_EMPTY ? "" : was.replace(/\s+$/, "");
+    const added = newText.replace(/^\n+/, "").replace(/\s+$/, "");
+    next = `${body}${body ? "\n" : ""}${added}\n`;
+  } else {
+    const count = occurrences(was, oldText);
+    if (count > 1) {
+      throw new MemoryInputError(
+        `old_text is in "${target.rel}" ${count} times, so firefly cannot tell which one to change. ` +
+          "Copy more of the text around it into old_text, and into new_text, so it appears only once.",
+      );
+    }
+    if (count === 1) {
+      const at = was.indexOf(oldText);
+      let before = was.slice(0, at);
+      let after = was.slice(at + oldText.length);
+      // Deleting a whole line takes its line break too, so no empty line is left.
+      if (newText === "" && (before === "" || before.endsWith("\n")) && after.startsWith("\n")) after = after.slice(1);
+      if (newText === "" && after === "" && before.endsWith("\n\n")) before = before.replace(/\n+$/, "\n");
+      next = before + newText + after;
+    } else {
+      const lines = was.split("\n");
+      const files = isFolderMemory(target.rel) ? listFiles(root) : [];
+      const shown = isFolderMemory(target.rel) ? lines.map((line) => renderIndexLine(line, files)) : lines;
+      const wanted = trimBlankLines(oldText.split("\n")).map(looseLine);
+      const runs: number[] = [];
+      if (wanted.length) {
+        for (let i = 0; i + wanted.length <= lines.length; i++) {
+          if (wanted.every((w, k) => looseLine(lines[i + k]!) === w || looseLine(shown[i + k]!) === w)) runs.push(i);
+        }
+      }
+      if (runs.length > 1) {
+        throw new MemoryInputError(
+          `old_text is in "${target.rel}" ${runs.length} times, so firefly cannot tell which one to change. ` +
+            "Copy more of the text around it into old_text, and into new_text, so it appears only once.",
+        );
+      }
+      if (runs.length === 0) throw new MemoryInputError(notFound(target.rel, oldText, shown));
+      const start = runs[0]!;
+      const replaced = newText === "" ? [] : newText.replace(/\n$/, "").split("\n");
+      lines.splice(start, wanted.length, ...replaced);
+      next = lines.join("\n");
+      loose = true;
+    }
+  }
+  if (target.rel === CORE) next = ownCore(next);
+  if (next === was) throw new MemoryInputError(`That is what "${target.rel}" already says, so nothing changed.`);
+  fs.writeFileSync(target.abs, next);
+  return { path: target.rel, content: next, was, loose };
+}
+
+function occurrences(text: string, part: string): number {
+  let count = 0;
+  for (let at = text.indexOf(part); at !== -1; at = text.indexOf(part, at + 1)) count++;
+  return count;
+}
+
+function trimBlankLines(lines: string[]): string[] {
+  let start = 0;
+  let end = lines.length;
+  while (start < end && lines[start]!.trim() === "") start++;
+  while (end > start && lines[end - 1]!.trim() === "") end--;
+  return lines.slice(start, end);
+}
+
+/** Says old_text was not found, and shows the line that comes closest, so the agent can copy it exactly. */
+function notFound(rel: string, oldText: string, lines: string[]): string {
+  const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+  const first = trimBlankLines(oldText.split("\n"))[0] ?? oldText;
+  const wanted = words(first);
+  let best = "";
+  let bestScore = 0;
+  for (const line of lines) {
+    const have = words(line);
+    let shared = 0;
+    for (const w of wanted) if (have.has(w)) shared++;
+    const score = shared / Math.max(wanted.size, 1);
+    if (score > bestScore) {
+      bestScore = score;
+      best = line;
+    }
+  }
+  const core = rel === CORE ? ' Only the part under "Standing rules and facts" can be changed.' : "";
+  const closest = bestScore >= 0.3 ? ` The closest line is:\n${best.trim()}\n` : " ";
+  return (
+    `old_text is not in "${rel}", so nothing changed.${core}${closest}` +
+    `Call enlighten("${rel}") and copy old_text exactly as it reads there.`
+  );
+}
+
 /**
  * Make a new memory. A path that already holds one is refused: changing a
  * memory is modify's job. A path outside peripheral is placed inside it, since
@@ -896,7 +1021,7 @@ export function createMemory(root: string, input: unknown, content: unknown, sum
   const target = resolvePath(root, placed);
   if (fs.existsSync(target.abs)) {
     throw new MemoryInputError(
-      `There is already a memory at "${target.rel}". To change it, call modify("${target.rel}", content) with its full new text.`,
+      `There is already a memory at "${target.rel}". To change it, call modify("${target.rel}", old_text, new_text).`,
     );
   }
   return writeMemory(root, target.rel, content, summary);
@@ -927,6 +1052,22 @@ export function serveCore(root: string, block: string): string {
 }
 
 /**
+ * One line of a folder's memory as an agent reads it: a link line starts with
+ * the full path to call next. Paths it links are added to `linked`.
+ */
+function renderIndexLine(line: string, files: string[], linked?: Set<string>): string {
+  const bullet = LINK_BULLET.exec(line);
+  if (!bullet) return line;
+  const resolved = resolveLink((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim(), files);
+  if (!resolved.ok) return line;
+  linked?.add(resolved.path);
+  const isFolder = isFolderMemory(resolved.path);
+  const shown = isFolder ? `${parentFolder(resolved.path)}/` : resolved.path;
+  const summary = (bullet[2] ?? "").replace(/\s+\(folder\)\s*$/, "");
+  return `${shown}${summary}`;
+}
+
+/**
  * A folder's own memory as an agent reads it: each link line starts with the
  * full path to call next, so the agent copies a path and never has to build
  * one. A folder's path ends in "/", a memory's in ".md". Anything in the folder
@@ -936,17 +1077,7 @@ export function serveCore(root: string, block: string): string {
 export function renderIndex(root: string, content: string, rel?: string): string {
   const files = listFiles(root);
   const linked = new Set<string>();
-  const lines = content.split("\n").map((line) => {
-    const bullet = LINK_BULLET.exec(line);
-    if (!bullet) return line;
-    const resolved = resolveLink((bullet[1] ?? "").split("|")[0]!.split("#")[0]!.trim(), files);
-    if (!resolved.ok) return line;
-    linked.add(resolved.path);
-    const isFolder = isFolderMemory(resolved.path);
-    const shown = isFolder ? `${parentFolder(resolved.path)}/` : resolved.path;
-    const summary = (bullet[2] ?? "").replace(/\s+\(folder\)\s*$/, "");
-    return `${shown}${summary}`;
-  });
+  const lines = content.split("\n").map((line) => renderIndexLine(line, files, linked));
   for (const link of extractLinks(content)) {
     const resolved = resolveLink(link, files);
     if (resolved.ok) linked.add(resolved.path);

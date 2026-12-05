@@ -293,7 +293,7 @@ describe("server: sessions and the file watcher", () => {
     await one.callTool({ name: "enlighten", arguments: { path: "peripheral" } });
     await two.callTool({ name: "enlighten", arguments: { path: "CORE.md" } });
     await one.callTool({ name: "write", arguments: { path: "peripheral/notes.md", content: "n", summary: "notes" } });
-    await one.callTool({ name: "modify", arguments: { path: "peripheral/notes.md", content: "n, and more" } });
+    await one.callTool({ name: "modify", arguments: { path: "peripheral/notes.md", old_text: "n", new_text: "n, and more" } });
     // Failed calls leave no trace.
     await one.callTool({ name: "enlighten", arguments: { path: "peripheral/nope.md" } });
 
@@ -406,7 +406,7 @@ describe("server: sessions and the file watcher", () => {
   it("logs a direct edit as external-edit, but not firefly's own writes", async () => {
     const agent = await connect("agent");
     await agent.callTool({ name: "write", arguments: { path: "peripheral/tool-made.md", content: "t", summary: "by tool" } });
-    await agent.callTool({ name: "modify", arguments: { path: "peripheral/tool-made.md", content: "changed by a tool" } });
+    await agent.callTool({ name: "modify", arguments: { path: "peripheral/tool-made.md", old_text: "t", new_text: "changed by a tool" } });
     await pause(600);
     expect(seen.filter((e) => e.type === "external-edit")).toEqual([]);
 

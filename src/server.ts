@@ -40,6 +40,7 @@ import {
   logFile,
   memoryOverview,
   modifyMemory,
+  editMemory,
   moveMemory,
   moveFolder,
   deleteFolder,
@@ -190,13 +191,13 @@ function createMcpServer(
       return (
         `${TO_DO}Core is ${words} words under "Standing rules and facts", and it is sent in every session.\n` +
         "1. write() its detail as memories in peripheral/.\n" +
-        '2. modify("CORE.md", content) with that part cut down to the essentials.'
+        '2. modify("CORE.md", old_text, new_text) to cut each detail you moved down to the essentials, or delete it with an empty new_text.'
       );
     }
     return (
       `${TO_DO}${file} is ${words} words, past the limit of ${LONG_WORDS}.\n` +
       `1. Split it by topic: write() each part as its own memory in ${folder}/.\n` +
-      `2. delete("${file}"), or modify() it down to what is left.\n` +
+      `2. delete("${file}"), or modify() it to take out each part you moved.\n` +
       "Do not make a new folder."
     );
   };
@@ -218,7 +219,7 @@ function createMcpServer(
     const names = broken.map((link) => `[[${link}]]`).join(", ");
     return (
       `${TO_DO}${file} links to ${names}, which ${broken.length === 1 ? "does" : "do"} not exist.\n` +
-      `1. modify("${file}", content) so each link points at the memory it now means, or is gone.`
+      `1. modify("${file}", old_text, new_text) for each one: old_text is the link, new_text the link to the memory it now means, or nothing to remove it.`
     );
   };
 
@@ -255,7 +256,15 @@ function createMcpServer(
     if (folders.length === 0) return undefined;
     const steps = folders.map((folder, i) => {
       const own = `${folder}/${folder.split("/").pop()}.md`;
-      return `${i + 1}. modify("${own}", content): say what ${folder}/ holds, keeping its [[links]].`;
+      let heading = "";
+      try {
+        heading = readMemory(root, own).content.split("\n")[0]!.trim();
+      } catch {
+        // A folder memory that is gone has nothing to describe.
+      }
+      return heading.startsWith("#")
+        ? `${i + 1}. modify("${own}", old_text: "${heading}", new_text: "${heading}\\n\\n" and a sentence saying what ${folder}/ holds).`
+        : `${i + 1}. modify("${own}", old_text, new_text): add a sentence saying what ${folder}/ holds.`;
     });
     return `${TO_DO}${folders.length === 1 ? "a new folder needs" : "new folders need"} describing, so it can be found.\n${steps.join("\n")}`;
   };
@@ -399,26 +408,29 @@ function createMcpServer(
     {
       title: "Modify",
       description:
-        "Change a memory that exists, in any way: give its path and its full new content, which replaces what it held. " +
-        "Read the memory with enlighten first, then send it back with your change made, so nothing else is lost. " +
-        'For core, the path is "CORE.md" and the content is everything under "Standing rules and facts". ' +
-        "To make a new memory, use write.",
+        "Change part of a memory that exists, and leave the rest as it is. " +
+        "old_text is the exact text to change, copied from the memory as enlighten showed it: part of a line, a line or a few lines. new_text is what goes in its place. " +
+        "To delete, give an empty new_text. To add, give an empty old_text and new_text goes at the end; or copy the line it should follow into old_text, and put that line then the new one in new_text. " +
+        'For core, the path is "CORE.md" and only the part under "Standing rules and facts" can change. ' +
+        "One call makes one change; make several calls for several changes. To make a new memory, use write.",
       inputSchema: {
         path: z.string().describe('Path of the memory to change, e.g. "peripheral/example_memory.md".'),
-        content: z.string().describe("The complete new markdown content of the memory."),
+        old_text: z
+          .string()
+          .describe("The exact text to change, copied from the memory. It must appear in the memory only once. Empty to add new_text at the end."),
+        new_text: z.string().describe("What goes in place of old_text. Empty to delete old_text."),
       },
     },
-    async ({ path: target, content }, extra) => {
+    async ({ path: target, old_text, new_text }, extra) => {
       try {
         const result = rewind.keep(
           who(extra),
-          () => modifyMemory(root, target, withoutLinksNote(content)),
+          () => editMemory(root, target, old_text, withoutLinksNote(new_text)),
           (r) => `modify ${r.path}`,
         );
         watcher.markOwn([result.path]);
         sessions.modify(sessionOf(extra), result.path);
         if (splitAsked(result.path, result.content)) sessions.split(sessionOf(extra), result.path);
-        // Saying what the size was shows an edit that dropped more than it meant to.
         return reply(
           `Updated ${result.path} (${sized(result.content)}, was ${sized(result.was)}).`,
           joined(lengthNote(result.path, result.content), linkNote(result.path, result.content)),
