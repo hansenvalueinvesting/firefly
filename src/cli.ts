@@ -145,7 +145,7 @@ function openBrowser(url: string): void {
 async function runServe(home: string, port: number, open: boolean): Promise<number> {
   let server;
   try {
-    server = await startServer({ home, port, stats: { enabled: true } });
+    server = await startServer({ home, port, stats: { enabled: true }, semantic: true });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EADDRINUSE") {
       console.error(

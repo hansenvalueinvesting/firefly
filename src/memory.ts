@@ -385,6 +385,50 @@ function unique(items: string[]): string[] {
   return [...new Set(items)].sort();
 }
 
+/** resolveLink for many links against one file list, each target worked out once. */
+export function linkResolver(files: string[]): (target: string) => LinkResolution {
+  const seen = new Map<string, LinkResolution>();
+  return (target) => {
+    let resolved = seen.get(target);
+    if (!resolved) {
+      resolved = resolveLink(target, files);
+      seen.set(target, resolved);
+    }
+    return resolved;
+  };
+}
+
+export interface MemoryLinks {
+  /** The memories this one's [[links]] lead to, in the order they appear. */
+  to: string[];
+  /**
+   * The memories whose [[links]] lead here. Lists are left out: every memory
+   * is on its folder's list, so saying so tells nobody anything.
+   */
+  from: string[];
+}
+
+/** Where one memory's links lead, and which memories link to it. */
+export function linksOf(root: string, rel: string, files: string[] = listFiles(root)): MemoryLinks {
+  const resolve = linkResolver(files);
+  const leadsTo = (content: string) =>
+    extractLinks(content)
+      .map(resolve)
+      .flatMap((r) => (r.ok ? [r.path] : []));
+  const read = (file: string) => {
+    try {
+      return fs.readFileSync(absOf(root, file), "utf8");
+    } catch {
+      return "";
+    }
+  };
+  const to = [...new Set(leadsTo(read(rel)))].filter((file) => file !== rel);
+  const from = files.filter(
+    (file) => file !== rel && baseName(file) !== INDEX && leadsTo(read(file)).includes(rel),
+  );
+  return { to, from };
+}
+
 // --------------------------------------------------------------------- init
 
 export interface InitResult {
@@ -992,9 +1036,14 @@ export function moveMemory(root: string, fromInput: unknown, toInput: unknown): 
       }
     }
   }
-  const linking = before.filter(
-    (file) => file !== from.rel && extractLinks(fs.readFileSync(absOf(root, file), "utf8")).some(pointsHere),
-  );
+  // Where every link led before the move. A link that pointed at the memory
+  // must follow it; any other link must keep finding what it found, even when
+  // the memory's new name makes a short [[name]] fit two memories.
+  const resolveBefore = linkResolver(before);
+  const targetBefore = (link: string) => {
+    const resolved = resolveBefore(link);
+    return resolved.ok ? resolved.path : null;
+  };
 
   // Put the memory in its new place (this creates folders and index entries), then take the old file away.
   const content = fs.readFileSync(from.abs, "utf8");
@@ -1010,10 +1059,11 @@ export function moveMemory(root: string, fromInput: unknown, toInput: unknown): 
 
   // Now follow the move everywhere else.
   const after = listFiles(root);
-  const newName = linkNameFor(to.rel, after);
+  const resolveAfter = linkResolver(after);
+  const place = (file: string) => (file === from.rel ? to.rel : file);
   const touched = new Set(written.touched);
   const relinked: string[] = [];
-  for (const file of linking) {
+  for (const file of after) {
     const abs = absOf(root, file);
     const current = fs.readFileSync(abs, "utf8");
     const lines = current.split("\n").filter((line) => {
@@ -1026,15 +1076,19 @@ export function moveMemory(root: string, fromInput: unknown, toInput: unknown): 
       .join("\n")
       .replace(/\[\[([^\[\]\n]+?)\]\]/g, (whole, inner: string) => {
         const target = (inner.split("|")[0] ?? "").split("#")[0]!.trim();
-        if (!pointsHere(target)) return whole;
+        const was = targetBefore(target);
+        if (!was) return whole; // a link that was already broken is the agent's to fix
+        const now = place(was);
+        const still = resolveAfter(target);
+        if (still.ok && still.path === now) return whole;
         // Keep any "#heading" or "|alias" the link carried.
         const rest = inner.slice(inner.indexOf(target) + target.length);
-        return `[[${newName}${rest}]]`;
+        return `[[${linkNameFor(now, after)}${rest}]]`;
       });
     if (next !== current) {
       fs.writeFileSync(abs, next);
       touched.add(file);
-      if (file !== oldIndex) relinked.push(file);
+      if (file !== oldIndex && file !== to.rel) relinked.push(file);
     }
   }
 
@@ -1225,68 +1279,6 @@ export function moveFolder(root: string, fromInput: unknown, toInput: unknown): 
 /** The [[links]] in one memory that lead nowhere, or to more than one place. */
 export function brokenLinks(content: string, files: string[]): string[] {
   return extractLinks(content).filter((link) => !resolveLink(link, files).ok);
-}
-
-// ------------------------------------------------------------------ search
-
-export interface SearchHit {
-  path: string;
-  /** The line of the memory that holds the most of the words searched for. */
-  line: string;
-  /** How many of the words searched for the memory holds. */
-  matched: number;
-}
-
-const SNIPPET = 160;
-
-/** A long line cut down to the part around the first word found in it. */
-function snippet(line: string, words: string[]): string {
-  if (line.length <= SNIPPET) return line;
-  const lower = line.toLowerCase();
-  const first = Math.min(...words.map((word) => lower.indexOf(word)).filter((at) => at >= 0));
-  const start = Math.max(0, Math.min(first - 40, line.length - SNIPPET));
-  return `${start > 0 ? "…" : ""}${line.slice(start, start + SNIPPET).trim()}${start + SNIPPET < line.length ? "…" : ""}`;
-}
-
-/**
- * Find memories by their words, for when the indexes do not lead to one.
- * Indexes are left out: they only repeat what their memories say. The memories
- * holding the most of the words come first.
- */
-export function searchMemory(root: string, input: unknown, limit = 8): SearchHit[] {
-  const words = [...new Set(String(input ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])];
-  if (words.length === 0) throw new MemoryInputError("search() needs at least one word to look for.");
-  const count = (text: string, word: string) => text.split(word).length - 1;
-
-  const hits: Array<SearchHit & { times: number }> = [];
-  for (const file of listFiles(root)) {
-    if (baseName(file) === INDEX) continue;
-    const content = fs.readFileSync(absOf(root, file), "utf8");
-    const whole = `${file}\n${content}`.toLowerCase();
-    const found = words.filter((word) => whole.includes(word));
-    if (found.length === 0) continue;
-
-    let line = "";
-    let best = 0;
-    for (const raw of content.split("\n")) {
-      const lower = raw.toLowerCase();
-      const score = found.filter((word) => lower.includes(word)).length;
-      if (score > best) {
-        best = score;
-        line = raw.trim();
-      }
-    }
-    hits.push({
-      path: file,
-      line: snippet(line, found),
-      matched: found.length,
-      times: found.reduce((sum, word) => sum + count(whole, word), 0),
-    });
-  }
-  return hits
-    .sort((a, b) => b.matched - a.matched || b.times - a.times || a.path.localeCompare(b.path))
-    .slice(0, limit)
-    .map(({ path: file, line, matched }) => ({ path: file, line, matched }));
 }
 
 // ------------------------------------------------------------------ length

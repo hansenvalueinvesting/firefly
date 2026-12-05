@@ -32,6 +32,7 @@ import {
   listFireflies,
   renameFirefly,
   listFiles,
+  linksOf,
   resolveLink,
   memoryRoot,
   packageRoot,
@@ -47,7 +48,6 @@ import {
   readMemory,
   renderIndex,
   reviewFile,
-  searchMemory,
   serveCore,
   wordCount,
   statsFile,
@@ -56,6 +56,7 @@ import {
   emptyTrash,
 } from "./memory.js";
 import { ReviewClock } from "./review.js";
+import { SemanticIndex, localEmbedder, searchAll, type Embedder } from "./search.js";
 import { KEPT, Rewind, RewindError, rewindDir, type Change } from "./rewind.js";
 import { Sessions, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
@@ -98,6 +99,25 @@ export function packageVersion(): string {
   return runningVersion;
 }
 
+/** Opens the note on a memory's links that enlighten adds after the memory itself. */
+const LINKS_HEADER = "Not part of the memory, added by firefly:";
+
+/**
+ * An agent told to send back "what you just read" may send the links note
+ * too. It is firefly's own text, out of date as soon as links change, so it
+ * is taken off again before the memory is saved.
+ */
+export function withoutLinksNote(content: string): string {
+  const at = content.lastIndexOf(LINKS_HEADER);
+  if (at === -1) return content;
+  const tail = content.slice(at + LINKS_HEADER.length).trim().split("\n");
+  if (!tail.every((line) => /^(Links to|Linked from): /.test(line.trim()))) return content;
+  return content.slice(0, at).replace(/\s+$/, "\n");
+}
+
+/** Events after which the memory may read differently. */
+const CHANGES = new Set<FireflyEvent["type"]>(["write", "modify", "delete", "move", "rewind", "external-edit"]);
+
 /** How a change made from the map is signed. */
 const USER = "you (on the map)";
 
@@ -134,6 +154,7 @@ function createMcpServer(
   watcher: MemoryWatcher,
   reviews: ReviewClock,
   rewind: Rewind,
+  semantic?: SemanticIndex,
 ): McpServer {
   const server = new McpServer(
     { name: "firefly", title: "firefly", version: packageVersion() },
@@ -201,6 +222,19 @@ function createMcpServer(
     );
   };
 
+  /**
+   * Where a memory's [[links]] lead and what links to it, as paths to enlighten
+   * next. Said after the memory, apart from it, and never saved with it.
+   */
+  const linksNote = (file: string): string | undefined => {
+    const { to, from } = linksOf(root, file);
+    if (to.length === 0 && from.length === 0) return undefined;
+    const lines = [LINKS_HEADER];
+    if (to.length) lines.push(`Links to: ${to.join(", ")}`);
+    if (from.length) lines.push(`Linked from: ${from.join(", ")}`);
+    return lines.join("\n");
+  };
+
   /** The same note for any list a write or move has just added lines to. */
   const indexNotes = (touched: string[]): string | undefined =>
     joined(
@@ -252,7 +286,8 @@ function createMcpServer(
                 ? `(${result.path} is empty)`
                 : result.content;
         // A path that was not quite right still gets its memory: say where it really is.
-        return reply(body, result.found ? `This is ${result.path}.` : undefined);
+        const memory = result.path !== CORE && !isIndex(result.path);
+        return reply(body, joined(result.found ? `This is ${result.path}.` : undefined, memory ? linksNote(result.path) : undefined));
       } catch (err) {
         return failure(err);
       }
@@ -325,7 +360,7 @@ function createMcpServer(
       try {
         const result = rewind.keep(
           who(extra),
-          () => modifyMemory(root, target, content),
+          () => modifyMemory(root, target, withoutLinksNote(content)),
           (r) => `modify ${r.path}`,
         );
         watcher.markOwn([result.path]);
@@ -382,7 +417,7 @@ function createMcpServer(
       title: "Move",
       description:
         "Move one memory to a new place, for example into a subfolder with related memories. " +
-        "firefly updates both folders' lists, creates the folder if it is new, and rewrites [[links]] to the memory. " +
+        "firefly updates both folders' lists, creates the folder if it is new, and rewrites any [[links]] the move would break. " +
         "Give `to` as a folder to keep the file's name, or as a full path ending in .md to rename it too.",
       inputSchema: {
         from: z.string().describe('Path of the memory to move, e.g. "peripheral/example_memory.md".'),
@@ -423,8 +458,8 @@ function createMcpServer(
     {
       title: "Search",
       description:
-        "Find memories by the words in them. Use it when the lists do not lead to what you need. " +
-        "Returns the paths of the memories that match, best first, each with its matching line. Then enlighten() the one you need.",
+        "Find memories by what they say, in words or in meaning. Use it when the lists do not lead to what you need. " +
+        "Returns the paths of the memories that match, best first, each with the part that matched. Then enlighten() the one you need.",
       inputSchema: {
         query: z.string().describe('A few words to look for, e.g. "deploy schedule".'),
       },
@@ -432,20 +467,22 @@ function createMcpServer(
     },
     async ({ query }, extra) => {
       try {
-        const hits = searchMemory(root, query);
+        const { hits, unknown } = await searchAll(root, query, semantic);
         const asked = query.trim().replace(/\s+/g, " ");
         sessions.search(sessionOf(extra), asked);
         if (hits.length === 0) {
           // Searching again is what an agent does next unless it is told the other way in.
           return reply(
-            `No memory mentions "${asked}". Do not search again. If you have not looked through the lists, call enlighten("peripheral") ` +
+            `No memory matches "${asked}". Do not search again. If you have not looked through the lists, call enlighten("peripheral") ` +
               "and then enlighten() the line closest to what you need. If you have, nothing is saved on this: say so, and do not guess.",
           );
         }
+        // A word no memory holds is worth saying: the matches are for the other words, or for the meaning.
+        const missing = unknown.length ? `\nNo memory has the word${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}.` : "";
         return reply(
-          `${hits.length} ${hits.length === 1 ? "memory mentions" : "memories mention"} "${asked}", best first:\n` +
+          `${hits.length} ${hits.length === 1 ? "memory matches" : "memories match"} "${asked}", best first:\n` +
             hits.map((hit) => `- ${hit.path}${hit.line ? ` — ${hit.line}` : ""}`).join("\n") +
-            "\n\nenlighten() the one you need.",
+            `${missing}\n\nenlighten() the one you need.`,
         );
       } catch (err) {
         return failure(err);
@@ -586,6 +623,8 @@ interface Space {
   reviews: ReviewClock;
   sessions: Sessions;
   watcher: MemoryWatcher;
+  /** Meaning search, when it is on. */
+  semantic?: SemanticIndex;
 }
 
 export interface RunningServer {
@@ -618,12 +657,24 @@ export async function startServer(opts: {
    * starts a server in passing (a test, a script) reports anything.
    */
   stats?: Partial<StatsOptions> & { enabled: boolean };
+  /**
+   * Search by meaning as well as by words. Off unless asked for, so nothing
+   * that starts a server in passing (a test, a script) loads a model. True uses
+   * the built-in model, kept in <home>/models; tests can pass their own.
+   */
+  semantic?: boolean | (() => Promise<Embedder>);
 }): Promise<RunningServer> {
   const graceMs = opts.disconnectGraceMs ?? 30_000;
   const port = opts.port ?? DEFAULT_PORT;
   // One process serves every firefly in this folder. Each is a separate memory
   // with its own address, and nothing crosses from one to another.
   const spaces = new Map<string, Space>();
+  const embedder =
+    opts.semantic === true
+      ? () => localEmbedder(path.join(opts.home, "models"))
+      : typeof opts.semantic === "function"
+        ? opts.semantic
+        : undefined;
   const listeners = new Set<(event: FireflyEvent, space: Space) => void>();
   const openSpace = async (name: string): Promise<Space> => {
     const home = fireflyHome(opts.home, name);
@@ -642,6 +693,21 @@ export async function startServer(opts: {
       sessions,
       watcher,
     };
+    if (embedder) {
+      const semantic = new SemanticIndex(root, path.join(home, "search.json"), embedder);
+      space.semantic = semantic;
+      // Work the vectors out ahead of the first search, and again shortly after memory changes.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const soon = (ms: number) => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => void semantic.refresh().catch(() => undefined), ms);
+        timer.unref();
+      };
+      soon(1000);
+      sessions.on("event", (event: FireflyEvent) => {
+        if (CHANGES.has(event.type)) soon(2000);
+      });
+    }
     sessions.on("event", (event: FireflyEvent) => {
       for (const listener of listeners) listener(event, space);
     });
@@ -781,7 +847,7 @@ export async function startServer(opts: {
         if (!away.delete(id) && !shuttingDown) space.sessions.end(id);
         owner.delete(id);
       };
-      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, space.rewind);
+      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, space.rewind, space.semantic);
       // Once the agent has introduced itself, the session exists (all dim).
       mcp.server.oninitialized = () => {
         if (transport.sessionId) {
@@ -844,6 +910,7 @@ export async function startServer(opts: {
   /** Stop serving a firefly and let its agents go, before its folder moves. */
   const release = async (space: Space) => {
     spaces.delete(space.name);
+    await space.semantic?.close();
     await space.watcher.stop();
     const theirs = [...owner].filter(([, s]) => s === space).map(([id]) => id);
     await Promise.all(theirs.map((id) => transports.get(id)?.close().catch(() => {})));
@@ -975,7 +1042,7 @@ export async function startServer(opts: {
         const resolved = resolveLink(link, files);
         links[link] = resolved.ok ? resolved.path : null;
       }
-      res.json({ ...file, links });
+      res.json({ ...file, links, linkedFrom: linksOf(root, file.path, files).from });
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -1000,6 +1067,24 @@ export async function startServer(opts: {
       const result = rewind.keep(USER, () => modifyMemory(root, existing.path, content), (r) => `modify ${r.path}`);
       watcher.markOwn([result.path]);
       sessions.modify(null, result.path);
+      res.json({ path: result.path, content: result.content });
+    } catch (err) {
+      problem(res, err);
+    }
+  });
+
+  // A new memory made from a folder's tab on the map.
+  app.post("/api/file", (req, res) => {
+    try {
+      const { root, watcher, sessions, rewind } = spaceOf(res);
+      const { path: target, content, summary } = (req.body ?? {}) as { path?: unknown; content?: unknown; summary?: unknown };
+      const result = rewind.keep(
+        USER,
+        () => createMemory(root, target, content, typeof summary === "string" ? summary : undefined),
+        (r) => `write ${r.path} (new)`,
+      );
+      watcher.markOwn(result.touched);
+      sessions.write(null, result.path, result.created, result.touched.filter((p) => p !== result.path));
       res.json({ path: result.path, content: result.content });
     } catch (err) {
       problem(res, err);
@@ -1198,7 +1283,10 @@ export async function startServer(opts: {
       await stats.stop();
       for (const timer of goodbyes.values()) clearTimeout(timer);
       goodbyes.clear();
-      await Promise.all([...spaces.values()].map((space) => space.watcher.stop()));
+      await Promise.all([...spaces.values()].map(async (space) => {
+        await space.semantic?.close();
+        await space.watcher.stop();
+      }));
       for (const client of live.clients) client.terminate();
       live.close();
       await Promise.all([...transports.values()].map((t) => t.close().catch(() => {})));

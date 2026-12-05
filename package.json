@@ -60,5 +60,8 @@
     "type": "git",
     "url": "git+https://github.com/hansenvalueinvesting/firefly.git"
   },
-  "homepage": "https://hansenvalueinvesting.github.io/firefly/"
+  "homepage": "https://hansenvalueinvesting.github.io/firefly/",
+  "optionalDependencies": {
+    "@huggingface/transformers": "^4.3.2"
+  }
 }

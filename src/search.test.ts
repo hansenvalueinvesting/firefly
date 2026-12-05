@@ -1,0 +1,178 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { initMemory, memoryRoot, writeMemory } from "./memory.js";
+import { SemanticIndex, chunksOf, keywordSearch, searchAll, stem, type Embedder } from "./search.js";
+import { startServer } from "./server.js";
+
+/**
+ * A stand-in for the model: words that mean the same thing share a dimension,
+ * so meaning search can be tested without downloading anything.
+ */
+const SAME = [
+  ["girlfriend", "partner", "wife", "spouse"],
+  ["release", "ship", "publish"],
+  ["computer", "hardware", "machine"],
+];
+const DIM = SAME.length;
+function fakeEmbedder(): Embedder & { calls: number; texts: number } {
+  const fake = {
+    model: "fake",
+    calls: 0,
+    texts: 0,
+    async embed(texts: string[]) {
+      fake.calls++;
+      fake.texts += texts.length;
+      return texts.map((text) => {
+        const v = new Float32Array(DIM);
+        for (const word of text.toLowerCase().match(/[a-z]+/g) ?? []) {
+          const at = SAME.findIndex((group) => group.includes(word));
+          if (at !== -1) v[at] += 1;
+        }
+        const norm = Math.hypot(...v) || 1;
+        return v.map((x) => x / norm);
+      });
+    },
+  };
+  return fake;
+}
+
+let home: string;
+let root: string;
+beforeEach(() => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-search-"));
+  initMemory(home);
+  root = memoryRoot(home);
+  writeMemory(root, "peripheral/people/emma.md", "# Emma\nHansen's girlfriend. They met in college.\n", "Emma");
+  writeMemory(root, "peripheral/release-steps.md", "# Releases\nBump the version, then ship it to npm.\n", "How releases go");
+  writeMemory(root, "peripheral/mac.md", "# The Mac mini\nThe machine has 24 GB of memory and runs the server.\n", "The Mac");
+  writeMemory(root, "peripheral/notes.md", "# Notes\nMemory memory memory. Nothing about anything else.\n", "Notes");
+});
+afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+describe("search by words", () => {
+  it("weights rare words above common ones, and names the words no memory has", () => {
+    for (const name of ["one", "two", "three", "four"]) writeMemory(root, `peripheral/${name}.md`, `About memory, ${name}.\n`, name);
+    const result = keywordSearch(root, "college memory");
+    // "college" is in one memory, "memory" in most: the rare word wins even against three mentions of the common one.
+    expect(result.hits[0]!.path).toBe("peripheral/people/emma.md");
+    expect(result.unknown).toEqual([]);
+    expect(keywordSearch(root, "obsidian memory").unknown).toEqual(["obsidian"]);
+  });
+
+  it("finds other forms of a word, and longer words it starts", () => {
+    expect(stem("memories")).toBe("memory");
+    expect(stem("deploys")).toBe("deploy");
+    expect(stem("glass")).toBe("glass");
+    expect(keywordSearch(root, "releasing").hits).toEqual([]);
+    expect(keywordSearch(root, "releases").hits[0]!.path).toBe("peripheral/release-steps.md");
+    expect(keywordSearch(root, "ser").hits).toEqual([]); // too short to stand for longer words
+    expect(keywordSearch(root, "girl").hits[0]!.path).toBe("peripheral/people/emma.md");
+  });
+
+  it("looks past words that say nothing about which memory is meant", () => {
+    // Little words are left out, unless they are all there is.
+    expect(keywordSearch(root, "what is the college").hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
+    expect(keywordSearch(root, "the").hits.length).toBeGreaterThan(0);
+    // A word in most memories is left out when there are other words to go on.
+    for (let i = 0; i < 8; i++) writeMemory(root, `peripheral/sam-${i}.md`, `Sam note ${i}.\n`, `Sam ${i}`);
+    expect(keywordSearch(root, "sam college").hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
+    expect(keywordSearch(root, "sam dating").hits).toEqual([]);
+    expect(keywordSearch(root, "sam").hits.length).toBe(8);
+  });
+
+  it("leaves lists out", () => {
+    expect(keywordSearch(root, "Emma").hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
+  });
+});
+
+describe("search by meaning", () => {
+  it("cuts a memory into pieces along its lines, each carrying the memory's name", () => {
+    const long = `# Topic\n\n${Array.from({ length: 30 }, (_, i) => `- point ${i} with a few more words`).join("\n")}\n`;
+    const chunks = chunksOf("peripheral/work/topic.md", long);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((c) => c.startsWith("work topic\n"))).toBe(true);
+    expect(chunks[0]).toContain("Topic: - point 0");
+    expect(chunksOf("peripheral/empty.md", "")).toEqual(["empty"]);
+  });
+
+  it("finds a memory by meaning when it shares no word with the question", async () => {
+    const embedder = fakeEmbedder();
+    const index = new SemanticIndex(root, path.join(home, "search.json"), async () => embedder);
+    const result = await searchAll(root, "who is his partner", index);
+    expect(result.semantic).toBe(true);
+    expect(result.hits[0]!.path).toBe("peripheral/people/emma.md");
+    expect(result.hits[0]!.line).toContain("girlfriend");
+    // Words and meaning together: the memory that has both comes first.
+    expect((await searchAll(root, "ship hardware", index)).hits.map((h) => h.path).slice(0, 2).sort()).toEqual([
+      "peripheral/mac.md",
+      "peripheral/release-steps.md",
+    ]);
+  });
+
+  it("keeps vectors on disk and works out only what changed", async () => {
+    const embedder = fakeEmbedder();
+    const file = path.join(home, "search.json");
+    await new SemanticIndex(root, file, async () => embedder).refresh();
+    const first = embedder.texts; // core and the four memories, one piece each
+    expect(first).toBe(5);
+
+    // A fresh start reads what was kept and works out nothing again.
+    const again = new SemanticIndex(root, file, async () => embedder);
+    await again.refresh();
+    expect(embedder.texts).toBe(first);
+
+    writeMemory(root, "peripheral/mac.md", "# The Mac mini\nA different computer now.\n", "The Mac");
+    fs.rmSync(path.join(root, "peripheral", "notes.md"));
+    await again.refresh();
+    expect(embedder.texts).toBe(first + 1);
+    const kept = JSON.parse(fs.readFileSync(file, "utf8")) as { docs: Record<string, unknown> };
+    expect(Object.keys(kept.docs).sort()).toEqual([
+      "CORE.md",
+      "peripheral/mac.md",
+      "peripheral/people/emma.md",
+      "peripheral/release-steps.md",
+    ]);
+  });
+
+  it("searches by words alone when the model cannot load", async () => {
+    const index = new SemanticIndex(root, path.join(home, "search.json"), async () => {
+      throw new Error("no model");
+    });
+    const result = await searchAll(root, "college", index);
+    expect(result.semantic).toBe(false);
+    expect(result.hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
+  });
+
+  it("writes nothing once closed", async () => {
+    const file = path.join(home, "search.json");
+    const index = new SemanticIndex(root, file, async () => fakeEmbedder());
+    await index.close();
+    await index.refresh();
+    expect(fs.existsSync(file)).toBe(false);
+  });
+});
+
+describe("search tool", () => {
+  it("answers by meaning through the server, and says which words no memory has", async () => {
+    const server = await startServer({ home, port: 0, semantic: async () => fakeEmbedder() });
+    const client = new Client({ name: "t", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
+    try {
+      const text = async (query: string) =>
+        ((await client.callTool({ name: "search", arguments: { query } })).content as Array<{ text: string }>)
+          .map((c) => c.text)
+          .join("\n");
+      const found = await text("spouse");
+      expect(found).toContain("1 memory matches \"spouse\", best first:\n- peripheral/people/emma.md — Emma: Hansen's girlfriend. They met in college.");
+      expect(found).toContain("No memory has the word: spouse.");
+      expect(await text("zebra")).toContain('No memory matches "zebra". Do not search again.');
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});

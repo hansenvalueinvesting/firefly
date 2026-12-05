@@ -318,12 +318,14 @@ npx firefly</code><button type="button">Copy</button></div>
 ├── activity-log.md     <i>everything that has happened</i>
 ├── trash/              <i>deleted memories and fireflies, kept for a month</i>
 ├── rewind/             <i>the last 5 changes, each file as it was before</i>
+├── search.json         <i>what search by meaning knows of each memory</i>
+├── models/             <i>the small model search by meaning uses</i>
 └── fireflies/          <i>any further fireflies you add</i></pre>
       <ul>
         <li><strong>Core</strong> is sent to every session. It is for what almost every session needs.</li>
         <li><strong>Peripheral</strong> is read only when a task needs it. Each memory is one markdown file on one topic.</li>
         <li><strong>Every folder has a list,</strong> kept in its <code>INDEX.md</code>, with one line for each thing in the folder. firefly adds and removes the lines itself as memories are saved, moved and deleted.</li>
-        <li><strong>Memories can link to each other</strong> by writing <code>[[name]]</code> in their text. The map draws each link as a dotted line.</li>
+        <li><strong>Memories can link to each other</strong> by writing <code>[[name]]</code> in their text. The map draws each link as a dotted line. When an agent reads a memory, firefly adds where its links lead and which memories link to it, as paths the agent can read next. That note is not part of the memory and is never saved with it.</li>
       </ul>
       <p>There is no list above <code>peripheral</code>. An agent starts with core, which it already has, and goes to the list in <code>peripheral</code> when it needs a memory.</p>
       <p>The files are plain markdown. You can open and back them up like any other folder, but make changes on the map rather than in the files, so that lists and links stay correct.</p>
@@ -387,6 +389,17 @@ Do this before you reply, whenever the user gives a fact, a preference, a decisi
         <li>It picks the line that fits and calls <code>enlighten</code> with that path, copied as it is. A folder returns another list; a memory returns the memory.</li>
         <li>If no line fits, it calls <code>search</code> with a few words. If the search finds nothing, nothing is saved on the subject, and the agent says so.</li>
       </ol>
+      <p>A memory that links to others shows the agent where those links lead, so related memories are one step away. Below the memory the agent reads:</p>
+      <pre class="tree" aria-label="The note on links an agent reads below a memory">Not part of the memory, added by firefly:
+Links to: peripheral/example_folder/example_memory.md
+Linked from: peripheral/example_memory.md</pre>
+      <h3>Search</h3>
+      <p><code>search</code> finds memories two ways at once and puts the results together, best first:</p>
+      <ul>
+        <li><strong>By words.</strong> A rare word counts for more than a common one, and little words such as “what” and “the” are ignored. Other forms of a word count too: “memories” finds “memory”, “deploy” finds “deployment”. If a word is in no memory, the reply says so.</li>
+        <li><strong>By meaning.</strong> A small model that runs inside firefly finds memories that mean the same thing in other words, so “who is he dating” finds a memory that only says “girlfriend”. It reads memory on your computer and sends nothing anywhere.</li>
+      </ul>
+      <p>Search by meaning uses all-MiniLM-L6-v2, about 23&nbsp;MB, downloaded once from Hugging Face the first time firefly starts and kept in <code>models/</code>. firefly works out what each memory means when it starts and again after each change, and keeps it in <code>search.json</code>. If the model cannot be loaded, for example with no internet on the first start, search works by words alone until it can.</p>
       <p>A list looks like this to the agent:</p>
       <pre class="tree" aria-label="A list as an agent reads it">peripheral/example_folder/ — what the folder holds
 peripheral/example_memory.md — what the memory holds</pre>
@@ -408,12 +421,12 @@ peripheral/example_memory.md — what the memory holds</pre>
       <div class="scroll"><table>
         <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>enlighten(path)</code></td><td>Read one memory, or one folder's list. <code>enlighten("CORE.md")</code> returns core as it was sent on connecting</td></tr>
+          <tr><td><code>enlighten(path)</code></td><td>Read one memory, or one folder's list. A memory comes with where its links lead and what links to it. <code>enlighten("CORE.md")</code> returns core as it was sent on connecting</td></tr>
           <tr><td><code>write(path, content, summary)</code></td><td>Make a new memory. firefly adds the summary to the folder's list and creates the folder if it is new. A path that already holds a memory is refused, with a pointer to <code>modify</code>. A path outside <code>peripheral</code> is placed inside it</td></tr>
           <tr><td><code>modify(path, content)</code></td><td>Change a memory that exists, in any way. The content is the memory's full new text and replaces what it held. Works on core too. The reply gives the size before and after. A path with no memory is refused, with a pointer to <code>write</code></td></tr>
           <tr><td><code>delete(path)</code></td><td>Remove a memory. It goes to the trash. firefly removes its line from the list and names any memory that still links to it. Core and <code>peripheral</code> cannot be deleted; any other folder can, once it is empty</td></tr>
-          <tr><td><code>move(from, to)</code></td><td>Move or rename a memory. firefly updates both lists and every link to it</td></tr>
-          <tr><td><code>search(query)</code></td><td>Find memories by the words in them, when the lists do not lead to one. Returns matching paths, best first</td></tr>
+          <tr><td><code>move(from, to)</code></td><td>Move or rename a memory. firefly updates both lists and rewrites every link the move would break: links to the memory, and any other link whose name the new one would make fit two memories</td></tr>
+          <tr><td><code>search(query)</code></td><td>Find memories by their words and by their meaning, when the lists do not lead to one. Returns matching paths, best first, each with the part that matched</td></tr>
           <tr><td><code>review()</code></td><td>Look over the whole memory in one call, to sort it</td></tr>
           <tr><td><code>rewind(steps)</code></td><td>List the most recent changes, or take back that many</td></tr>
         </tbody>
@@ -429,7 +442,7 @@ peripheral/example_memory.md — what the memory holds</pre>
         <li><strong>Memories stay short.</strong> A memory is read whole, so a long one costs its full length every time. When a memory passes about 400 words, firefly tells the agent to split it into separate memories in the same folder, so a task reads only the part it needs.</li>
         <li><strong>Lists stay short.</strong> When a folder's list passes about 100 words, firefly tells the agent to make subfolders and move memories into them. A new memory is never turned away because a list is long.</li>
         <li><strong>Core stays short.</strong> When the stored part of core passes about 400 words, firefly tells the agent to move its detail into <code>peripheral</code>.</li>
-        <li><strong>Links are kept working.</strong> When a memory is deleted, firefly tells the agent which links now lead nowhere, and the agent repoints or removes them.</li>
+        <li><strong>Links are kept working.</strong> When a memory or folder is moved or renamed, by an agent or on the map, firefly rewrites the links it would break. When a memory is deleted, firefly tells the agent which links now lead nowhere, and the agent repoints or removes them.</li>
       </ul>
     </section>
 
@@ -450,7 +463,15 @@ peripheral/example_memory.md — what the memory holds</pre>
           <tr><td>Glowing white dots and lines while you hover</td><td>The lines of the dot under the pointer, and the memories it links to</td></tr>
         </tbody>
       </table></div>
-      <p>Click a dot to open that memory in its own tab. The pencil edits it, the arrow moves or renames it, and the bin deletes it. A folder's tab does the same for the folder and everything in it. The CORE tab shows the part of core this firefly stores, its standing rules and facts, and the pencil edits it.</p>
+      <p>Click a dot to open that memory in its own tab. The pencil edits it, the arrow moves or renames it, and the bin deletes it. A folder's tab does the same for the folder and everything in it, and its plus makes a new memory in the folder: give it a name and a one-line summary for the folder's list. The CORE tab shows the part of core this firefly stores, its standing rules and facts, and the pencil edits it. Below a memory, “Linked from” lists the memories that link to it.</p>
+      <p>While you edit:</p>
+      <ul>
+        <li><strong>Write, Split or Preview</strong> shows the text, the text beside how it reads, or only how it reads. Links in the preview work as you type them.</li>
+        <li><strong>Typing <code>[[</code></strong> lists the memories you can link to. Pick one with the arrow keys and Enter, or click it.</li>
+        <li><strong>Enter in a list</strong> starts the next item; Enter on an empty item ends the list. Tab indents.</li>
+        <li><strong>⌘S or Ctrl+S</strong> saves, and Esc stops editing. The word count shows how close the memory is to the length at which firefly asks agents to split it.</li>
+        <li><strong>Nothing is lost by accident.</strong> Closing the tab, or leaving the page, with unsaved changes asks first. If an agent changes the memory while you edit it, the tab says so and lets you load the new version or keep yours.</li>
+      </ul>
       <figure>
         <img src="screenshots/edit-memory.png" loading="lazy" alt="A memory open in its own tab on the firefly map, being edited.">
       </figure>
@@ -513,6 +534,7 @@ peripheral/example_memory.md — what the memory holds</pre>
         <li>Memory stays on your computer, as plain markdown files in <code>~/.firefly</code>. There are no accounts and no API keys.</li>
         <li>firefly answers only on your own computer, at <code>localhost</code>.</li>
         <li>The one thing firefly sends out is a count of how many memories were read, which is added to the worldwide counter on the home page. Nothing about what the memories say is sent: no content, names or paths.</li>
+        <li>The first time it starts, firefly downloads the model for search by meaning from Hugging Face. That is a download only. The model then runs on your computer, and memory never leaves it.</li>
       </ul>
     </section>
 

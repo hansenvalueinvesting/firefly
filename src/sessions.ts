@@ -249,9 +249,10 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
     return this.record({ session, type: "enlighten", path: target, ...(from ? { from } : {}) });
   }
 
-  write(session: string, target: string, created: boolean, indexes: string[]): FireflyEvent {
+  write(session: string | null, target: string, created: boolean, indexes: string[]): FireflyEvent {
     return this.record({
       session,
+      ...(session ? {} : { actor: "user" as const }),
       type: "write",
       path: target,
       created,

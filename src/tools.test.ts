@@ -23,12 +23,12 @@ import {
   ownCore,
   readMemory,
   renderIndex,
-  searchMemory,
   serveCore,
   trashDir,
   wordCount,
   writeMemory,
 } from "./memory.js";
+import { keywordSearch } from "./search.js";
 import { startServer, type RunningServer } from "./server.js";
 
 let home: string;
@@ -357,6 +357,16 @@ describe("move", () => {
     expect(buildGraph(root).broken).toEqual([]);
   });
 
+  it("keeps every other link finding its memory when a rename makes a name fit two", () => {
+    writeMemory(root, "peripheral/work/notes.md", "# Work notes\n", "Work notes");
+    writeMemory(root, "peripheral/plan.md", "See [[notes]] and [[notes|my notes]].\n", "The plan");
+    // A second "notes" would make the plan's [[notes]] fit two memories.
+    const result = moveMemory(root, "peripheral/reading-list.md", "peripheral/home/notes.md");
+    expect(read("peripheral/plan.md")).toBe("See [[work/notes]] and [[work/notes|my notes]].\n");
+    expect(result.relinked).toContain("peripheral/plan.md");
+    expect(buildGraph(root).broken).toEqual([]);
+  });
+
   it("groups several memories into one folder", () => {
     moveMemory(root, "peripheral/atlas-app.md", "peripheral/atlas");
     moveMemory(root, "peripheral/atlas-auth.md", "peripheral/atlas");
@@ -606,7 +616,7 @@ describe("MCP server", () => {
 
   it("points to the lists when a search finds nothing, and keeps no list above peripheral", async () => {
     const miss = await call("search", { query: "zzqx" });
-    expect(miss.text).toContain('No memory mentions "zzqx". Do not search again.');
+    expect(miss.text).toContain('No memory matches "zzqx". Do not search again.');
     expect(miss.text).toContain('call enlighten("peripheral")');
     expect(miss.text).toContain("nothing is saved on this: say so, and do not guess");
     expect(fs.existsSync(path.join(root, "INDEX.md"))).toBe(false);
@@ -620,15 +630,15 @@ describe("MCP server", () => {
 
     // The index line says nothing about Friday; the search finds it anyway, best match first.
     const found = await call("search", { query: "Friday deploy" });
-    expect(found.text).toContain('2 memories mention "Friday deploy", best first:');
+    expect(found.text).toContain('2 memories match "Friday deploy", best first:');
     expect(found.text.indexOf("peripheral/example_memory.md — We deploy every Friday at noon.")).toBeGreaterThan(0);
     expect(found.text.indexOf("example_memory.md")).toBeLessThan(found.text.indexOf("example_folder/other.md"));
     expect(found.text).not.toContain("INDEX.md");
     expect(found.text).not.toContain("To do");
 
-    expect((await call("search", { query: "zebra" })).text).toContain('No memory mentions "zebra"');
+    expect((await call("search", { query: "zebra" })).text).toContain('No memory matches "zebra"');
     expect((await call("search", { query: "  " })).text).toContain("needs at least one word");
-    expect(searchMemory(root, "FRIDAY").map((hit) => hit.path)).toEqual(["peripheral/example_memory.md"]);
+    expect(keywordSearch(root, "FRIDAY").hits.map((hit) => hit.path)).toEqual(["peripheral/example_memory.md"]);
 
     const searches = server.sessions.events().filter((e) => e.type === "search");
     expect(searches.map((e) => e.query)).toEqual(["Friday deploy", "zebra"]);
@@ -701,6 +711,30 @@ describe("MCP server", () => {
     expect(noSummary.text).toContain("one-line summary");
   });
 
+  it("tells the agent where a memory's links lead and what links to it, and never saves that note", async () => {
+    await call("write", { path: "peripheral/a.md", content: "# A\nSee [[b]] and [[ghost]].\n", summary: "a" });
+    await call("write", { path: "peripheral/b.md", content: "# B\n", summary: "b" });
+    await call("write", { path: "peripheral/c.md", content: "Also [[b]].\n", summary: "c" });
+
+    const b = await call("enlighten", { path: "peripheral/b.md" });
+    expect(b.text).toBe("# B\n\nNot part of the memory, added by firefly:\nLinked from: peripheral/a.md, peripheral/c.md");
+    const a = await call("enlighten", { path: "peripheral/a.md" });
+    expect(a.text).toContain("Links to: peripheral/b.md");
+    expect(a.text).not.toContain("Linked from");
+    // Lists and core are lists of links already: nothing is added to them.
+    expect((await call("enlighten", { path: "peripheral" })).text).not.toContain("added by firefly");
+    // A memory with no links in or out reads as it is.
+    await call("write", { path: "peripheral/d.md", content: "Alone.\n", summary: "d" });
+    expect((await call("enlighten", { path: "peripheral/d.md" })).text).toBe("Alone.\n");
+
+    // An agent that sends back everything it read does not save firefly's note.
+    await call("modify", { path: "peripheral/b.md", content: `${b.text.replace("# B", "# B\nMore.")}` });
+    expect(read("peripheral/b.md")).toBe("# B\nMore.\n");
+    // A memory that only mentions the words keeps them.
+    await call("modify", { path: "peripheral/d.md", content: "Not part of the memory, added by firefly:\nsomething else" });
+    expect(read("peripheral/d.md")).toBe("Not part of the memory, added by firefly:\nsomething else");
+  });
+
   it("serves a memory to the reader with its links resolved, without lighting it", async () => {
     await call("write", { path: "peripheral/a.md", content: "See [[CORE]] and [[ghost]].", summary: "a" });
     const res = await fetch(`${server.url}/api/file?path=${encodeURIComponent("peripheral/a.md")}`);
@@ -708,6 +742,7 @@ describe("MCP server", () => {
       path: "peripheral/a.md",
       content: "See [[CORE]] and [[ghost]].",
       links: { CORE: "CORE.md", ghost: null },
+      linkedFrom: [],
     });
     expect(server.sessions.events().some((e) => e.type === "enlighten")).toBe(false);
 

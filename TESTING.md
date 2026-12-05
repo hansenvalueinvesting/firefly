@@ -71,3 +71,26 @@ Request to remember something:
 | Split the long memory it was told about | — | 0 |
 
 **Conclusion:** On 0.2.7 the smaller model answered correctly but did not split, sort or save to firefly. On 0.2.8 it split the long memory and saved to firefly, with nothing changed in the host. It still wrote to the host's memory first before removing it, did not tidy memory during the request to remember, and left indexes over the limit. Each request was run once per version, so this shows that it can work, not how often it does.
+
+## Search Test
+
+**Question:** Does searching by meaning as well as by words find the right memory more often when a question uses other words than the memory?
+
+**Method:** A scratch firefly held 16 memories of one to two lines each. 15 questions each had one memory as the right answer and shared few or no words with it; 4 questions had no answer in memory. Each question was searched by words only (BM25) and by words and meaning together (BM25 and all-MiniLM-L6-v2, ranks fused). The rank of the right memory was recorded. The model was also compared with bge-small-en-v1.5 on 18 memories, 19 questions with an answer and 8 without. 4 December 2026.
+
+**Data:**
+
+| Measure | Words only | Words and meaning |
+|---|---|---|
+| Questions with an answer | 15 | 15 |
+| Right memory ranked first | 7 | 14 |
+| Right memory in the first 3 | 7 | 15 |
+| Questions without an answer that returned nothing | 2/4 | 2/4 |
+
+| Measure | all-MiniLM-L6-v2 | bge-small-en-v1.5 |
+|---|---|---|
+| Right memory ranked first, by meaning alone | 18/19 | 16/19 |
+| Lowest score of a right memory | 0.14 | 0.50 |
+| Highest score among questions without an answer | 0.31 | 0.58 |
+
+**Conclusion:** Searching by meaning as well as by words doubled how often the right memory came first, from 7 to 14 of 15. all-MiniLM-L6-v2 ranked better than bge-small-en-v1.5 and separates matches from non-matches more clearly, so firefly uses it, with a minimum score of 0.25. Questions without an answer can still return a weak match by meaning; the agent reads it and finds it does not answer. The memories were short and made up for the test, so this shows the size of the difference, not how real memory will do.
