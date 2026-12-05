@@ -180,7 +180,12 @@ export function localEmbedder(modelsDir: string): Promise<Embedder> {
     ready = (async () => {
       const lib = (await import("@huggingface/transformers")) as typeof import("@huggingface/transformers");
       lib.env.cacheDir = modelsDir;
-      const extract = await lib.pipeline("feature-extraction", MODEL, { dtype: "q8" });
+      // Two threads: enough for memory-sized work, and it leaves the rest of the
+      // computer, such as a local language model, room to run.
+      const extract = await lib.pipeline("feature-extraction", MODEL, {
+        dtype: "q8",
+        session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 },
+      });
       return {
         model: `${MODEL}@q8`,
         async embed(texts: string[]) {
@@ -206,6 +211,14 @@ export const MIN_SIMILARITY = 0.25;
 
 /** Words per piece a memory is cut into for meaning search. The model reads about 200 words at most. */
 const CHUNK_WORDS = 80;
+/** Pieces kept per memory. A memory longer than this is searched by meaning on its first part, and by words throughout. */
+const MAX_CHUNKS = 64;
+/**
+ * Pieces sent to the model at once. Every piece in a call is padded to the
+ * longest, so working memory grows with the number of pieces times their
+ * length: this keeps it small however long the memories are.
+ */
+const BATCH = 16;
 
 /**
  * A memory cut into pieces of about CHUNK_WORDS words, along its own lines
@@ -237,11 +250,19 @@ export function chunksOf(file: string, content: string): string[] {
     paragraph.push(line);
   }
   flush();
+  // A paragraph longer than a piece (a long line of chat, say) is cut into pieces of its own.
+  const cut = units.flatMap((unit) => {
+    const words = unit.split(/\s+/);
+    if (words.length <= CHUNK_WORDS) return [unit];
+    const out: string[] = [];
+    for (let i = 0; i < words.length; i += CHUNK_WORDS) out.push(words.slice(i, i + CHUNK_WORDS).join(" "));
+    return out;
+  });
 
   const chunks: string[] = [];
   let current: string[] = [];
   let count = 0;
-  for (const unit of units) {
+  for (const unit of cut) {
     const n = unit.split(/\s+/).length;
     if (count > 0 && count + n > CHUNK_WORDS) {
       chunks.push(current.join("\n"));
@@ -253,7 +274,7 @@ export function chunksOf(file: string, content: string): string[] {
   }
   if (current.length) chunks.push(current.join("\n"));
   if (chunks.length === 0) chunks.push("");
-  return chunks.map((chunk) => `${name}\n${chunk}`.trim());
+  return chunks.slice(0, MAX_CHUNKS).map((chunk) => `${name}\n${chunk}`.trim());
 }
 
 interface StoredDoc {
@@ -357,18 +378,18 @@ export class SemanticIndex {
         changed = true;
       }
     }
-    // A few memories at a time, so a large first run does not hold everything up at once.
-    for (let i = 0; i < todo.length; i += 16) {
-      const batch = todo.slice(i, i + 16);
-      const vectors = await embedder.embed(batch.flatMap((d) => d.texts), "passage");
-      let at = 0;
-      for (const doc of batch) {
-        const mine = vectors.slice(at, at + doc.texts.length);
-        at += doc.texts.length;
-        store.docs[doc.path] = { hash: doc.hash, texts: doc.texts, vectors: mine.map(toBase64) };
-        this.vectors.set(doc.path, mine);
-        changed = true;
+    // A few pieces at a time, so memory stays small, and a pause between
+    // calls so firefly keeps answering agents during a large first run.
+    for (const doc of todo) {
+      if (this.closed) return;
+      const mine: Float32Array[] = [];
+      for (let i = 0; i < doc.texts.length; i += BATCH) {
+        mine.push(...(await embedder.embed(doc.texts.slice(i, i + BATCH), "passage")));
+        await new Promise((resolve) => setImmediate(resolve));
       }
+      store.docs[doc.path] = { hash: doc.hash, texts: doc.texts, vectors: mine.map(toBase64) };
+      this.vectors.set(doc.path, mine);
+      changed = true;
     }
     if (changed && !this.closed) {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });

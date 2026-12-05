@@ -162,7 +162,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.3.13</small>
+      <small class="version" data-version title="The current version of firefly">v0.3.14</small>
     </a>
     <nav aria-label="Site">
       <a href="./#how">How it works</a>
@@ -179,6 +179,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-3-14">0.3.14</a></li>
       <li><a href="#v0-3-13">0.3.13</a></li>
       <li><a href="#v0-3-12">0.3.12</a></li>
       <li><a href="#v0-3-11">0.3.11</a></li>
@@ -219,6 +220,14 @@
   <article>
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
+
+    <section id="v0-3-14">
+      <h2>0.3.14</h2>
+      <p class="date">4 December 2026</p>
+      <ul>
+        <li>Fixes 0.3.13 using many gigabytes of memory while it first worked out search for long memories. Long memories are now read a few pieces at a time, so the first start stays under about 1&nbsp;GB.</li>
+      </ul>
+    </section>
 
     <section id="v0-3-13">
       <h2>0.3.13</h2>
