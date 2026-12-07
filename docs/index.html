@@ -394,29 +394,66 @@ const BENCH = {
   const STILL = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const AMBER = [255, 179, 71], DIM = [58, 58, 68];
 
-  // An example memory. Positions are fractions of the stage, placed by hand.
-  const N = (id, x, y, parent, folder) => ({ id, x, y, parent, folder: !!folder, at: -1e9 });
-  const nodes = [
-    N("CORE", .43, .40, null),
-    N("peripheral", .46, .63, "CORE", true),
-    N("projects", .65, .55, "peripheral", true), N("atlas-app", .79, .41, "projects"),
-    N("atlas-auth", .88, .58, "projects"), N("deploy-process", .76, .72, "projects"),
-    N("people", .30, .78, "peripheral", true), N("team", .17, .88, "people"), N("clients", .37, .93, "people"),
-    N("decisions", .60, .85, "peripheral", true), N("pricing", .73, .93, "decisions"), N("database", .53, .97, "decisions"),
-    N("preferences", .25, .57, "peripheral", true), N("writing-style", .10, .50, "preferences"), N("tooling", .13, .68, "preferences"),
-    N("events", .29, .36, "peripheral", true), N("launch", .15, .27, "events"), N("outage", .33, .17, "events"),
-  ];
+  // An example memory: core, peripheral, six folders, their subfolders, about 200 memories and the
+  // links between them, laid out by the same kind of force layout the real map uses. Seeded, so it
+  // looks the same on every visit.
+  let seed = 11;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const N = (id, parent, kind) => ({ id, parent, kind, folder: kind === "top" || kind === "folder" || kind === "sub", x: 0, y: 0, vx: 0, vy: 0, at: -1e9 });
+  const nodes = [N("CORE", null, "core"), N("peripheral", "CORE", "top")];
+  const memories = [], subs = [], tops = [];
+  for (let f = 0; f < 6; f++) {
+    const top = N(`f${f}`, "peripheral", "folder"); nodes.push(top); tops.push(top);
+    const a = (f / 6) * Math.PI * 2;
+    for (let s = 0; s < 4; s++) {
+      const sub = N(`f${f}s${s}`, top.id, "sub"); nodes.push(sub); subs.push(sub);
+      const count = 6 + Math.floor(rand() * 5);
+      for (let m = 0; m < count; m++) { const mem = N(`${sub.id}m${m}`, sub.id, "memory"); nodes.push(mem); memories.push(mem); }
+    }
+  }
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  // Every memory links to a few others: mostly in its own subfolder, some in its folder, a few anywhere.
+  const links = nodes.filter((n) => n.parent).map((n) => [n.parent, n.id]);
+  const inSub = (sub) => memories.filter((m) => m.parent === sub);
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  for (const m of memories) {
+    const sub = m.parent, top = byId[sub].parent;
+    for (let i = 0; i < 2; i++) links.push([m.id, pick(inSub(sub)).id]);
+    if (rand() < 0.8) links.push([m.id, pick(memories.filter((o) => byId[o.parent].parent === top)).id]);
+    if (rand() < 0.35) links.push([m.id, pick(memories).id]);
+    // A folder's own memory links to much of what is inside it, which makes the hubs.
+    if (rand() < 0.5) links.push([top, m.id]);
+  }
+  for (const sub of subs) links.push([sub.id, pick(subs).id]);
+  const references = links.filter(([x, y]) => x !== y);
+  // The layout: everything pushes apart, links pull together, a light pull holds it to the middle.
+  for (const n of nodes) {
+    const f = n.id.match(/^f(\d)/), a = f ? (+f[1] / 6) * Math.PI * 2 : 0, r = f ? 120 + rand() * 80 : 10;
+    n.x = Math.cos(a) * r + (rand() - .5) * 60; n.y = Math.sin(a) * r + (rand() - .5) * 60;
+  }
+  for (let step = 0, heat = 1; step < 260; step++, heat *= 0.985) {
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const p = nodes[i], q = nodes[j], dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy + 0.01;
+      if (d2 > 90000) continue;
+      const f = (420 / d2) * heat; p.vx -= dx * f; p.vy -= dy * f; q.vx += dx * f; q.vy += dy * f;
+    }
+    for (const [x, y] of references) {
+      const p = byId[x], q = byId[y], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
+      const tree = q.parent === p.id, want = q.id === "peripheral" ? 70 : tree ? 30 : 46, k = (tree ? 0.05 : 0.01) * heat;
+      const f = ((d - want) / d) * k; p.vx += dx * f; p.vy += dy * f; q.vx -= dx * f; q.vy -= dy * f;
+    }
+    for (const n of nodes) { n.vx -= n.x * 0.004 * heat; n.vy -= n.y * 0.004 * heat; n.x += n.vx; n.y += n.vy; n.vx *= 0.55; n.vy *= 0.55; }
+  }
+  const box = nodes.reduce((b, n) => ({ x0: Math.min(b.x0, n.x), x1: Math.max(b.x1, n.x), y0: Math.min(b.y0, n.y), y1: Math.max(b.y1, n.y) }), { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 });
   // The ids above only tell the nodes apart. What is shown is deliberately general.
   const FIXED = new Set(["CORE", "peripheral"]);
   const labelOf = (n) => (FIXED.has(n.id) ? n.id : n.folder ? "example_folder" : "example_memory");
-  const references = [["atlas-app", "atlas-auth"], ["atlas-auth", "outage"], ["launch", "atlas-app"], ["tooling", "deploy-process"], ["CORE", "atlas-app"]];
   // edge key "a>b" → when the light last travelled it
   const travelled = new Map();
 
   const canvas = document.getElementById("map");
   const ctx = canvas.getContext("2d");
-  let W = 0, H = 0, stage = { x: 0, y: 0, w: 1, h: 1 }, scale = 1, hovered = null;
+  let W = 0, H = 0, stage = { x: 0, y: 0, w: 1, h: 1 }, scale = 1, fit = 1, hovered = null;
 
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -425,12 +462,16 @@ const BENCH = {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // Wide screens: the map takes the right side, beside the words. Narrow: the top, above them.
     stage = W > 760
-      ? { x: W * 0.43, y: H * 0.11, w: W * 0.55, h: H * 0.78 }
-      : { x: W * 0.04, y: 78, w: W * 0.92, h: Math.max(220, innerHeight * 0.58 - 96) };
-    scale = Math.max(0.72, Math.min(1.25, stage.w / 720));
+      ? { x: W * 0.47, y: H * 0.14, w: W * 0.48, h: H * 0.72 }
+      : { x: W * 0.06, y: 84, w: W * 0.88, h: Math.max(220, innerHeight * 0.56 - 100) };
+    fit = Math.min(stage.w / (box.x1 - box.x0), stage.h / (box.y1 - box.y0));
+    scale = Math.max(0.8, Math.min(1.2, stage.w / 640));
   }
-  const px = (n) => ({ x: stage.x + n.x * stage.w, y: stage.y + n.y * stage.h });
-  const radius = (n) => (n.id === "CORE" ? 9 : n.folder ? 6.5 : 5) * scale;
+  const px = (n) => ({
+    x: stage.x + stage.w / 2 + (n.x - (box.x0 + box.x1) / 2) * fit,
+    y: stage.y + stage.h / 2 + (n.y - (box.y0 + box.y1) / 2) * fit,
+  });
+  const radius = (n) => ({ core: 4.2, top: 3.2, folder: 2.8, sub: 2.4, memory: 1.6 })[n.kind] * scale;
 
   // A memory glows when read, holds, then fades: the same behaviour as the real map, a little quicker.
   const HOLD = 3200, FADE = 2600;
@@ -440,67 +481,63 @@ const BENCH = {
   };
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
   const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`;
+  const LINK = [120, 120, 140];
 
   function draw(now) {
     ctx.clearRect(0, 0, W, H);
     ctx.lineCap = "round";
 
-    const line = (a, b, dashed) => {
-      ctx.setLineDash(dashed ? [3, 4] : []);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    };
-
-    for (const [from, to] of references) {
-      ctx.strokeStyle = rgba(DIM, 0.6); ctx.lineWidth = 0.7;
-      line(px(byId[from]), px(byId[to]), true);
-    }
-    for (const n of nodes) {
-      if (!n.parent) continue;
-      ctx.strokeStyle = rgba(DIM, 0.95); ctx.lineWidth = 1;
-      line(px(byId[n.parent]), px(n), false);
-    }
+    // Every link in one stroke: fine lines that add up to the web.
+    ctx.strokeStyle = rgba(LINK, 0.24); ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    for (const [from, to] of references) { const a = px(byId[from]), b = px(byId[to]); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
+    ctx.stroke();
     // The steps the light has just taken.
     for (const [key, at] of travelled) {
       const g = glow(at, now);
       if (g <= 0) { travelled.delete(key); continue; }
       const [from, to] = key.split(">");
       const a = px(byId[from]), b = px(byId[to]);
-      ctx.strokeStyle = rgba(AMBER, 0.16 * g); ctx.lineWidth = 6 * scale; line(a, b, false);
-      ctx.strokeStyle = rgba(AMBER, 0.95 * g); ctx.lineWidth = 1.6 * scale; line(a, b, false);
+      ctx.strokeStyle = rgba(AMBER, 0.9 * g); ctx.lineWidth = 1.1 * scale;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
-    ctx.setLineDash([]);
 
     const latest = reading;
+    ctx.fillStyle = "rgb(118,118,136)";
+    ctx.beginPath();
+    for (const n of nodes) { if (glow(n.at, now) > 0 || hovered === n) continue; const p = px(n), r = radius(n); ctx.moveTo(p.x + r, p.y); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); }
+    ctx.fill();
 
     for (const n of nodes) {
-      const p = px(n), r = radius(n), g = glow(n.at, now), hot = hovered === n;
+      const g = glow(n.at, now), hot = hovered === n;
+      if (g <= 0 && !hot && !FIXED.has(n.id)) continue;
+      const p = px(n), r = radius(n);
       if (g > 0) {
-        const reach = r * (n === latest ? 4.6 : 3.4);
-        const halo = ctx.createRadialGradient(p.x, p.y, r * 0.6, p.x, p.y, reach);
-        halo.addColorStop(0, rgba(AMBER, 0.34 * g)); halo.addColorStop(1, rgba(AMBER, 0));
+        const reach = r * (n === latest ? 7 : 5);
+        const halo = ctx.createRadialGradient(p.x, p.y, r * 0.5, p.x, p.y, reach);
+        halo.addColorStop(0, rgba(AMBER, 0.4 * g)); halo.addColorStop(1, rgba(AMBER, 0));
         ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(p.x, p.y, reach, 0, Math.PI * 2); ctx.fill();
         if (n === latest && !STILL) {
           for (const offset of [0, 0.5]) {
             const t = (now / 1800 + offset) % 1;
-            ctx.strokeStyle = rgba(AMBER, 0.5 * (1 - t) * g); ctx.lineWidth = 1.1;
-            ctx.beginPath(); ctx.arc(p.x, p.y, r + 2 + t * r * 2.6, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = rgba(AMBER, 0.5 * (1 - t) * g); ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.arc(p.x, p.y, r + 2 + t * 10, 0, Math.PI * 2); ctx.stroke();
           }
         }
+        ctx.fillStyle = mix([118, 118, 136], AMBER, g);
+        ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.25, 0, Math.PI * 2); ctx.fill();
+      } else if (hot) {
+        ctx.fillStyle = "#C8C6D2"; ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.3, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.fillStyle = g > 0 ? mix(DIM, AMBER, g) : hot ? "#5A5A68" : "rgb(58,58,68)";
-      ctx.beginPath();
-      if (n.folder) { const s = r * 0.92; ctx.roundRect(p.x - s, p.y - s, s * 2, s * 2, s * 0.34); }
-      else ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fill();
-      if (n.id === "CORE") {
-        ctx.strokeStyle = g > 0 ? mix([106, 106, 120], AMBER, g) : "rgba(106,106,120,.9)"; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.arc(p.x, p.y, r + 2.6 * scale, 0, Math.PI * 2); ctx.stroke();
-      }
-      const a = g > 0 ? 0.5 + 0.5 * g : hot ? 0.95 : 0.42;
-      ctx.fillStyle = g > 0 ? rgba([255, 220, 168], a) : rgba([150, 148, 160], a);
-      ctx.font = `${g > 0.4 || hot ? 600 : 400} ${Math.round(11.5 * scale)}px "Hanken Grotesk", system-ui, sans-serif`;
-      ctx.textAlign = "center"; ctx.textBaseline = "top";
-      ctx.fillText(labelOf(n), p.x, p.y + r + 5);
+      // Names show on core and peripheral, the memory being read, and whatever is pointed at.
+      if (!FIXED.has(n.id) && !hot && n !== latest) continue;
+      const a = g > 0 ? 0.55 + 0.45 * g : hot ? 0.95 : 0.6;
+      ctx.fillStyle = g > 0 ? rgba([255, 220, 168], a) : rgba([200, 198, 210], a);
+      ctx.font = `600 ${Math.round(11 * scale)}px "Hanken Grotesk", system-ui, sans-serif`;
+      // peripheral sits next to core, so its name goes above and core's below.
+      const above = n.id === "peripheral" && px(byId.CORE).y > p.y;
+      ctx.textAlign = "center"; ctx.textBaseline = above ? "bottom" : "top";
+      ctx.fillText(labelOf(n), p.x, above ? p.y - r - 4 : p.y + r + 4);
     }
   }
 
@@ -527,10 +564,12 @@ const BENCH = {
     });
     return ids.length * stepMs;
   }
-  const tours = ["atlas-auth", "clients", "pricing", "writing-style", "outage", "deploy-process"];
-  let tour = 0, idle;
+  let last = null, idle;
   function next() {
-    const took = walk(pathTo(tours[tour++ % tours.length]), 640);
+    let pick;
+    do pick = memories[Math.floor(Math.random() * memories.length)]; while (last && pick.id.slice(0, 2) === last.id.slice(0, 2));
+    last = pick;
+    const took = walk(pathTo(pick.id), 520);
     idle = setTimeout(next, took + HOLD + FADE * 0.5);
   }
 
@@ -538,7 +577,7 @@ const BENCH = {
   const nearest = (event) => {
     const box = canvas.getBoundingClientRect();
     const x = event.clientX - box.left, y = event.clientY - box.top;
-    let best = null, bestD = 26 * 26;
+    let best = null, bestD = 12 * 12;
     for (const n of nodes) { const p = px(n), d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bestD) { best = n; bestD = d; } }
     return best;
   };
@@ -558,7 +597,7 @@ const BENCH = {
   if (STILL) {
     // No motion asked for: show one path, lit and still.
     const now = performance.now();
-    const ids = pathTo("atlas-auth");
+    const ids = pathTo(memories[17].id);
     for (const id of ids) for (let n = byId[id]; n; n = byId[n.parent]) { n.at = now; if (n.parent) travelled.set(`${n.parent}>${n.id}`, now); }
     reading = byId[ids[ids.length - 1]];
     draw(now);
