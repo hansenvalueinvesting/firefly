@@ -50,7 +50,8 @@ function describe(event: FireflyEvent): string {
     case "review":
       return "looked over the whole memory";
     case "search": {
-      const asked = `looked for "${event.query ?? ""}"`;
+      // One enlighten call: what it was asked for and what it opened (the read that follows is folded in).
+      const asked = `"${event.query ?? ""}"`;
       const t = event.thinking;
       if (!t) return asked;
       return t.found ? `${asked} → ${nameOf(t.found, Boolean(t.folder))}` : `${asked} → nothing fit`;
@@ -144,6 +145,27 @@ function ThinkingSteps({ thinking, onSelect }: { thinking: Thinking; onSelect: (
   );
 }
 
+/**
+ * One enlighten call by words records a search and then the read of what it found.
+ * Drop that read, so the call shows as one row. Events are oldest first.
+ */
+function foldReads(events: FireflyEvent[]): FireflyEvent[] {
+  const pending = new Map<string, string>();
+  return events.filter((event) => {
+    if (!event.session) return true;
+    const found = pending.get(event.session);
+    pending.delete(event.session);
+    if (event.type === "search") {
+      if (event.thinking?.found) pending.set(event.session, event.thinking.found);
+      return true;
+    }
+    return !(event.type === "enlighten" && event.path === found);
+  });
+}
+
+/** A search is what an enlighten call does with words, so it is shown as the enlighten it is. */
+const shownType = (type: FireflyEvent["type"]) => (type === "search" ? "enlighten" : type);
+
 interface Props {
   /** Oldest first, as the server sends them. */
   events: FireflyEvent[];
@@ -157,7 +179,7 @@ interface Props {
 }
 
 export function ActivityLog({ events, sessions, current, following, onChoose, onSelect }: Props) {
-  const newestFirst = [...events].reverse();
+  const newestFirst = foldReads(events).reverse();
   const names = new Map(sessions.map((s) => [s.id, s.client]));
   const label = (id: string) => sessionLabel(names.get(id), id);
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -194,12 +216,12 @@ export function ActivityLog({ events, sessions, current, following, onChoose, on
             const clickable = event.path !== undefined && event.change !== "remove" && event.type !== "delete";
             const row = (
               <>
-                <span className={`log-icon ${event.type}`} aria-hidden="true">
-                  {ICONS[event.type]}
+                <span className={`log-icon ${shownType(event.type)}`} aria-hidden="true">
+                  {ICONS[shownType(event.type)]}
                 </span>
                 <span className="log-meta">
                   <span className="log-time">{time(event.ts)}</span>
-                  <span className="log-type">{event.type}</span>
+                  <span className="log-type">{shownType(event.type)}</span>
                   {event.session ? (
                     <span className="log-who" style={{ color: tagColor(event.session) }} title={`Session ${event.session}`}>
                       {label(event.session)}

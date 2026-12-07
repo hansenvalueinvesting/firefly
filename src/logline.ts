@@ -84,8 +84,13 @@ function describe(event: FireflyEvent): string {
       return `${event.from} → ${event.path}`;
     case "review":
       return "looked over the whole memory";
-    case "search":
-      return `searched for "${event.query ?? ""}"`;
+    case "search": {
+      // One enlighten call: what it was asked for and what it opened. The read that follows is folded in.
+      const asked = `"${event.query ?? ""}"`;
+      const t = event.thinking;
+      if (!t) return asked;
+      return t.found ? `${asked} → ${t.found}` : `${asked} → nothing fit`;
+    }
     case "split":
       return `${event.path} (too long: split triggered)`;
     case "link":
@@ -110,6 +115,25 @@ function paint(text: string, rgb: readonly [number, number, number], color: bool
 const fit = (text: string, width: number) =>
   text.length > width ? `${text.slice(0, width - 1)}…` : text.padEnd(width);
 
+/**
+ * One enlighten call by words records a search and then the read of what it found. This keeps
+ * the search line and drops that read, so the log shows the call once. Returns false for a read to drop.
+ */
+export function createFolder(): (event: FireflyEvent, firefly?: string) => boolean {
+  const pending = new Map<string, string>();
+  return (event, firefly = "") => {
+    if (!event.session) return true;
+    const key = `${firefly}|${event.session}`;
+    const found = pending.get(key);
+    pending.delete(key);
+    if (event.type === "search") {
+      if (event.thinking?.found) pending.set(key, event.thinking.found);
+      return true;
+    }
+    return !(event.type === "enlighten" && event.path === found);
+  };
+}
+
 /** One event as one terminal line. */
 export function formatEvent(event: FireflyEvent, agent: string | null, color: boolean, firefly?: string): string {
   const time = new Date(event.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -118,7 +142,9 @@ export function formatEvent(event: FireflyEvent, agent: string | null, color: bo
     : event.actor === "user"
       ? paint(fit("you (on the map)", WHO_WIDTH), [228, 228, 234], color)
       : paint(fit("outside firefly", WHO_WIDTH), RED, color);
-  const action = paint(`${ICONS[event.type]} ${event.type.padEnd(TYPE_WIDTH)}`, TYPE_COLORS[event.type], color);
+  // A search is what an enlighten call does with words, so it is shown as the enlighten it is.
+  const type = event.type === "search" ? "enlighten" : event.type;
+  const action = paint(`${ICONS[type]} ${type.padEnd(TYPE_WIDTH)}`, TYPE_COLORS[type], color);
   // Named only when it is not the main firefly, so a single-firefly log reads as it always has.
   const where = firefly ? `${paint(`[${firefly}]`, MUTED, color)} ` : "";
   return `  ${paint(time, MUTED, color)}  ${who}  ${action}  ${where}${describe(event)}`;

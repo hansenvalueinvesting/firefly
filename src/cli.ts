@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { installSkill } from "./connect.js";
-import { formatEvent, logHeader } from "./logline.js";
+import { createFolder, formatEvent, logHeader } from "./logline.js";
 import {
   DEFAULT_KEEPS_NAME,
   DEFAULT_STAYS,
@@ -189,7 +189,9 @@ async function runServe(home: string, port: number, open: boolean): Promise<numb
         : `  ${change === "added" ? "+" : "−"} firefly "${name}" ${change} by ${by}`;
     console.log(color ? `\x1b[1m${line}\x1b[0m` : line);
   });
+  const keep = createFolder();
   server.onEvent((event, firefly, agent) => {
+    if (!keep(event, firefly)) return;
     console.log(formatEvent(event, agent, color, firefly === MAIN ? undefined : firefly));
   });
 
