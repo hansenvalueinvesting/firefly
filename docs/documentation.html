@@ -182,27 +182,20 @@
       <li><a href="#install">Install</a></li>
       <li><a href="#connect">Connect an agent</a></li>
       <li><a href="#use">Use it</a></li>
-      <li><a href="#session">What happens in a session</a></li>
-      <li><a href="#layout">How memory is laid out</a></li>
-      <li><a href="#core">Core</a></li>
-      <li><a href="#finding">Finding and saving</a></li>
-      <li><a href="#tools">The agent's tools</a></li>
-      <li><a href="#tidy">How memory stays tidy</a></li>
+      <li><a href="#how">How it works</a></li>
       <li><a href="#map">The map</a></li>
       <li><a href="#fireflies">Several fireflies</a></li>
       <li><a href="#undo">Undo and recover</a></li>
       <li><a href="#commands">Commands</a></li>
       <li><a href="#privacy">Privacy</a></li>
-      <li><a href="#upgrade-0-5">Updating from before 0.5.0</a></li>
-      <li><a href="#upgrade-0-4">Updating from before 0.4.0</a></li>
-      <li><a href="#upgrade">Updating from before 0.3.0</a></li>
+      <li><a href="#upgrade">Updating from an older version</a></li>
       <li><a href="#help">If something is wrong</a></li>
     </ol>
   </nav>
 
   <article>
     <h1>Documentation</h1>
-    <p class="intro">Everything you need to install firefly, connect your agents and understand what they do with it.</p>
+    <p class="intro">Everything you need to install firefly, connect your agents and use it.</p>
 
     <section id="what">
       <h2>What firefly is</h2>
@@ -257,7 +250,7 @@ npx firefly</code><button type="button">Copy</button></div>
       <figure>
         <img src="screenshots/connection.png" loading="lazy" alt="The connection panel on the firefly map, showing the address, a config block to copy and the connected sessions.">
       </figure>
-      <p>That is all the setup there is. When an agent connects, the firefly sends it <a href="#core">core</a>: the rules for using firefly, and the standing rules and facts that firefly holds. You do not need to instruct the agent yourself.</p>
+      <p>That is all the setup there is. When an agent connects, firefly tells it how to use its memory. You do not need to instruct the agent yourself.</p>
 
       <h3>Share one memory across agents</h3>
       <p>Connect each agent to the same address. They are then served by the same firefly: what one saves, the others can find.</p>
@@ -276,7 +269,7 @@ npx firefly</code><button type="button">Copy</button></div>
         <thead><tr><th>You say</th><th>The agent does</th></tr></thead>
         <tbody>
           <tr><td>“Remember that we deploy every Friday”</td><td>Saves a new memory, or changes the one it already has on the topic</td></tr>
-          <tr><td>“What do you know about our deploys?”</td><td>Calls <code>enlighten</code> with what it is looking for, and gets back the memory that fits</td></tr>
+          <tr><td>“What do you know about our deploys?”</td><td>Looks it up and reads the memory that fits</td></tr>
           <tr><td>“Forget the old deploy schedule”</td><td>Deletes that memory, which goes to the trash</td></tr>
           <tr><td>“Undo that”</td><td>Rewinds the most recent change</td></tr>
           <tr><td>“Tidy up your memory”</td><td>Reviews the whole memory and groups what belongs together</td></tr>
@@ -285,174 +278,33 @@ npx firefly</code><button type="button">Copy</button></div>
       <p>The agent also saves without being told to: when you state a fact about yourself or your work, say how it should work, make a decision, or correct it.</p>
     </section>
 
-    <section id="session">
-      <h2>What happens in a session</h2>
-      <ol class="steps">
-        <li><div>
-          <h3>The agent connects</h3>
-          <p>When a session starts, the agent's program connects to every MCP server it has been given, firefly among them. This is automatic. Neither you nor the agent asks for it.</p>
-        </div></li>
-        <li><div>
-          <h3>The firefly sends core</h3>
-          <p>In its answer to the connection, the firefly sends <a href="#core">core</a>. The agent's program places it in the agent's instructions for the session. This happens once, at the start. Nothing is loaded again before each reply.</p>
-        </div></li>
-        <li><div>
-          <h3>The agent does its own thing</h3>
-          <p>From here firefly only answers. The agent decides when to look something up and when to save, following the rules in core. firefly sends no reminders and adds nothing to replies, with one exception: when a change leaves something to tidy, the reply to that change says so. See <a href="#tidy">How memory stays tidy</a>.</p>
-        </div></li>
-      </ol>
-      <p>Core is read when the session connects. If another agent changes core while a session is running, that session keeps the core it was sent, and gets the new one the next time it connects.</p>
-      <div class="note"><p>Most agent programs pass a server's instructions to the agent. For one that does not, the <code>enlighten</code> tool says in its own description to read <code>CORE.md</code> first.</p></div>
-    </section>
-
-    <section id="layout">
-      <h2>How memory is laid out</h2>
+    <section id="how">
+      <h2>How it works</h2>
+      <p>When an agent starts a session it connects to firefly, and firefly tells it how to use its memory. From then on the agent looks things up when a task needs them and saves what you tell it. firefly finds the memory that fits what the agent asks for, by its words and by its meaning, so the agent reads only what the task needs, however much has been saved.</p>
+      <h3>Where memory is kept</h3>
       <p>A firefly's memory has two parts: core, and a folder named <code>peripheral</code> that holds everything else.</p>
       <pre class="tree" aria-label="The firefly folder">~/.firefly/
 ├── memory/
 │   ├── <b>CORE.md</b>         <i>this firefly's standing rules and facts</i>
 │   └── <b>peripheral/</b>     <i>every other memory, one topic per file</i>
-│       ├── peripheral.md     <i>what is in peripheral, with a link to each</i>
 │       ├── example_folder/
-│       │   ├── example_folder.md   <i>what the folder holds</i>
 │       │   └── example_memory.md
 │       └── example_memory.md
 ├── activity-log.md     <i>everything that has happened</i>
 ├── trash/              <i>deleted memories and fireflies, kept for a month</i>
-├── rewind/             <i>the last 5 changes, each file as it was before</i>
-├── search.json         <i>what search by meaning knows of each memory</i>
-├── models/             <i>the small model search by meaning uses</i>
+├── rewind/             <i>the last 5 changes, for undo</i>
 └── fireflies/          <i>any further fireflies you add</i></pre>
       <ul>
-        <li><strong>Core</strong> is sent to every session. It is for what almost every session needs.</li>
-        <li><strong>Peripheral</strong> is read only when a task needs it. Each memory is one markdown file on one topic.</li>
-        <li><strong>Every folder has its own memory,</strong> named after it and kept inside it: <code>example_folder/example_folder.md</code>. It says what the folder holds and links to what is inside, one line each. It is a memory like any other: it can be found, linked to and edited. firefly adds a line when a memory is saved there, and takes it out when the memory is moved or deleted.</li>
-        <li><strong>Memories can link to each other</strong> by writing <code>[[name]]</code> in their text. The map draws each link as a dotted line. When an agent reads a memory, firefly adds where its links lead and which memories link to it, as paths the agent can read next. That note is not part of the memory and is never saved with it.</li>
+        <li><strong>Core</strong> is what every session starts with. It is for what almost every session needs.</li>
+        <li><strong>Peripheral</strong> is read only when a task needs it. Each memory is one markdown file on one topic, and memories that belong together sit in a folder.</li>
+        <li><strong>Memories can link to each other</strong> by writing <code>[[name]]</code> in their text. The map draws each link as a dotted line.</li>
       </ul>
-      <p>There is nothing above <code>peripheral</code>. An agent starts with core, which it already has, and asks firefly for anything else when it needs it.</p>
-      <p>The files are plain markdown. You can open and back them up like any other folder, but make changes on the map rather than in the files, so that folders and links stay correct.</p>
-    </section>
-
-    <section id="core">
-      <h2>Core</h2>
-      <p>Core is the one thing a firefly sends when an agent connects. It has two parts, in this order.</p>
-      <h3>1. firefly's built-in block</h3>
-      <p>The rules for using firefly: that firefly is the agent's only memory, how to find a memory, and how to save one. It is the same in every firefly. firefly supplies it; it is not stored in your memory folder and cannot be edited by an agent or on the map. This is its full text:</p>
-      <pre class="tree" aria-label="firefly's built-in block"># firefly
-firefly is your memory, and your only one. Do not use any other memory or notes in this session.
-
-This is core.md, a standing set of rules and information that you must keep in mind and follow strictly.
-
-## Finding a memory
-Do this before you answer anything about the user, their work or an earlier conversation.
-
-1. Work out which topics you need: one thing, person or event each. "When is the launch, and who signs off on it?" needs two: the launch, and the sign-off rules.
-2. Call enlighten once for each topic, naming the thing itself in a few words, not the detail you want: enlighten("launch"), not enlighten("launch date"). Then read the detail in what comes back. Never give it the whole question.
-3. If a memory you read names another thing you need, enlighten that too. Memories can also link to others with [[links]]; to read one, call enlighten() with its path.
-4. If what comes back is dated, or describes how things used to be, enlighten again for the current version before you answer.
-5. Nothing came back for a topic? It is not saved. Say so, and do not guess. Only say something is not saved after you have looked.
-
-## Saving a memory
-Do this before you reply, whenever the user gives a fact, a preference, a decision or a correction.
-
-1. Decide where it belongs.
-   - Core: something needed in almost every session. Call modify("CORE.md", old_text, new_text), as in step 3, on the part under "Standing rules and facts" below.
-   - Anything else goes in peripheral. Go on to step 2.
-2. Look for a memory on this topic, using "Finding a memory".
-3. One exists: call modify(path, old_text, new_text). old_text is the exact text to change, copied from what you just read; new_text goes in its place.
-   - To add: leave old_text empty, and new_text goes at the end.
-   - To delete: leave new_text empty.
-4. None exists: call write(path, content).
-   - path: the folder that fits, then a short name, such as "peripheral/example_folder/example_memory.md". No folder fits: "peripheral/example_memory.md".
-   - content: the fact in full sentences, with the date and who said it. One topic per memory.
-5. Never save the same fact in two places.
-
-## Always
-- When a firefly reply says "To do", do it in the same turn.
-- Only change memory through firefly's tools, never by editing its files.</pre>
-      <h3>2. Standing rules and facts</h3>
-      <p>What this firefly holds for every session: who the user is, how the agent should work, and facts needed almost every time. This part is stored in <code>CORE.md</code>. It follows the block under the heading “Standing rules and facts”. A new firefly's reads “Nothing saved yet.”</p>
-      <p>An agent changes it with <code>modify("CORE.md", old_text, new_text)</code>, like any other memory. Only the part under that heading can change. You can change it on the map by opening <code>CORE.md</code>.</p>
-      <p>Core is sent in full to every session, so it should stay short. When the stored part passes about 400 words, firefly asks the agent to move the detail into memories in <code>peripheral</code>.</p>
-    </section>
-
-    <section id="finding">
-      <h2>Finding and saving</h2>
-      <h3>Finding a memory</h3>
-      <p>The agent calls <code>enlighten</code> with what it is looking for, in a few words: <code>enlighten("deploy schedule")</code>. Reading a memory is called <em>enlightening</em> it. firefly finds the memory or folder that best fits and sends it back in the same reply, with its path and the way it got there:</p>
-      <pre class="tree" aria-label="What an agent reads when it enlightens a topic">Memory: peripheral/work/deploys.md
-Found by: peripheral/ → peripheral/work/ → peripheral/work/deploys.md
-
-# Deploys
-Production deploys happen Tuesdays and Thursdays; never on Fridays.</pre>
-      <p>If nothing fits, the reply says nothing is saved on the subject, and the agent says so instead of guessing. A word that is in no memory is named in the reply.</p>
-      <p>The agent can also give a path, such as <code>enlighten("peripheral/work/deploys.md")</code>, to read that memory. A folder's path returns the folder's own memory. A path that leads nowhere returns the closest memory, and says that the path itself does not exist.</p>
-      <h3>How firefly gets there</h3>
-      <p>firefly searches the way an agent would walk the folders, one layer at a time:</p>
-      <ol class="plain">
-        <li>In <code>peripheral</code>, it looks at the memories there and at each folder, and picks the one that fits best. A folder counts as well as the best thing inside it, so a short folder description cannot hide a strong match below.</li>
-        <li>A memory ends the walk. For a folder, it looks inside and does the same again.</li>
-        <li>When several things inside a folder fit about equally, the question is about the folder as a whole, so the walk stops there and sends the folder's own memory. Its links lead to what is inside. “Tell me about my family” stops at the family folder; “when is mom's birthday” goes on to the memory about mom.</li>
-        <li>If another path came close, the reply names it under “Also close”, so the agent can read it if the first is not what it needed.</li>
-      </ol>
-      <p>Each memory is scored two ways at once:</p>
-      <ul>
-        <li><strong>By words.</strong> A rare word counts for more than a common one, and little words such as “what” and “the” are ignored. Other forms of a word count too: “memories” finds “memory”, “deploy” finds “deployment”. A memory that holds only one of several words asked counts for less.</li>
-        <li><strong>By meaning.</strong> A small model that runs inside firefly finds memories that mean the same thing in other words, so “who is he dating” finds a memory that only says “girlfriend”. It reads memory on your computer and sends nothing anywhere.</li>
-      </ul>
-      <p>Each way backs the other up: a memory found by meaning alone must be close in meaning, and one found by words alone must hold most of the words asked.</p>
-      <p>Search by meaning uses all-MiniLM-L6-v2, about 23&nbsp;MB, downloaded once from Hugging Face the first time firefly starts and kept in <code>models/</code>. firefly works out what each memory means when it starts and again after each change, and keeps it in <code>search.json</code>. If the model cannot be loaded, for example with no internet on the first start, firefly finds memories by words alone until it can.</p>
-      <h3>Links</h3>
-      <p>A memory that links to others shows the agent where those links lead, so related memories are one step away. Below the memory the agent reads:</p>
-      <pre class="tree" aria-label="The note on links an agent reads below a memory">Not part of the memory, added by firefly:
-Links to: peripheral/example_folder/example_memory.md
-Linked from: peripheral/example_memory.md</pre>
-      <p>A folder's own memory reads with each link as a path to call next:</p>
-      <pre class="tree" aria-label="A folder's memory as an agent reads it"># Example folder
-What this folder holds.
-
-peripheral/example_folder/example_memory.md — what the memory holds
-peripheral/example_folder/inner/ — what the folder inside holds</pre>
-      <p>Anything in the folder that its memory does not link to is listed after it, so nothing is out of reach. Everything off the path stays unread, so memory can grow without each task costing more.</p>
-      <h3>Saving a memory</h3>
-      <p>The agent saves before it replies, whenever you give it a fact, a preference, a decision or a correction.</p>
-      <ol class="plain">
-        <li>If almost every session needs it, it goes in core.</li>
-        <li>Otherwise the agent looks for a memory on the topic, as above.</li>
-        <li>If one exists, the agent calls <code>modify</code> with the text to change and what goes in its place. The rest of the memory stays as it was.</li>
-        <li>If none exists, the agent calls <code>write</code> with a path and the content. firefly links it from the folder's memory, using the memory's heading. A new folder gets its own memory, and firefly asks the agent to say what the folder holds.</li>
-      </ol>
-      <p>The same fact is never saved in two places.</p>
-    </section>
-
-    <section id="tools">
-      <h2>The agent's tools</h2>
-      <p>The agent touches memory only through these seven tools, which is how the map sees everything it does.</p>
-      <div class="scroll"><table>
-        <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
-        <tbody>
-          <tr><td><code>enlighten(what)</code></td><td>Recall what the agent is looking for, given in a few words: firefly finds the memory or folder that fits best and returns it with its path. Or read the memory at a path. A memory comes with where its links lead and what links to it. <code>enlighten("CORE.md")</code> returns core as it was sent on connecting</td></tr>
-          <tr><td><code>write(path, content)</code></td><td>Make a new memory. firefly links it from its folder's memory and creates the folder if it is new. A path that already holds a memory is refused, with a pointer to <code>modify</code>. A path outside <code>peripheral</code> is placed inside it</td></tr>
-          <tr><td><code>modify(path, old_text, new_text)</code></td><td>Change part of a memory that exists, and leave the rest as it was. <code>old_text</code> is the exact text to change, copied from the memory: part of a line, a line or several lines. <code>new_text</code> goes in its place. An empty <code>new_text</code> deletes; an empty <code>old_text</code> adds <code>new_text</code> at the end. To add in the middle, copy the line it should follow into <code>old_text</code> and put it back, with the new line after it, in <code>new_text</code>. <code>old_text</code> must appear once: if it appears twice, or not at all, nothing changes and firefly says why, showing the closest line. Spacing at the ends of lines does not have to match, and a folder memory's links can be copied as <code>enlighten</code> shows them. Works on core too, on the part under “Standing rules and facts”. The reply gives the size before and after. A path with no memory is refused, with a pointer to <code>write</code></td></tr>
-          <tr><td><code>delete(path)</code></td><td>Remove a memory. It goes to the trash. firefly removes its line from its folder's memory and names any memory that still links to it. Core and <code>peripheral</code> cannot be deleted; any other folder can, once it is empty</td></tr>
-          <tr><td><code>move(from, to)</code></td><td>Move or rename a memory. firefly updates both folders' memories and rewrites every link the move would break: links to the memory, and any other link whose name the new one would make fit two memories</td></tr>
-          <tr><td><code>review()</code></td><td>Look over the whole memory in one call, to sort it</td></tr>
-          <tr><td><code>rewind(steps)</code></td><td>List the most recent changes, or take back that many</td></tr>
-        </tbody>
-      </table></div>
-      <p>Agents have no tools for adding, renaming or deleting fireflies. Those are yours: on the map, or with a <a href="#commands">command</a>.</p>
-    </section>
-
-    <section id="tidy">
-      <h2>How memory stays tidy</h2>
-      <p>firefly never reorganises memory itself. It tells the agent what needs doing, and the agent does it. It asks only in the reply to a change, never in the reply to a read. Each request begins “To do”, and core tells the agent to do it in the same turn.</p>
-      <ul>
-        <li><strong>Memory is sorted.</strong> After every ten new memories, firefly asks the agent to review the whole memory and group what naturally belongs together into folders. Unrelated memories stay where they are.</li>
-        <li><strong>Memories stay short.</strong> A memory is read whole, so a long one costs its full length every time. When a memory passes about 400 words, firefly tells the agent to split it into separate memories in the same folder, so a task reads only the part it needs.</li>
-        <li><strong>Folder memories stay short.</strong> When a folder's own memory passes about 100 words, firefly tells the agent to make subfolders and move memories into them. A new memory is never turned away because a folder is full.</li>
-        <li><strong>Core stays short.</strong> When the stored part of core passes about 400 words, firefly tells the agent to move its detail into <code>peripheral</code>.</li>
-        <li><strong>Links are kept working.</strong> When a memory or folder is moved or renamed, by an agent or on the map, firefly rewrites the links it would break. When a memory is deleted, firefly tells the agent which links now lead nowhere, and the agent repoints or removes them.</li>
-      </ul>
+      <p>The files are plain markdown. You can open and back them up like any other folder, but make changes on the map rather than in the files, so that folders and links stay correct. firefly keeps a few files of its own in the same folder; leave those as they are.</p>
+      <h3 id="core">Core</h3>
+      <p>Core holds what the agent should know in every session: who you are, how it should work, and facts needed almost every time. The agent adds to it when you tell it something of that kind. You can read and edit it on the map by opening <code>CORE</code>.</p>
+      <p>Core is used in full in every session, so it is best kept short. Detail belongs in <code>peripheral</code>.</p>
+      <h3>Staying tidy</h3>
+      <p>As memory grows, firefly has the agent keep it in order: memories that belong together are grouped into folders, long memories are split, and links keep working when something is moved or renamed. There is nothing for you to do.</p>
     </section>
 
     <section id="map">
@@ -478,14 +330,14 @@ peripheral/example_folder/inner/ — what the folder inside holds</pre>
         <li><strong>Write, Split or Preview</strong> shows the text, the text beside how it reads, or only how it reads. Links in the preview work as you type them.</li>
         <li><strong>Typing <code>[[</code></strong> lists the memories you can link to. Pick one with the arrow keys and Enter, or click it.</li>
         <li><strong>Enter in a list</strong> starts the next item; Enter on an empty item ends the list. Tab indents.</li>
-        <li><strong>⌘S or Ctrl+S</strong> saves, and Esc stops editing. The word count shows how close the memory is to the length at which firefly asks agents to split it.</li>
+        <li><strong>⌘S or Ctrl+S</strong> saves, and Esc stops editing. A word count shows how long the memory is.</li>
         <li><strong>Nothing is lost by accident.</strong> Closing the tab, or leaving the page, with unsaved changes asks first. If an agent changes the memory while you edit it, the tab says so and lets you load the new version or keep yours.</li>
       </ul>
       <figure>
         <img src="screenshots/edit-memory.png" loading="lazy" alt="A memory open in its own tab on the firefly map, being edited.">
       </figure>
       <p>The Activity tab lists everything that has happened and who did it: an agent, you, or an edit made outside firefly. The same list is kept in <code>activity-log.md</code>.</p>
-      <p>When an agent looks for something with <code>enlighten</code>, it shows as one enlighten entry: what it asked and the memory it opened. (<code>activity-log.md</code> keeps this as two rows, the search and the read.) Click <strong>Show how it was found</strong> to see each step: the folder firefly looked in, the best few memories and folders there with their scores (the one picked is outlined), and why it went deeper or stopped. A score adds how well the words match and how well the meaning matches, up to 1 each. Click any name to open it. The steps are kept in the log too, so they are still there after firefly restarts.</p>
+      <p>When an agent looks something up, the entry shows what it asked for and the memory it opened. Click <strong>Show how it was found</strong> to see the folders firefly went through to reach it. Click any name to open it.</p>
     </section>
 
     <section id="fireflies">
@@ -548,39 +400,15 @@ peripheral/example_folder/inner/ — what the folder inside holds</pre>
       </ul>
     </section>
 
-    <section id="upgrade-0-5">
-      <h2>Updating from before 0.5.0</h2>
-      <p>Version 0.5.0 changed how agents change a memory. Update and restart as usual; your memories are kept.</p>
-      <ul>
-        <li><strong><code>modify</code> changes part of a memory, not all of it.</strong> It takes <code>old_text</code> and <code>new_text</code> instead of the memory's full new text, so an agent that sends only the new fact can no longer wipe the rest.</li>
-        <li><strong>Start a new session in each agent</strong> after updating, so it is sent the new core and tool list. A program that calls <code>modify</code> with <code>content</code> needs to send <code>old_text</code> and <code>new_text</code> instead.</li>
-        <li>On the map, editing a memory still saves its whole text, as before.</li>
-      </ul>
-    </section>
-
-    <section id="upgrade-0-4">
-      <h2>Updating from before 0.4.0</h2>
-      <p>Version 0.4.0 changed how agents find memories. Update and restart as usual; your memories are kept. This is what changes:</p>
-      <ul>
-        <li><strong>Each folder's <code>INDEX.md</code> becomes the folder's own memory.</strong> When firefly starts, <code>peripheral/INDEX.md</code> becomes <code>peripheral/peripheral.md</code>, and so on for every folder, with every line kept. If a memory with the folder's name was already there, it becomes the folder's memory and the old list is added at its end, under “In this folder”.</li>
-        <li><strong><code>search</code> is gone.</strong> <code>enlighten</code> takes what the agent is looking for and returns the memory itself, so finding a memory is one call instead of several.</li>
-        <li><strong><code>write</code> takes no summary.</strong> firefly links a new memory from its folder's memory using the memory's own heading.</li>
-        <li><strong>Start a new session in each agent</strong> after updating, so it is sent the new core. An agent program that keeps its own copy of the tool list needs to refresh it.</li>
-      </ul>
-    </section>
-
     <section id="upgrade">
-      <h2>Updating from before 0.3.0</h2>
-      <p>Version 0.3.0 changed how agents use firefly. Update and restart as usual; your memories are kept. This is what changes:</p>
+      <h2>Updating from an older version</h2>
+      <p>Update and restart as usual; your memories are kept. Then start a new session in each agent, so it connects again.</p>
       <ul>
-        <li><strong>The top-level <code>INDEX.md</code> is retired.</strong> When firefly starts, it moves that file from each firefly's memory to <code>trash/</code>. Nothing else is moved. Folder lists inside <code>peripheral</code> stay as they are.</li>
-        <li><strong>Your <code>CORE.md</code> is kept as it is</strong> and becomes the “Standing rules and facts” part of core. A “# Core” title at its top is no longer shown.</li>
-        <li><strong>Agents no longer load anything before each reply.</strong> Core arrives once, on connecting.</li>
-        <li><strong><code>write</code> only makes new memories, and <code>modify</code> takes a memory's full new text.</strong> Before, <code>write</code> could replace a memory and <code>modify</code> swapped one piece of text for another.</li>
-        <li><strong>Four agent tools are gone:</strong> <code>link</code>, <code>list_fireflies</code>, <code>add_firefly</code> and <code>delete_firefly</code>. Agents link memories by writing <code>[[name]]</code> in a memory's text. You manage fireflies on the map or with a command.</li>
-        <li><strong>Start a new session in each agent</strong> after updating, so it connects again and is sent core.</li>
+        <li id="upgrade-0-5"><strong>From before 0.5.0:</strong> nothing else to do.</li>
+        <li id="upgrade-0-4"><strong>From before 0.4.0:</strong> the <code>INDEX.md</code> file in each folder becomes that folder's own memory, named after the folder, with every line kept.</li>
+        <li><strong>From before 0.3.0:</strong> the <code>INDEX.md</code> at the top of the memory is retired and moved to <code>trash/</code>. Your <code>CORE.md</code> is kept as it is.</li>
       </ul>
-      <p>If you wrote your own program that calls firefly's tools, change any <code>write</code> to an existing path into a <code>modify</code>, and stop reading <code>INDEX.md</code> at the top of the memory. <code>enlighten("INDEX.md")</code> still answers, with the list in <code>peripheral</code>.</p>
+      <p>If you wrote your own program that calls firefly directly, check the <a href="changelog.html">change log</a> for what changed in each version.</p>
     </section>
 
     <section id="help">
@@ -590,7 +418,7 @@ peripheral/example_folder/inner/ — what the folder inside holds</pre>
         <tbody>
           <tr><td>“Port 7077 is already in use”</td><td>firefly is already running in another window. Use that one, or start this one on another port with <code>--port</code></td></tr>
           <tr><td>The map says Disconnected while your agent is open</td><td>Check that firefly is running, then start a new session in the agent</td></tr>
-          <tr><td>The agent does not remember something</td><td>Look on the map for whether it was saved. If it was, start a new session so the agent connects again and is sent core</td></tr>
+          <tr><td>The agent does not remember something</td><td>Look on the map for whether it was saved. If it was, start a new session so the agent connects again</td></tr>
           <tr><td>The agent stopped working after a rename or a new port</td><td>The address changed. Give the agent the new address and start a new session</td></tr>
         </tbody>
       </table></div>
