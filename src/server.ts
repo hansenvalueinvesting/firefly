@@ -282,7 +282,8 @@ function createMcpServer(
     {
       title: "Enlighten",
       description:
-        'Recall from memory. Give what you are looking for in a few words, such as "deploy schedule": firefly finds the memory or folder that best fits and returns it with its path. ' +
+        'Recall one topic from memory. Name the thing itself in a few words, such as "deploy schedule", not the detail you want or a whole question. For a question that needs several things, call enlighten once for each. ' +
+        "firefly finds the memory or folder that best fits and returns it with its path. " +
         'Or give a path to read that memory, such as "peripheral/example_folder/example_memory.md". ' +
         "A folder comes back as its own memory, which links to what is inside it. " +
         'If you have not seen firefly\'s core in this session, call enlighten("CORE.md") first.',

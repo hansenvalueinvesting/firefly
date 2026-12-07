@@ -11,9 +11,11 @@ This is core.md, a standing set of rules and information that you must keep in m
 ## Finding a memory
 Do this before you answer anything about the user, their work or an earlier conversation.
 
-1. Call enlighten("what you are looking for"). You get the memory or folder that best fits, its path, and the way firefly found it.
-2. Memories can link to other memories with [[links]], and a folder's memory links to what is inside it. To read one, call enlighten() with its path.
-3. Nothing came back? Nothing is saved on this. Say so. Do not guess.
+1. Work out which topics you need: one thing, person or event each. "When is the launch, and who signs off on it?" needs two: the launch, and the sign-off rules.
+2. Call enlighten once for each topic, naming the thing itself in a few words, not the detail you want: enlighten("launch"), not enlighten("launch date"). Then read the detail in what comes back. Never give it the whole question.
+3. If a memory you read names another thing you need, enlighten that too. Memories can also link to others with [[links]]; to read one, call enlighten() with its path.
+4. If what comes back is dated, or describes how things used to be, enlighten again for the current version before you answer.
+5. Nothing came back for a topic? It is not saved. Say so, and do not guess. Only say something is not saved after you have looked.
 
 ## Saving a memory
 Do this before you reply, whenever the user gives a fact, a preference, a decision or a correction.
