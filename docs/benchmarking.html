@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmarking — firefly</title>
+<meta name="description" content="How firefly's recall compares with Claude from 50 to 500 memories: the method and every result.">
+<meta name="theme-color" content="#0B0B0F">
+<meta property="og:title" content="Benchmarking — firefly">
+<meta property="og:description" content="How firefly's recall compares with Claude from 50 to 500 memories: the method and every result.">
+<meta property="og:image" content="https://hansenvalueinvesting.github.io/firefly/screenshots/map.png">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #0B0B0F;
+    --raised: #14141B;
+    --line: rgba(255, 255, 255, 0.09);
+    --text: #E9E6DF;
+    --body: #CFCBC3;
+    --muted: #918F9A;
+    --amber: #FFB347;
+    --code: #F1D9B4;
+    --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+    --sans: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --bar: 4.6rem;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: calc(var(--bar) + 1rem); }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  body {
+    margin: 0;
+    background: var(--night);
+    color: var(--text);
+    font: 400 1.0625rem/1.62 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  a { color: inherit; text-decoration-color: rgba(255, 179, 71, 0.55); text-underline-offset: 0.2em; }
+  a:hover { text-decoration-color: var(--amber); }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; border-radius: 4px; }
+
+  .wrap { width: min(68rem, 100% - 3rem); margin-inline: auto; }
+
+  /* ------------------------------------------------------------ top bar */
+  .top { position: sticky; top: 0; z-index: 3; background: rgba(11, 11, 15, 0.88); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: center; justify-content: space-between; height: var(--bar); }
+  .brand { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; }
+  .brand svg { overflow: visible; }
+  .brand span { font: 400 1.6rem/1 var(--serif); letter-spacing: 0.005em; }
+  .brand .version { align-self: flex-end; margin: 0 0 0.2rem -0.15rem; font-size: 0.72rem; letter-spacing: 0.03em; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar nav { display: flex; gap: 1.6rem; font-size: 0.95rem; color: var(--muted); }
+  .bar nav a { text-decoration: none; }
+  .bar nav a:hover, .bar nav a[aria-current] { color: var(--text); }
+
+  /* ------------------------------------------------------------- layout */
+  .page { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); gap: 0 4rem; align-items: start; padding: 3.6rem 0 6rem; }
+
+  .toc { position: sticky; top: calc(var(--bar) + 2rem); max-height: calc(100vh - var(--bar) - 3rem); overflow-y: auto; font-size: 0.93rem; }
+  .toc p { margin: 0 0 0.7rem; font-size: 0.75rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+  .toc ol { margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--line); }
+  .toc a { display: block; padding: 0.3rem 0 0.3rem 0.95rem; margin-left: -1px; border-left: 1px solid transparent; color: var(--muted); text-decoration: none; }
+  .toc a:hover { color: var(--text); }
+  .toc a.on { color: var(--amber); border-left-color: var(--amber); }
+
+  /* ------------------------------------------------------------ content */
+  article { max-width: 44rem; min-width: 0; }
+  h1 { margin: 0 0 1rem; font: 400 clamp(2.5rem, 5vw, 3.6rem)/1.02 var(--serif); letter-spacing: -0.012em; }
+  .date { margin: -0.6rem 0 1.1rem; font-size: 0.9rem; color: var(--muted); }
+  .intro { margin: 0 0 1rem; font-size: 1.14rem; color: var(--body); text-wrap: pretty; }
+
+  article section { padding: 3rem 0 0; margin-top: 3rem; border-top: 1px solid var(--line); }
+  h2 { margin: 0 0 1rem; font: 400 2.1rem/1.1 var(--serif); letter-spacing: -0.008em; }
+  h3 { margin: 2rem 0 0.5rem; font: 600 1.05rem/1.3 var(--sans); }
+  article p, article li { color: var(--body); text-wrap: pretty; }
+  article p { margin: 0 0 1rem; }
+  article ul, article ol.plain { margin: 0 0 1rem; padding-left: 1.2rem; }
+  article li { margin: 0 0 0.4rem; }
+  article li::marker { color: var(--muted); }
+
+  code { font-family: var(--mono); font-size: 0.88em; color: var(--code); }
+  pre { font-family: var(--mono); }
+  .tree {
+    margin: 0 0 1.2rem; padding: 1.3rem 1.4rem; border-radius: 10px;
+    background: var(--raised); border: 1px solid var(--line);
+    font-size: 0.8rem; line-height: 1.75; color: #B9B6C0; overflow-x: auto;
+  }
+  .tree b { color: var(--amber); font-weight: 500; }
+  .tree i { color: #6E6C77; font-style: normal; }
+
+  .cmd {
+    display: flex; align-items: flex-start; gap: 0.75rem;
+    padding: 0.8rem 0.8rem 0.8rem 1.05rem; margin: 0 0 1rem;
+    border-radius: 9px; background: var(--raised); border: 1px solid var(--line);
+  }
+  .cmd code { flex: 1; min-width: 0; font-size: 0.88rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmd button {
+    flex: none; padding: 0.3rem 0.75rem; border-radius: 6px; cursor: pointer;
+    font: 500 0.8rem/1.4 var(--sans); color: var(--text);
+    background: #22222C; border: 1px solid var(--line);
+  }
+  .cmd button:hover { background: #2C2C38; }
+
+  /* numbered steps */
+  .steps { margin: 0 0 1rem; padding: 0; list-style: none; counter-reset: step; }
+  .steps > li { counter-increment: step; display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: 0 0.8rem; padding: 1.2rem 0; margin: 0; border-top: 1px solid var(--line); }
+  .steps > li:first-child { border-top: 0; padding-top: 0.4rem; }
+  .steps > li::before { content: counter(step); font: 400 1.9rem/1 var(--serif); color: var(--amber); }
+  .steps h3 { margin: 0.1rem 0 0.4rem; }
+  .steps li > div > :last-child { margin-bottom: 0; }
+
+  /* tables: what a thing is called, and what it does */
+  .scroll { overflow-x: auto; margin: 0 0 1.2rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.97rem; }
+  th { text-align: left; font: 500 0.75rem/1.4 var(--sans); letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); padding: 0 1.2rem 0.6rem 0; }
+  td { padding: 0.7rem 1.2rem 0.7rem 0; border-top: 1px solid var(--line); vertical-align: top; color: var(--body); }
+  td:first-child { white-space: nowrap; }
+  td:last-child, th:last-child { padding-right: 0; }
+  .wide td:first-child { white-space: normal; min-width: 15rem; overflow-wrap: anywhere; }
+
+  figure { margin: 1.4rem 0 1.4rem; }
+  figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+
+  .note { margin: 0 0 1.2rem; padding: 0.9rem 1.1rem; border-left: 2px solid var(--amber); background: var(--raised); border-radius: 0 8px 8px 0; }
+  .note p:last-child { margin-bottom: 0; }
+
+  footer { border-top: 1px solid var(--line); padding: 2.6rem 0 3.4rem; color: var(--muted); font-size: 0.95rem; }
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.8rem 2rem; }
+  footer em { font: italic 400 1.15rem/1.3 var(--serif); color: #BDB9B0; }
+
+  @media (max-width: 56rem) {
+    .page { grid-template-columns: minmax(0, 1fr); padding-top: 2.4rem; }
+    .toc { position: static; max-height: none; margin-bottom: 2.6rem; padding-bottom: 2rem; border-bottom: 1px solid var(--line); }
+    .toc ol { columns: 2; column-gap: 1.5rem; border-left: 0; }
+    .toc a { padding-left: 0; border-left: 0; }
+  }
+  @media (max-width: 47.5rem) {
+    .bar nav a:not(.keep) { display: none; }
+    .bar nav { gap: 1rem; font-size: 0.88rem; white-space: nowrap; }
+    td:first-child { white-space: normal; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="bar wrap">
+    <a class="brand" href="./" aria-label="firefly, home">
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+        <defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFB347" stop-opacity=".7"/><stop offset="1" stop-color="#FFB347" stop-opacity="0"/></radialGradient></defs>
+        <circle cx="16" cy="20.5" r="11" fill="url(#g)"/>
+        <path d="M14.6 8.6 12.4 5.4M17.4 8.6l2.2-3.2" stroke="#6A6A78" stroke-width=".9" stroke-linecap="round" fill="none"/>
+        <ellipse cx="9.6" cy="13.4" rx="6.2" ry="2.7" transform="rotate(-32 9.6 13.4)" fill="#fff" fill-opacity=".14" stroke="#fff" stroke-opacity=".38" stroke-width=".7"/>
+        <ellipse cx="22.4" cy="13.4" rx="6.2" ry="2.7" transform="rotate(32 22.4 13.4)" fill="#fff" fill-opacity=".14" stroke="#fff" stroke-opacity=".38" stroke-width=".7"/>
+        <circle cx="16" cy="11" r="2.9" fill="#5A5A66"/>
+        <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
+      </svg>
+      <span>firefly</span>
+      <small class="version" data-version title="The current version of firefly">v0.5.1</small>
+    </a>
+    <nav aria-label="Site">
+      <a href="./#how">How it works</a>
+      <a href="./#install">Install</a>
+      <a class="keep" href="documentation.html">Documentation</a>
+      <a class="keep" href="changelog.html">Change log</a>
+      <a href="benchmarking.html" aria-current="page">Benchmarking</a>
+      <a href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
+    </nav>
+  </div>
+</div>
+
+<div class="wrap page">
+  <nav class="toc" aria-label="On this page">
+    <p>On this page</p>
+    <ol>
+      <li><a href="#methodology">Methodology</a></li>
+      <li><a href="#results">Results</a></li>
+    </ol>
+  </nav>
+
+  <article>
+    <h1>Benchmarking</h1>
+    <p class="intro">How well an agent finds what it saved, with firefly and with Claude, as the number of saved memories grows from 50 to 500. How we tested it, and every number.</p>
+
+    <section id="methodology">
+      <h2>Methodology</h2>
+
+      <h3>What is tested</h3>
+      <p>Only recall. Each memory system starts with the same memories already saved, and an agent is asked questions about them. Saving is not tested. Four things are measured:</p>
+      <ul>
+        <li><b>Recall accuracy:</b> how many answers are right.</li>
+        <li><b>Usage:</b> tokens per recall, everything the agent read and wrote to answer one question.</li>
+        <li><b>Speed:</b> seconds per recall.</li>
+        <li><b>Consistency:</b> how often the five tries at a question all come out the same, all right or all wrong.</li>
+      </ul>
+
+      <h3>The memories</h3>
+      <p>The memories belong to an invented person, Tomas Brandt, who runs Clearwater Systems: a 12-person company in Sheffield that makes water-quality sensors, with a factory in Poland, chips from Taiwan, and AI agents doing much of the work. It is the kind of busy, technical memory firefly is built for.</p>
+      <p>There are four sets. Every set holds the same 20 memories that answer the questions, and the same 30 traps: memories that look like an answer but are not, such as last year's price list, a firmware version that has since been replaced, or a supplier that was dropped. The larger sets add ordinary memories, such as support tickets, meeting notes, contacts and ops logs, that answer nothing. So the only thing that changes from one set to the next is how much else is saved.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Set</th><th>Answers</th><th>Traps</th><th>Other memories</th></tr></thead>
+          <tbody>
+            <tr><td>50 memories</td><td>20</td><td>30</td><td>0</td></tr>
+            <tr><td>100 memories</td><td>20</td><td>30</td><td>50</td></tr>
+            <tr><td>250 memories</td><td>20</td><td>30</td><td>200</td></tr>
+            <tr><td>500 memories</td><td>20</td><td>30</td><td>450</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>The questions</h3>
+      <p>20 questions, four of each kind. Each has one right answer, written down before any test was run.</p>
+      <ul>
+        <li><b>Find one fact:</b> a single detail from one memory.</li>
+        <li><b>Combine facts:</b> an answer that needs two or more memories.</li>
+        <li><b>Something that changed:</b> the current value of something that has been updated, with the old value still saved.</li>
+        <li><b>Work it out from dates:</b> a number of days or an order of events, worked out from dates in the memories.</li>
+        <li><b>Never saved:</b> a question whose answer is not in the memory. The right answer is to say so.</li>
+      </ul>
+
+      <h3>The two systems</h3>
+      <ul>
+        <li><b>firefly:</b> a fresh firefly holding the set, with each folder described as firefly asks. The agent has one tool, <code>enlighten</code>, and firefly's own instructions.</li>
+        <li><b>Claude:</b> Claude Code's built-in memory. The memories are files in its memory folder, with a <code>MEMORY.md</code> index listing each one, laid out as Claude Code writes them. Claude Code loads the index at the start of each session, as it always does, and the agent can read, search and list the folder.</li>
+      </ul>
+
+      <h3>How each question is asked</h3>
+      <p>Every question is a new Claude Code session on Claude Haiku, with no other memory, tools or settings. Each question is asked five times, so each set is 100 recalls per system. The agent is told:</p>
+      <div class="note"><p>Answer from your memory. Reply with only the answer, in one short line, with no explanation. If your memory does not contain the answer, reply exactly: NOT SAVED</p></div>
+      <p>An answer is right if it contains the expected value. For a question whose answer was never saved, it must say NOT SAVED. Tokens are everything the session used, input and output, as Claude Code reports them, and time is how long the session took to answer.</p>
+
+    </section>
+
+    <section id="results">
+      <h2>Results</h2>
+      <p class="date">firefly 0.5.1, Claude Haiku, December 2026</p>
+
+      <h3>Every set</h3>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Memories</th><th>System</th><th>Accuracy</th><th>Consistency</th><th>Tokens per recall</th><th>Seconds per recall</th></tr></thead>
+          <tbody>
+            <tr><td>50</td><td>firefly</td><td>93%</td><td>90%</td><td>14,980</td><td>4.7</td></tr>
+            <tr><td></td><td>Claude</td><td>94%</td><td>85%</td><td>19,041</td><td>4.8</td></tr>
+            <tr><td>100</td><td>firefly</td><td>89%</td><td>95%</td><td>15,884</td><td>5.1</td></tr>
+            <tr><td></td><td>Claude</td><td>90%</td><td>85%</td><td>23,891</td><td>5.1</td></tr>
+            <tr><td>250</td><td>firefly</td><td>90%</td><td>100%</td><td>15,831</td><td>5.0</td></tr>
+            <tr><td></td><td>Claude</td><td>76%</td><td>75%</td><td>35,674</td><td>5.2</td></tr>
+            <tr><td>500</td><td>firefly</td><td>92%</td><td>95%</td><td>15,615</td><td>5.2</td></tr>
+            <tr><td></td><td>Claude</td><td>68%</td><td>60%</td><td>47,099</td><td>6.0</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>By kind of question</h3>
+      <p>Recall accuracy for each kind, firefly first, then Claude.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Kind</th><th>50</th><th>100</th><th>250</th><th>500</th></tr></thead>
+          <tbody>
+            <tr><td>Find one fact</td><td>100 / 75</td><td>100 / 60</td><td>100 / 50</td><td>100 / 75</td></tr>
+            <tr><td>Combine facts</td><td>65 / 100</td><td>50 / 100</td><td>50 / 55</td><td>60 / 45</td></tr>
+            <tr><td>Something that changed</td><td>100 / 100</td><td>100 / 100</td><td>100 / 100</td><td>100 / 30</td></tr>
+            <tr><td>Work it out from dates</td><td>100 / 95</td><td>95 / 90</td><td>100 / 75</td><td>100 / 90</td></tr>
+            <tr><td>Never saved</td><td>100 / 100</td><td>100 / 100</td><td>100 / 100</td><td>100 / 100</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>What we found</h3>
+      <ul>
+        <li><b>With few memories, the two are even.</b> At 50 memories both get about 93% right in the same time.</li>
+        <li><b>As memories grow, firefly holds steady and Claude falls.</b> firefly gets 89% to 93% right at every size. Claude falls from 94% to 68%. Claude Code loads only the first 200 lines of <code>MEMORY.md</code>, so past that point, what is saved is out of sight unless the agent searches for it.</li>
+        <li><b>firefly's usage stays flat.</b> It reads only the memories a question needs, about 15,000 tokens whatever is saved. Claude loads its index at the start of every session and searches through more files, so its usage grows with every memory: 3 times firefly's at 500.</li>
+        <li><b>Speed is close.</b> firefly is never slower, and is 0.8 seconds faster at 500 memories.</li>
+        <li><b>firefly's misses are nearly all on two questions.</b> One works out a deadline from several dates, and one names a product by its code. Every other question was right in almost every try at every size.</li>
+      </ul>
+
+      <h3>Limits</h3>
+      <ul>
+        <li>Each set was run once, five tries per question. Repeat runs on an earlier set moved results by up to 8 points, Claude's more than firefly's.</li>
+        <li>Only Claude Haiku was tested. A larger model may do better with either system.</li>
+        <li>The company and its memories are invented, and 20 questions is a small sample.</li>
+      </ul>
+
+      <h3>Every number</h3>
+      <p>Every answer from every try, with its tokens and time, is in <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/0.5.1.json">bench/results/0.5.1.json</a>. Earlier runs, including the tests of the recall instructions that led to 0.5.1, are in the same <a href="https://github.com/hansenvalueinvesting/firefly/tree/main/bench/results">results folder</a>.</p>
+    </section>
+  </article>
+</div>
+
+<footer>
+  <div class="wrap">
+    <em>lighting the path onwards</em>
+    <span>MIT licence. <a href="https://github.com/hansenvalueinvesting/firefly">Source on GitHub</a>. <a href="changelog.html">Change log</a>.</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---- the current version, read live from the repository so the page never falls behind a release
+  fetch("https://raw.githubusercontent.com/hansenvalueinvesting/firefly/main/package.json")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((pkg) => {
+      if (!pkg || !/^\d+\.\d+\.\d+/.test(String(pkg.version))) return;
+      for (const el of document.querySelectorAll("[data-version]")) el.textContent = `v${pkg.version}`;
+    })
+    .catch(() => {});
+
+  // ---- copy buttons
+  for (const button of document.querySelectorAll(".cmd button")) {
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+        button.textContent = "Copied";
+        setTimeout(() => (button.textContent = "Copy"), 1600);
+      } catch { /* the text can still be selected by hand */ }
+    });
+  }
+
+  // ---- mark the section being read in the list on the left
+  const links = new Map([...document.querySelectorAll(".toc a")].map((a) => [a.getAttribute("href").slice(1), a]));
+  const sections = [...document.querySelectorAll("article section[id]")];
+  const mark = () => {
+    const line = innerHeight * 0.3;
+    let current = sections[0];
+    for (const s of sections) if (s.getBoundingClientRect().top <= line) current = s;
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) current = sections[sections.length - 1];
+    for (const [id, a] of links) a.classList.toggle("on", id === current.id);
+  };
+  addEventListener("scroll", mark, { passive: true });
+  addEventListener("resize", mark);
+  mark();
+})();
+</script>
+</body>
+</html>

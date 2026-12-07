@@ -120,6 +120,17 @@
   .tree i { color: #6E6C77; font-style: normal; }
   .after { margin-top: 1.4rem !important; }
 
+  /* how it works: the map, the folder tree beside short notes, then two smaller pictures */
+  .hero-shot { margin-top: 2.4rem; }
+  figcaption { margin-top: 0.7rem; font-size: 0.92rem; color: var(--muted); }
+  .how { margin-top: 3.4rem; }
+  .notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.5rem; }
+  .notes h3 { margin: 0 0 0.25rem; font: 400 1.45rem/1.15 var(--serif); }
+  .notes p { margin: 0; font-size: 1rem; color: var(--muted); }
+  .shots { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); margin-top: 3.4rem; }
+  .shots figure { margin: 0; }
+  @media (max-width: 30rem) { .how .tree { font-size: 0.66rem; padding: 1.1rem 1rem; } }
+
   /* screenshots */
   figure { margin: 3rem 0 0; }
   figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
@@ -147,6 +158,26 @@
     background: #22222C; border: 1px solid var(--line);
   }
   .cmd button:hover { background: #2C2C38; }
+
+
+  /* benchmarks: horizontal bars from zero, one group per memory size, the largest size last */
+  .bench { --series-1: #C98320; --series-2: #338ced; --series-3: #e24d8b; --series-4: #0aac23; margin-top: 2.2rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; margin: 0 0 1.2rem; padding: 0; list-style: none; font-size: 0.92rem; color: #CFCBC3; }
+  .legend li { display: flex; align-items: center; gap: 0.5rem; }
+  .legend i { width: 0.8rem; height: 0.8rem; border-radius: 3px; flex: none; }
+  .tiles { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+  .tile { margin: 0; padding: 1.4rem 1.4rem 1.2rem; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); }
+  .tile .what { margin: 0; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .tile .verdict { margin: 0.4rem 0 1.1rem; font: 400 1.55rem/1.2 var(--serif); color: var(--text); }
+  .tile .verdict em { font-style: normal; color: var(--amber); }
+  .group { margin: 0 0 0.85rem; }
+  .group:last-child { margin-bottom: 0; }
+  .group .size { display: block; margin-bottom: 0.3rem; font-size: 0.8rem; color: var(--muted); }
+  .group.top .size { color: #CFCBC3; }
+  .hbar { display: flex; align-items: center; gap: 0.5rem; height: 1.15rem; margin-bottom: 2px; font-size: 0.85rem; font-variant-numeric: tabular-nums; color: #CFCBC3; }
+  .hbar i { height: 0.7rem; border-radius: 0 4px 4px 0; flex: none; min-width: 2px; }
+  .group.top .hbar { color: var(--text); }
+  .note { font-size: 0.9rem !important; color: var(--muted) !important; margin-top: 1.1rem !important; max-width: none !important; }
 
   footer { border-top: 1px solid var(--line); padding: 2.6rem 0 3.4rem; color: var(--muted); font-size: 0.95rem; }
   footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.8rem 2rem; }
@@ -180,11 +211,11 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.0</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.1</small>
     </a>
     <nav aria-label="On this page">
       <a href="#how">How it works</a>
-      <a href="#see">Map</a>
+      <a href="#benchmarks">Benchmarks</a>
       <a href="#install">Install</a>
       <a href="documentation.html">Documentation</a>
       <a href="changelog.html">Change log</a>
@@ -213,49 +244,56 @@
   <section id="how">
     <div class="wrap">
       <h2>How it works.</h2>
-      <div class="layout">
-        <div>
-          <p>Agents forget when a session ends, and one agent cannot see what another learned. firefly keeps memory outside the agent, in one place that every session and every agent you connect reads from and saves to.</p>
-          <p>Each firefly is an independent memory carrier. It can serve many agents at once, or carry one agent's memory from session to session. When an agent connects, the firefly sends it core: how to use firefly, and the standing rules and facts it holds. Everything else is a tree of folders, each with its own short memory saying what it holds. The agent asks for what it needs in a few words, and firefly searches the tree a layer at a time and sends back the one memory or folder that fits best, so each task reads a few short files however large the memory grows.</p>
-          <p>As the memory grows, the agent reviews it from time to time and groups memories that belong together into folders, so there is always a clear path to follow.</p>
-          <p>You can do everything the agent can. Click a memory on the map to read it, edit it, move it, or delete it. Deleted memories go to a trash folder, not into thin air, and the last 5 changes can be rewound.</p>
-        </div>
+      <p>Your agents' memory, kept in one place on your computer, as plain files every agent can use.</p>
+
+      <figure class="hero-shot">
+        <img src="screenshots/map.png" width="2880" height="1800" loading="lazy" alt="The firefly map of a 500-memory firefly: six folders branch out from the centre, each into clusters of memories, with amber paths lit to the memories two agents just read and an activity log beside them.">
+        <figcaption>500 memories in one firefly. Each memory an agent reads lights up, with the path it took.</figcaption>
+      </figure>
+
+      <div class="layout how">
         <pre class="tree" aria-label="The firefly folder">~/.firefly/
 ├── memory/
-│   ├── <b>CORE.md</b>         <i>standing rules and facts; sent on connect</i>
-│   └── peripheral/     <i>everything else, one topic per file</i>
+│   ├── <b>CORE.md</b>         <i>sent on connect</i>
+│   └── peripheral/     <i>everything else</i>
 │       ├── peripheral.md  <i>what is here</i>
 │       ├── example_folder/
-│       │   ├── example_folder.md  <i>the folder's own memory</i>
+│       │   ├── example_folder.md  <i>what it holds</i>
 │       │   └── example_memory.md
 │       └── example_memory.md
-├── activity-log.md     <i>everything that has happened</i>
-├── trash/              <i>deleted memories, kept just in case</i>
-├── rewind/             <i>the last 5 changes, ready to take back</i>
-└── fireflies/          <i>any further fireflies you add</i></pre>
+├── activity-log.md     <i>every change</i>
+├── trash/              <i>deleted memories</i>
+├── rewind/             <i>the last 5 changes</i>
+└── fireflies/          <i>more fireflies</i></pre>
+        <ul class="notes">
+          <li><h3>Core comes first</h3><p>When an agent connects, it gets core: how to use firefly, and your standing rules.</p></li>
+          <li><h3>One memory at a time</h3><p>The agent asks in a few words. firefly walks the folders and sends back the one memory that fits.</p></li>
+          <li><h3>Yours to change</h3><p>Click any memory to read, edit, move or delete it. Deletes go to trash, and the last 5 changes can be undone.</p></li>
+          <li><h3>Local, and any agent</h3><p>No account, no cloud. Any agent that speaks MCP can connect and share the same memory.</p></li>
+        </ul>
+      </div>
+
+      <div class="shots">
+        <figure>
+          <img src="screenshots/edit-memory.png" width="2880" height="1800" loading="lazy" alt="One branch of a large firefly map, with a memory open beside it being edited.">
+          <figcaption>Open a memory and edit it.</figcaption>
+        </figure>
+        <figure>
+          <img src="screenshots/write-flash.png" width="2880" height="1800" loading="lazy" alt="One branch of a large firefly map as two agents save: new and changed memories flash green, and the activity log lists each save.">
+          <figcaption>Saves flash green, and the activity log lists every change.</figcaption>
+        </figure>
       </div>
     </div>
   </section>
 
-  <section id="see">
+  <section id="benchmarks">
     <div class="wrap">
-      <h2>See every path.</h2>
-      <p>Each memory the agent reads lights up on a live map, with the path it took. Every save, change and delete is listed in an activity log, with the agent that made it. Click any memory to read, edit, move or delete it.</p>
-
-      <figure>
-        <img src="screenshots/map.png" width="2880" height="1800" loading="lazy" alt="The firefly map in a browser. Memories appear as dots joined by lines. A trail of amber dots runs from the top of the memory to three memories, and an activity log lists each read.">
-      </figure>
-
-      <ul class="claims">
-        <li>
-          <h3>It stays on your computer</h3>
-          <p>No account, no cloud, no API key. Memory is plain markdown files you can open, edit and back up.</p>
-        </li>
-        <li>
-          <h3>It works with any agent</h3>
-          <p>firefly speaks MCP. Connect any agent on your computer with one address, and they all share one memory: what Claude Code saves, Codex can find. When an agent should keep its own, add another firefly beside it.</p>
-        </li>
-      </ul>
+      <h2>Benchmarks</h2>
+      <p id="bench-lede"></p>
+      <div class="bench">
+        <div class="tiles" id="bench-tiles"></div>
+        <p class="note" id="bench-note"></p>
+      </div>
     </div>
   </section>
 
@@ -301,6 +339,54 @@
     <span>MIT licence. <a href="https://github.com/hansenvalueinvesting/firefly">Source on GitHub</a>. <a href="changelog.html">Change log</a>.</span>
   </div>
 </footer>
+
+<script>
+// Benchmark results. To add a system, add an entry to "systems"; to add a size, add it
+// to "sizes" and a value to every list. Values line up with "sizes". firefly comes first.
+const BENCH = {
+  sizes: [50, 250, 500],
+  model: "Claude Haiku", date: "December 2026", firefly: "0.5.1", questions: 20, trials: 5,
+  systems: [
+    { name: "firefly", accuracy: [93, 90, 92], tokens: [14980, 15831, 15615], seconds: [4.7, 5.0, 5.2] },
+    { name: "Claude Chat Built-In", short: "Claude", accuracy: [94, 76, 68], tokens: [19041, 35674, 47099], seconds: [4.8, 5.2, 6.0] },
+  ],
+};
+(() => {
+  "use strict";
+  const last = BENCH.sizes.length - 1, N = BENCH.sizes[last];
+  const [ff, rival] = BENCH.systems;
+  const them = rival.short ?? rival.name;
+  // Each panel: what is measured, how a value reads, the bar scale's top, and one line saying who won at the largest size.
+  const PANELS = [
+    { key: "accuracy", what: "Recall accuracy", fmt: (v) => `${v}%`, max: () => 100,
+      verdict: (a, b) => `<em>${a - b} points</em> more than ${them}` },
+    { key: "tokens", what: "Usage (tokens per recall)", fmt: (v) => v.toLocaleString("en-GB"),
+      verdict: (a, b) => `<em>${(b / a).toFixed(1).replace(/\.0$/, "")}× fewer</em> than ${them}` },
+    { key: "seconds", what: "Speed (seconds per recall)", fmt: (v) => v.toFixed(1),
+      verdict: (a, b) => `<em>${(b - a).toFixed(1)} s faster</em> than ${them}` },
+  ];
+  const color = (i) => `var(--series-${i + 1})`;
+
+  document.getElementById("bench-lede").textContent =
+    `Statistics tested on memory banks of ${BENCH.sizes.slice(0, -1).join(", ")}, and ${N} memories.`;
+  document.getElementById("bench-note").innerHTML =
+    `firefly ${BENCH.firefly}, ${BENCH.model}, ${BENCH.date}. ` +
+    `<a href="benchmarking.html">How we test, and every number</a>.`;
+
+  const legend = `<ul class="legend">${BENCH.systems.map((s, i) => `<li><i style="background:${color(i)}"></i>${s.name}</li>`).join("")}</ul>`;
+  const holder = document.getElementById("bench-tiles");
+  holder.insertAdjacentHTML("beforebegin", legend);
+  holder.innerHTML = PANELS.map((p) => {
+    // Bars start at zero; the longest takes 78% of the row, leaving room for its value.
+    const top = p.max ? p.max() : Math.max(...BENCH.systems.flatMap((s) => s[p.key]));
+    const groups = BENCH.sizes.map((size, j) => `
+      <div class="group${j === last ? " top" : ""}"><span class="size">${size} memories</span>
+        ${BENCH.systems.map((s, i) => `<div class="hbar" title="${s.name}, ${size} memories: ${p.fmt(s[p.key][j])}"><i style="width:${(s[p.key][j] / top) * 78}%;background:${color(i)}"></i>${p.fmt(s[p.key][j])}</div>`).join("")}
+      </div>`).join("");
+    return `<figure class="tile"><p class="what">${p.what}</p><p class="verdict">${p.verdict(ff[p.key][last], rival[p.key][last])}</p>${groups}</figure>`;
+  }).join("");
+})();
+</script>
 
 <script>
 (() => {

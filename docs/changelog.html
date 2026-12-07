@@ -162,14 +162,14 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.0</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.1</small>
     </a>
     <nav aria-label="Site">
       <a href="./#how">How it works</a>
-      <a href="./#see">Map</a>
       <a href="./#install">Install</a>
       <a class="keep" href="documentation.html">Documentation</a>
       <a class="keep" href="changelog.html" aria-current="page">Change log</a>
+      <a href="benchmarking.html">Benchmarking</a>
       <a href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
     </nav>
   </div>
@@ -179,6 +179,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-1">0.5.1</a></li>
       <li><a href="#v0-5-0">0.5.0</a></li>
       <li><a href="#v0-4-1">0.4.1</a></li>
       <li><a href="#v0-4-0">0.4.0</a></li>
@@ -223,6 +224,16 @@
   <article>
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
+
+    <section id="v0-5-1">
+      <h2>0.5.1</h2>
+      <p class="date">6 December 2026</p>
+      <ul>
+        <li>Agents recall one topic at a time. firefly's instructions and <code>enlighten</code>'s description now tell an agent to call <code>enlighten</code> once for each thing a question needs, to name the thing itself rather than the detail it wants (<code>enlighten("launch")</code>, not <code>enlighten("launch date")</code>), to follow up on things a memory names and on memories that are out of date, and to say something is not saved only after looking. In testing this raised recall accuracy from 85% to 91%.</li>
+        <li>A new <a href="benchmarking.html">Benchmarking</a> page, and a Benchmarks section on the home page, compare firefly with Claude's built-in memory from 50 to 500 memories. The benchmark itself is in the <code>bench</code> folder.</li>
+        <li>If you use Claude Code, run <code>firefly init</code> once to update its firefly skill. It keeps your memory as it is.</li>
+      </ul>
+    </section>
 
     <section id="v0-5-0">
       <h2>0.5.0</h2>
