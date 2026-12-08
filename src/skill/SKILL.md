@@ -16,6 +16,7 @@ Do this before you answer anything about the user, their work or an earlier conv
 3. If a memory you read names another thing you need, enlighten that too. Memories can also link to others with [[links]]; to read one, call enlighten() with its path.
 4. If what comes back is dated, or describes how things used to be, enlighten again for the current version before you answer.
 5. Nothing came back for a topic? It is not saved. Say so, and do not guess. Only say something is not saved after you have looked.
+6. Not saved, but it could be public knowledge, such as a term or a product? If you have a search tool, such as web search, look it up there, and say the answer is not from memory.
 
 ## Saving a memory
 Do this before you reply, whenever the user gives a fact, a preference, a decision or a correction.

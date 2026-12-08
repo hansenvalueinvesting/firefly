@@ -335,7 +335,7 @@ function createMcpServer(
               }
             : { steps: [] },
         );
-        if (!found) return reply(`Nothing is saved on "${asked}". Say so, and do not guess.`);
+        if (!found) return reply(`Nothing is saved on "${asked}". Say so, and do not guess. If it could be public knowledge and you have a search tool, look it up there.`);
         const { content } = readMemory(root, found.path);
         sessions.enlighten(sessionOf(extra), found.path);
         const head = [

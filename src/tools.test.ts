@@ -721,7 +721,7 @@ describe("MCP server", () => {
   it("says plainly when nothing is saved on what was asked, and keeps nothing above peripheral", async () => {
     const miss = await call("enlighten", { path: "zzqx" });
     expect(miss.isError).toBe(false);
-    expect(miss.text).toBe('Nothing is saved on "zzqx". Say so, and do not guess.');
+    expect(miss.text).toBe('Nothing is saved on "zzqx". Say so, and do not guess. If it could be public knowledge and you have a search tool, look it up there.');
     expect(fs.existsSync(path.join(root, "INDEX.md"))).toBe(false);
     expect(fs.existsSync(path.join(root, "peripheral", "INDEX.md"))).toBe(false);
   });

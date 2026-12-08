@@ -229,7 +229,7 @@ describe("enlighten by what is asked", () => {
       expect(found).toContain("Found by: peripheral/ → peripheral/people/ → peripheral/people/emma.md");
       expect(found).toContain("No memory has the word: spouse.");
       expect(found).toContain("Hansen's girlfriend. They met in college.");
-      expect(await text("zebra")).toBe('Nothing is saved on "zebra". Say so, and do not guess.');
+      expect(await text("zebra")).toBe('Nothing is saved on "zebra". Say so, and do not guess. If it could be public knowledge and you have a search tool, look it up there.');
     } finally {
       await client.close();
       await server.close();
