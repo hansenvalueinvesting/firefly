@@ -86,6 +86,7 @@
   .quiet:hover { color: var(--text); }
 
   .lede .count { margin: 2rem 0 0; font-size: 0.95rem; color: var(--muted); min-height: 1.5em; }
+  .lede .count.installs { margin-top: 0.35rem; }
   .brand .version { align-self: flex-end; margin: 0 0 0.2rem -0.15rem; font-size: 0.72rem; letter-spacing: 0.03em; color: var(--muted); font-variant-numeric: tabular-nums; }
   .count b { color: var(--amber); font-weight: 500; font-variant-numeric: tabular-nums; }
 
@@ -235,6 +236,7 @@
         <a class="quiet" href="https://github.com/hansenvalueinvesting/firefly">See the code on GitHub</a>
       </div>
       <p class="count" id="count" aria-live="polite"></p>
+      <p class="count installs" id="installs" aria-live="polite"></p>
     </div>
   </div>
   <p class="hint">Click any memory to light the path to it.</p>
@@ -617,6 +619,22 @@ const BENCH = {
       el.innerHTML = `<b>${n.toLocaleString("en")}</b> ${n === 1 ? "memory" : "memories"} enlightened so far, across everyone using firefly.`;
     })
     .catch(() => {});
+
+  // ---- installs from npm, read live. npm serves at most 18 months per request, so ask a year at a time.
+  (async () => {
+    const day = (d) => d.toISOString().slice(0, 10);
+    const today = new Date();
+    let total = 0;
+    for (let from = new Date("2026-12-01T00:00:00Z"); from <= today; ) {
+      const to = new Date(Math.min(Date.UTC(from.getUTCFullYear() + 1, from.getUTCMonth(), from.getUTCDate() - 1), today));
+      const r = await fetch(`https://api.npmjs.org/downloads/range/${day(from)}:${day(to)}/firefly-memory`);
+      if (!r.ok) return;
+      for (const d of (await r.json()).downloads || []) total += Number(d.downloads) || 0;
+      from = new Date(to.getTime() + 86400000);
+    }
+    if (total < 1) return;
+    document.getElementById("installs").innerHTML = `<b>${total.toLocaleString("en")}</b> ${total === 1 ? "install" : "installs"} from npm.`;
+  })().catch(() => {});
 
   // ---- the current version, read live from the repository so the page never falls behind a release
   fetch("https://raw.githubusercontent.com/hansenvalueinvesting/firefly/main/package.json")
