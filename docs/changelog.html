@@ -162,7 +162,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.2</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.3</small>
     </a>
     <nav aria-label="Site">
       <a href="./#how">How it works</a>
@@ -179,6 +179,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-3">0.5.3</a></li>
       <li><a href="#v0-5-2">0.5.2</a></li>
       <li><a href="#v0-5-1">0.5.1</a></li>
       <li><a href="#v0-5-0">0.5.0</a></li>
@@ -225,6 +226,14 @@
   <article>
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
+
+    <section id="v0-5-3">
+      <h2>0.5.3</h2>
+      <p class="date">7 December 2026</p>
+      <ul>
+        <li>When nothing is saved on a topic, an agent no longer stops there if the answer could be public knowledge. firefly's instructions and <code>enlighten</code>'s reply now tell an agent that has a search tool, such as web search, to look the thing up there and to say the answer is not from memory. It still says the topic is not saved, and still does not guess.</li>
+      </ul>
+    </section>
 
     <section id="v0-5-2">
       <h2>0.5.2</h2>
