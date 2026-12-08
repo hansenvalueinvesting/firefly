@@ -38,4 +38,4 @@ To update later, run `npm update -g firefly-memory` and restart firefly. Your me
 
 Copyright (C) 2026 Hansen Zheng.
 
-From version 0.5.4, firefly is released under the GNU Affero General Public License, version 3 (AGPL-3.0); see [LICENSE](LICENSE). You are free to use, change and share it. If you share a changed version, or run one as a service for other people, you must publish its source under the same licence. Versions up to 0.5.3 were released under the MIT licence.
+From version 0.5.4, firefly is released under the GNU Affero General Public License, version 3 (AGPL-3.0); see [LICENSE](LICENSE). You are free to use and share it.
