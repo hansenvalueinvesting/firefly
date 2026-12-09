@@ -28,6 +28,25 @@ function Copyable({ label, text, block }: { label: string; text: string; block?:
   );
 }
 
+/** A chain link pulled apart: disconnect. */
+const BrokenChain = () => (
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M18.84 12.25l1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+    <path d="M5.17 11.75l-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+    <path d="M8 2v3M2 8h3M16 19v3M19 16h3" />
+  </svg>
+);
+
 interface Props {
   /** Sessions whose agent is connected right now. */
   connected: SessionSummary[];
@@ -91,12 +110,13 @@ export function Connect({ connected, shown }: Props) {
               </span>
               <button
                 type="button"
-                className="mini session-disconnect"
+                className={`tab-button danger session-disconnect${leaving.includes(s.id) ? " disabled" : ""}`}
                 onClick={() => disconnect(s.id)}
                 disabled={leaving.includes(s.id)}
+                title="Disconnect"
                 aria-label={`Disconnect ${sessionLabel(s.client, s.id)}`}
               >
-                Disconnect
+                <BrokenChain />
               </button>
               <span className="session-when">
                 since {timeOf(s.startedAt)} · last active {timeOf(s.lastActiveAt)}

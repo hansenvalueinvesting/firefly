@@ -915,6 +915,8 @@ button.log-row:hover .log-more {
 
 .session-disconnect {
   grid-row: span 2;
+  width: 28px;
+  height: 28px;
 }
 
 .session-when {
