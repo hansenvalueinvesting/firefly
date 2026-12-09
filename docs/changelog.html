@@ -162,7 +162,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.4</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.5</small>
     </a>
     <nav aria-label="Site">
       <a href="./#how">How it works</a>
@@ -179,6 +179,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-5">0.5.5</a></li>
       <li><a href="#v0-5-4">0.5.4</a></li>
       <li><a href="#v0-5-3">0.5.3</a></li>
       <li><a href="#v0-5-2">0.5.2</a></li>
@@ -227,6 +228,14 @@
   <article>
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
+
+    <section id="v0-5-5">
+      <h2>0.5.5</h2>
+      <p class="date">9 December 2026</p>
+      <ul>
+        <li>You can disconnect a session yourself. In the map's Connection panel, each connected session now has a Disconnect button. This is for a session that stays listed after its agent has gone, which happens when an agent never tells firefly it has finished. Nothing saved is touched, and the agent is not shut out: the next time it calls firefly it connects again as a new session.</li>
+      </ul>
+    </section>
 
     <section id="v0-5-4">
       <h2>0.5.4</h2>

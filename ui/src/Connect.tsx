@@ -38,6 +38,17 @@ interface Props {
 /** How to connect an agent (the same for every agent), and who is connected now. */
 export function Connect({ connected, shown }: Props) {
   const [info, setInfo] = useState<ConnectInfo | null>(null);
+  const [leaving, setLeaving] = useState<string[]>([]);
+
+  // The list follows firefly's own events, so a disconnected session leaves it by itself.
+  const disconnect = async (id: string) => {
+    setLeaving((ids) => [...ids, id]);
+    try {
+      await fetch(api(`/api/sessions/${encodeURIComponent(id)}`), { method: "DELETE" });
+    } finally {
+      setLeaving((ids) => ids.filter((other) => other !== id));
+    }
+  };
 
   useEffect(() => {
     fetch(api("/api/connect"))
@@ -78,6 +89,15 @@ export function Connect({ connected, shown }: Props) {
               <span className="session-name" style={{ color: tagColor(s.id) }} title={`Session ${s.id}`}>
                 {sessionLabel(s.client, s.id)}
               </span>
+              <button
+                type="button"
+                className="mini session-disconnect"
+                onClick={() => disconnect(s.id)}
+                disabled={leaving.includes(s.id)}
+                aria-label={`Disconnect ${sessionLabel(s.client, s.id)}`}
+              >
+                Disconnect
+              </button>
               <span className="session-when">
                 since {timeOf(s.startedAt)} · last active {timeOf(s.lastActiveAt)}
                 {s.id === shown ? " · on the map" : ""}

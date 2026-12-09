@@ -270,6 +270,25 @@ describe("several fireflies in one firefly", () => {
     expect(fs.existsSync(path.join(home, "memory", "CORE.md"))).toBe(true);
   });
 
+  it("disconnects a session from the map, and the agent can connect again", async () => {
+    await create("work");
+    const agent = await connect(`${server.url}/mcp/work`, "long-task");
+    const [session] = (await get("/api/sessions?firefly=work")).sessions;
+    expect(session.connected).toBe(true);
+
+    // Only from the firefly it is in.
+    expect((await fetch(`${server.url}/api/sessions/${session.id}`, { method: "DELETE" })).status).toBe(404);
+    expect((await fetch(`${server.url}/api/sessions/${session.id}?firefly=work`, { method: "DELETE" })).status).toBe(200);
+    const after = (await get("/api/sessions?firefly=work")).sessions;
+    expect(after.map((s: any) => s.connected)).toEqual([false]);
+    expect((await fetch(`${server.url}/api/sessions/${session.id}?firefly=work`, { method: "DELETE" })).status).toBe(404);
+
+    await expect(agent.callTool({ name: "enlighten", arguments: { path: "CORE.md" } })).rejects.toThrow();
+    const again = await connect(`${server.url}/mcp/work`, "long-task");
+    expect((await call(again, "enlighten", { path: "CORE.md" })).isError).toBe(false);
+    expect((await get("/api/sessions?firefly=work")).sessions.filter((s: any) => s.connected)).toHaveLength(1);
+  });
+
   it("gives an agent no tools for managing fireflies: those belong to the person, on the map", async () => {
     const agent = await connect(server.mcpUrl, "jinx");
     const names = (await agent.listTools()).tools.map((t) => t.name);

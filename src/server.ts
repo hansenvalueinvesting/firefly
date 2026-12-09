@@ -1058,6 +1058,18 @@ export async function startServer(opts: {
     }
     res.json({ ...state, log: sessions.events(id) });
   });
+  // The person disconnects a session from the map. Its lit nodes and log stay.
+  // The agent is not shut out: when it next calls, it is told to reconnect, and starts a new session.
+  app.delete("/api/sessions/:id", async (req, res) => {
+    const id = String(req.params.id);
+    const transport = transports.get(id);
+    if (!transport || owner.get(id) !== spaceOf(res) || !isConnected(id)) {
+      res.status(404).json({ error: "That session is not connected." });
+      return;
+    }
+    await transport.close();
+    res.json({ ok: true });
+  });
 
   // The reader's view of one memory. Reading here is not an enlighten: it lights nothing.
   app.get("/api/file", (req, res) => {

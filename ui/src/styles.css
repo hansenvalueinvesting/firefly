@@ -897,7 +897,7 @@ button.log-row:hover .log-more {
 
 .session-list li {
   display: grid;
-  grid-template-columns: 8px 1fr;
+  grid-template-columns: 8px 1fr auto;
   column-gap: 10px;
   align-items: center;
   padding: 7px 0;
@@ -911,6 +911,10 @@ button.log-row:hover .log-more {
 .session-name {
   font-size: 13px;
   font-weight: 500;
+}
+
+.session-disconnect {
+  grid-row: span 2;
 }
 
 .session-when {

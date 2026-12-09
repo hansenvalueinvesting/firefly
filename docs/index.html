@@ -90,11 +90,6 @@
   .brand .version { align-self: flex-end; margin: 0 0 0.2rem -0.15rem; font-size: 0.72rem; letter-spacing: 0.03em; color: var(--muted); font-variant-numeric: tabular-nums; }
   .count b { color: var(--amber); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-  .hint {
-    position: absolute; z-index: 2; right: 1.5rem; bottom: 1.4rem;
-    margin: 0; font-size: 0.85rem; color: #6E6C77; pointer-events: none;
-  }
-
   /* ----------------------------------------------------------- sections */
   section { padding: clamp(4.5rem, 11vw, 8rem) 0; border-top: 1px solid var(--line); }
   h2 {
@@ -193,7 +188,6 @@
     /* Room for the map before the words begin. */
     .hero { min-height: 0; padding-top: 58svh; }
     #map { height: 100%; }
-    .hint { display: none; }
   }
 </style>
 </head>
@@ -212,7 +206,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.4</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.5</small>
     </a>
     <nav aria-label="On this page">
       <a href="#how">How it works</a>
@@ -239,7 +233,6 @@
       <p class="count installs" id="installs" aria-live="polite"></p>
     </div>
   </div>
-  <p class="hint">Click any memory to light the path to it.</p>
 </header>
 
 <main>
@@ -396,56 +389,41 @@ const BENCH = {
   const STILL = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const AMBER = [255, 179, 71], DIM = [58, 58, 68];
 
-  // An example memory: core, peripheral, six folders, their subfolders, about 200 memories and the
-  // links between them, laid out by the same kind of force layout the real map uses. Seeded, so it
-  // looks the same on every visit.
+  // An example memory: core, peripheral, six folders, their subfolders, about 460 memories and the
+  // links between them. Seeded, so it is the same on every visit.
   let seed = 11;
   const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const N = (id, parent, kind) => ({ id, parent, kind, folder: kind === "top" || kind === "folder" || kind === "sub", x: 0, y: 0, vx: 0, vy: 0, at: -1e9 });
+  const N = (id, parent, kind) => ({ id, parent, kind, folder: kind !== "core" && kind !== "memory", x: 0, y: 0, at: -1e9 });
   const nodes = [N("CORE", null, "core"), N("peripheral", "CORE", "top")];
-  const memories = [], subs = [], tops = [];
+  const memories = [], subs = [];
   for (let f = 0; f < 6; f++) {
-    const top = N(`f${f}`, "peripheral", "folder"); nodes.push(top); tops.push(top);
-    const a = (f / 6) * Math.PI * 2;
+    const top = N(`f${f}`, "peripheral", "folder"); nodes.push(top);
     for (let s = 0; s < 4; s++) {
       const sub = N(`f${f}s${s}`, top.id, "sub"); nodes.push(sub); subs.push(sub);
-      const count = 6 + Math.floor(rand() * 5);
+      const count = 13 + Math.floor(rand() * 16);
       for (let m = 0; m < count; m++) { const mem = N(`${sub.id}m${m}`, sub.id, "memory"); nodes.push(mem); memories.push(mem); }
     }
   }
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
-  // Every memory links to a few others: mostly in its own subfolder, some in its folder, a few anywhere.
-  const links = nodes.filter((n) => n.parent).map((n) => [n.parent, n.id]);
-  const inSub = (sub) => memories.filter((m) => m.parent === sub);
+  // Solid lines: each folder to what is inside it. Dotted lines: the links memories make to each other,
+  // mostly inside their own subfolder, some across their folder, a few anywhere.
+  const tree = nodes.filter((n) => n.parent).map((n) => [n.parent, n.id]);
   const pick = (list) => list[Math.floor(rand() * list.length)];
+  const inSub = {}, inTop = {};
+  for (const m of memories) { (inSub[m.parent] ||= []).push(m); (inTop[byId[m.parent].parent] ||= []).push(m); }
+  const references = [], seen = new Set();
+  const refer = (a, b) => { const k = a < b ? a + ">" + b : b + ">" + a; if (a === b || seen.has(k)) return; seen.add(k); references.push([a, b]); };
   for (const m of memories) {
-    const sub = m.parent, top = byId[sub].parent;
-    for (let i = 0; i < 2; i++) links.push([m.id, pick(inSub(sub)).id]);
-    if (rand() < 0.8) links.push([m.id, pick(memories.filter((o) => byId[o.parent].parent === top)).id]);
-    if (rand() < 0.35) links.push([m.id, pick(memories).id]);
-    // A folder's own memory links to much of what is inside it, which makes the hubs.
-    if (rand() < 0.5) links.push([top, m.id]);
+    const top = byId[m.parent].parent;
+    for (let i = 0; i < 4; i++) refer(m.id, pick(inSub[m.parent]).id);
+    for (let i = 0; i < 3; i++) refer(m.id, pick(inTop[top]).id);
+    refer(m.id, pick(memories).id);
+    if (rand() < 0.5) refer(m.id, pick(memories).id);
+    if (rand() < 0.3) refer(m.id, pick(subs).id);
   }
-  for (const sub of subs) links.push([sub.id, pick(subs).id]);
-  const references = links.filter(([x, y]) => x !== y);
-  // The layout: everything pushes apart, links pull together, a light pull holds it to the middle.
-  for (const n of nodes) {
-    const f = n.id.match(/^f(\d)/), a = f ? (+f[1] / 6) * Math.PI * 2 : 0, r = f ? 120 + rand() * 80 : 10;
-    n.x = Math.cos(a) * r + (rand() - .5) * 60; n.y = Math.sin(a) * r + (rand() - .5) * 60;
-  }
-  for (let step = 0, heat = 1; step < 260; step++, heat *= 0.985) {
-    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
-      const p = nodes[i], q = nodes[j], dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy + 0.01;
-      if (d2 > 90000) continue;
-      const f = (420 / d2) * heat; p.vx -= dx * f; p.vy -= dy * f; q.vx += dx * f; q.vy += dy * f;
-    }
-    for (const [x, y] of references) {
-      const p = byId[x], q = byId[y], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
-      const tree = q.parent === p.id, want = q.id === "peripheral" ? 70 : tree ? 30 : 46, k = (tree ? 0.05 : 0.01) * heat;
-      const f = ((d - want) / d) * k; p.vx += dx * f; p.vy += dy * f; q.vx -= dx * f; q.vy -= dy * f;
-    }
-    for (const n of nodes) { n.vx -= n.x * 0.004 * heat; n.vy -= n.y * 0.004 * heat; n.x += n.vx; n.y += n.vy; n.vx *= 0.55; n.vy *= 0.55; }
-  }
+  // Where each node sits: laid out ahead of time by the force layout the real map uses, in the order above.
+  const AT = "302,-139,190,-76,361,318,443,506,434,393,480,705,177,338,497,547,419,601,96,436,520,612,388,543,616,394,45,316,257,617,472,614,246,555,330,352,309,290,53,368,226,381,117,328,165,380,393,268,157,236,313,514,461,409,271,166,546,333,517,410,409,320,337,74,395,8,281,508,359,177,280,117,347,629,659,416,-44,222,187,120,238,80,302,413,262,261,20,420,283,361,440,467,216,255,123,272,248,319,159,284,133,163,218,572,226,428,519,478,294,218,-62,366,568,415,514,194,307,125,374,406,414,126,563,497,494,301,374,479,100,199,186,208,560,285,371,228,139,467,618,258,-140,600,-520,577,-523,646,-407,777,-519,509,-465,750,-480,530,-413,404,-593,833,-443,827,-492,607,-587,751,-398,977,-286,728,-624,594,-588,662,-454,951,-449,602,-404,920,-203,565,-433,882,-512,869,-493,785,-515,807,-370,608,-572,918,-658,713,-639,507,-280,647,-516,676,-299,849,-301,962,-303,556,-320,600,-345,674,-163,778,-344,864,-187,624,-81,785,111,712,-24,679,-282,805,-373,739,-97,705,-324,474,-186,830,-402,692,-247,851,-71,633,32,854,-241,533,-261,1081,-153,706,-96,1004,-199,1009,-269,960,-60,979,-200,671,41,651,-82,540,-221,878,7,922,-135,805,-29,827,-328,777,-80,1043,-36,919,-73,741,-114,959,-186,933,121,861,12,763,139,818,224,910,-269,577,7,613,252,722,-227,699,-241,757,68,882,-136,667,86,1006,162,753,315,835,-42,510,38,730,246,979,-72,902,98,794,31,800,11,680,315,-633,140,-365,116,-425,261,-457,117,-498,455,-559,454,-651,21,-912,381,-477,294,-614,327,-514,48,-486,-24,-584,164,-689,-98,-797,118,-711,202,-359,257,-574,92,-595,142,-775,42,-601,262,-747,523,-706,105,-897,-20,-789,298,-972,-43,-658,164,-950,358,-864,222,-1029,225,-827,214,-495,282,-708,424,-596,371,-608,80,-753,386,-962,331,-805,433,-806,145,-585,20,-667,13,-790,19,-710,-94,-608,24,-859,-154,-620,-27,-869,157,-823,-100,-755,205,-684,-162,-785,60,-975,165,-996,-17,-982,-109,-876,-151,-720,59,-871,264,-931,181,-901,391,-809,175,-635,-41,-719,523,-845,195,-573,115,-858,372,-894,326,-756,481,-815,450,-723,427,-922,467,-865,474,-932,383,-706,128,-635,406,-736,452,-498,561,-624,159,-753,206,-746,342,-714,574,-746,305,-931,-694,-447,-734,-216,-719,150,-510,-277,-833,44,-618,-503,-851,-265,-948,-465,-824,-199,-543,-350,-736,-71,-1003,-294,-959,-329,-774,12,-702,-39,-961,-179,-999,-85,-848,-514,-957,-297,-635,-704,-824,-550,-441,-354,-1079,-493,-996,-482,-962,-247,-683,-671,-1030,-382,-641,-268,-588,-475,-697,-496,-734,-459,-773,-468,-833,-652,-813,-243,-881,-387,-926,-400,-939,-671,-873,-727,-991,-596,-895,-334,-883,-478,-889,-579,-685,-775,-767,-665,-842,-607,-587,-631,-562,-672,-835,-699,-1010,-413,-777,-404,-830,-431,-734,-701,-656,-605,-689,-584,-790,-728,-560,-301,-904,-649,-753,-621,-801,-592,-884,-542,-794,-315,-605,-423,-612,-238,-614,-158,-842,-147,-381,-412,-502,-620,-700,-140,-717,-264,-556,-547,-906,-262,-525,-422,-533,-128,-621,-346,-773,-202,-831,-80,-858,-303,-487,-405,-779,-136,-636,-394,-736,-513,-511,-475,-763,-349,-715,-339,-643,-537,-742,-283,-905,-186,782,132,1109,129,1099,84,901,-82,985,154,846,175,1056,182,1113,-6,964,19,837,-91,1195,168,962,-121,1188,-3,1046,69,1013,215,1117,-104,1105,337,944,340,954,-161,909,156,1173,50,456,21,843,-52,640,-25,648,110,569,-58,685,39,576,-123,689,-36,678,-259,727,-165,906,-272,632,-229,524,-66,772,-137,829,-174,602,3,1024,-192,760,-1,876,-331,662,-157,734,-325,617,89,660,-112,880,206,783,-47,1018,-120,1077,-100,840,-295,546,-220,932,-213,718,273,748,186,1008,344,834,-216,1122,285,797,342,830,263,1007,108,946,210,908,112,982,-10,1035,35,1032,268,916,286,700,155,953,453,792,103,899,432,1065,327,948,274,968,60,1141,196,905,330,837,54,936,-25,917,38,838,343,-180,-119,72,-276,33,-158,-118,-390,-68,-259,-132,-106,-147,-33,-26,-8,-72,-347,-190,-75,76,-79,132,-224,99,-127,-223,-29,-101,-47,-268,-92,23,-244,8,-314,5,-199,-62,-145,40,-45,143,-148,-105,97,181,-286,-537,124,-444,119,-271,238,-436,309,-88,35,-330,155,-553,73,-684,99,-293,-18,-607,-30,-598,186,-543,197,-555,326,-32,66,-446,188,-515,220,-444,242,-637,174,-700,209,-520,277,-207,132,-423,50,-168,74,-193,243,-153,-210,-271,178,-260,-197,-317,-77,-329,230,-32,-113,14,-15,-266,136,-447,-37,-107,157,-333,61,-252,-275,-87,-192,-244,11,-91,-85,-119,3,-333,4,-263,75,-204,-169,-311,-152,-394,88,-134,179,-457,-91,-407,-148,-193,21,-322,-302,-562,26,-253,-358,-272,-153,-375,-224,-414,-204,-173,154,-462,-2,-547,-73,-375,-2,-187,-266".split(",");
+  nodes.forEach((n, i) => { n.x = +AT[i * 2]; n.y = +AT[i * 2 + 1]; });
   const box = nodes.reduce((b, n) => ({ x0: Math.min(b.x0, n.x), x1: Math.max(b.x1, n.x), y0: Math.min(b.y0, n.y), y1: Math.max(b.y1, n.y) }), { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 });
   // The ids above only tell the nodes apart. What is shown is deliberately general.
   const FIXED = new Set(["CORE", "peripheral"]);
@@ -455,6 +433,8 @@ const BENCH = {
 
   const canvas = document.getElementById("map");
   const ctx = canvas.getContext("2d");
+  // The web itself never changes, so it is drawn once per size and reused every frame.
+  const web = document.createElement("canvas");
   let W = 0, H = 0, stage = { x: 0, y: 0, w: 1, h: 1 }, scale = 1, fit = 1, hovered = null;
 
   function resize() {
@@ -464,16 +444,32 @@ const BENCH = {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // Wide screens: the map takes the right side, beside the words. Narrow: the top, above them.
     stage = W > 760
-      ? { x: W * 0.47, y: H * 0.14, w: W * 0.48, h: H * 0.72 }
+      ? { x: W * 0.47, y: H * 0.09, w: W * 0.51, h: H * 0.84 }
       : { x: W * 0.06, y: 84, w: W * 0.88, h: Math.max(220, innerHeight * 0.56 - 100) };
     fit = Math.min(stage.w / (box.x1 - box.x0), stage.h / (box.y1 - box.y0));
     scale = Math.max(0.8, Math.min(1.2, stage.w / 640));
+    web.width = canvas.width; web.height = canvas.height;
+    const w = web.getContext("2d");
+    w.setTransform(dpr, 0, 0, dpr, 0, 0);
+    w.lineCap = "round";
+    const lines = (pairs) => {
+      w.beginPath();
+      for (const [from, to] of pairs) { const a = px(byId[from]), b = px(byId[to]); w.moveTo(a.x, a.y); w.lineTo(b.x, b.y); }
+      w.stroke();
+    };
+    // Dotted and faint: the links between memories. Solid: each folder's lines to what is inside it.
+    w.strokeStyle = rgba(LINK, 0.24); w.lineWidth = 0.45; w.setLineDash([1, 2.6]); lines(references);
+    w.strokeStyle = rgba(LINK, 0.4); w.lineWidth = 0.55; w.setLineDash([]); lines(tree);
+    w.fillStyle = "rgb(118,118,136)";
+    w.beginPath();
+    for (const n of nodes) { const p = px(n), r = radius(n); w.moveTo(p.x + r, p.y); w.arc(p.x, p.y, r, 0, Math.PI * 2); }
+    w.fill();
   }
   const px = (n) => ({
     x: stage.x + stage.w / 2 + (n.x - (box.x0 + box.x1) / 2) * fit,
     y: stage.y + stage.h / 2 + (n.y - (box.y0 + box.y1) / 2) * fit,
   });
-  const radius = (n) => ({ core: 4.2, top: 3.2, folder: 2.8, sub: 2.4, memory: 1.6 })[n.kind] * scale;
+  const radius = (n) => ({ core: 4.2, top: 3.2, folder: 2.6, sub: 2.1, memory: 1.15 })[n.kind] * scale;
 
   // A memory glows when read, holds, then fades: the same behaviour as the real map, a little quicker.
   const HOLD = 3200, FADE = 2600;
@@ -489,11 +485,7 @@ const BENCH = {
     ctx.clearRect(0, 0, W, H);
     ctx.lineCap = "round";
 
-    // Every link in one stroke: fine lines that add up to the web.
-    ctx.strokeStyle = rgba(LINK, 0.24); ctx.lineWidth = 0.5;
-    ctx.beginPath();
-    for (const [from, to] of references) { const a = px(byId[from]), b = px(byId[to]); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
-    ctx.stroke();
+    ctx.drawImage(web, 0, 0, W, H);
     // The steps the light has just taken.
     for (const [key, at] of travelled) {
       const g = glow(at, now);
@@ -505,11 +497,6 @@ const BENCH = {
     }
 
     const latest = reading;
-    ctx.fillStyle = "rgb(118,118,136)";
-    ctx.beginPath();
-    for (const n of nodes) { if (glow(n.at, now) > 0 || hovered === n) continue; const p = px(n), r = radius(n); ctx.moveTo(p.x + r, p.y); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); }
-    ctx.fill();
-
     for (const n of nodes) {
       const g = glow(n.at, now), hot = hovered === n;
       if (g <= 0 && !hot && !FIXED.has(n.id)) continue;
@@ -537,7 +524,8 @@ const BENCH = {
       ctx.fillStyle = g > 0 ? rgba([255, 220, 168], a) : rgba([200, 198, 210], a);
       ctx.font = `600 ${Math.round(11 * scale)}px "Hanken Grotesk", system-ui, sans-serif`;
       // peripheral sits next to core, so its name goes above and core's below.
-      const above = n.id === "peripheral" && px(byId.CORE).y > p.y;
+      const coreBelow = px(byId.CORE).y > px(byId.peripheral).y;
+      const above = n.id === "peripheral" ? coreBelow : n.id === "CORE" && !coreBelow;
       ctx.textAlign = "center"; ctx.textBaseline = above ? "bottom" : "top";
       ctx.fillText(labelOf(n), p.x, above ? p.y - r - 4 : p.y + r + 4);
     }
