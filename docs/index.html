@@ -59,7 +59,7 @@
   .brand span { font: 400 1.6rem/1 var(--serif); letter-spacing: 0.005em; }
   .bar nav { display: flex; gap: 1.6rem; font-size: 0.95rem; color: var(--muted); }
   .bar nav a { text-decoration: none; }
-  .bar nav a:hover { color: var(--text); }
+  .bar nav a:hover, .bar nav a[aria-current] { color: var(--text); }
 
   /* --------------------------------------------------------------- hero */
   .hero { position: relative; min-height: 100svh; display: flex; align-items: flex-end; overflow: hidden; }
@@ -208,11 +208,11 @@
       <span>firefly</span>
       <small class="version" data-version title="The current version of firefly">v0.5.6</small>
     </a>
-    <nav aria-label="On this page">
-      <a href="#how">How it works</a>
-      <a href="#benchmarks">Benchmarks</a>
+    <nav aria-label="Site">
+      <a href="./" aria-current="page">Home</a>
       <a href="#install">Install</a>
       <a href="documentation.html">Documentation</a>
+      <a href="benchmarking.html">Benchmarking</a>
       <a href="changelog.html">Change log</a>
       <a class="keep" href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
     </nav>
