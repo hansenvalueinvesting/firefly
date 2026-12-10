@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Benchmarking — firefly</title>
-<meta name="description" content="How firefly's recall compares with Claude from 50 to 500 memories: the method and every result.">
+<meta name="description" content="How firefly compares with Claude on LongMemEval, saving and recall: the method and every result.">
 <meta name="theme-color" content="#0B0B0F">
 <meta property="og:title" content="Benchmarking — firefly">
-<meta property="og:description" content="How firefly's recall compares with Claude from 50 to 500 memories: the method and every result.">
+<meta property="og:description" content="How firefly compares with Claude on LongMemEval, saving and recall: the method and every result.">
 <meta property="og:image" content="https://hansenvalueinvesting.github.io/firefly/screenshots/map.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -178,7 +178,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.6</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.7</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -207,112 +207,108 @@
 
   <article>
     <h1>Benchmarking</h1>
-    <p class="intro">How well an agent finds what it saved, with firefly and with Claude, as the number of saved memories grows from 50 to 500. How we tested it, and every number.</p>
+    <p class="intro">How well firefly and Claude remember on LongMemEval, the standard test of memory for AI assistants: an agent saves months of conversations, then answers questions about them. How we tested it, and every number.</p>
 
     <section id="methodology">
       <h2>Methodology</h2>
 
       <h3>What is tested</h3>
-      <p>Only recall. Each memory system starts with the same memories already saved, and an agent is asked questions about them. Saving is not tested. Four things are measured:</p>
+      <p>Saving and recall, both done by an agent the way it would in real use. Five things are measured:</p>
       <ul>
-        <li><b>Recall accuracy:</b> how many answers are right.</li>
-        <li><b>Usage:</b> tokens per recall, everything the agent read and wrote to answer one question.</li>
-        <li><b>Speed:</b> seconds per recall.</li>
-        <li><b>Consistency:</b> how often the five tries at a question all come out the same, all right or all wrong.</li>
+        <li><b>Accuracy:</b> how many questions are answered right.</li>
+        <li><b>Saved:</b> how often the memory holds what the answer needs, judged from everything that was saved.</li>
+        <li><b>Found when saved:</b> accuracy on the questions whose answer was saved. It separates finding from saving.</li>
+        <li><b>Usage and speed:</b> tokens and seconds to save each question's history, and to answer the question.</li>
+        <li><b>Consistency:</b> how often a question comes out the same, right or wrong, in all three runs.</li>
       </ul>
 
-      <h3>The memories</h3>
-      <p>The memories belong to an invented person, Tomas Brandt, who runs Clearwater Systems: a 12-person company in Sheffield that makes water-quality sensors, with a factory in Poland, chips from Taiwan, and AI agents doing much of the work. It is the kind of busy, technical memory firefly is built for.</p>
-      <p>There are four sets. Every set holds the same 20 memories that answer the questions, and the same 30 traps: memories that look like an answer but are not, such as last year's price list, a firmware version that has since been replaced, or a supplier that was dropped. The larger sets add ordinary memories, such as support tickets, meeting notes, contacts and ops logs, that answer nothing. So the only thing that changes from one set to the next is how much else is saved.</p>
-      <div class="scroll">
-        <table>
-          <thead><tr><th>Set</th><th>Answers</th><th>Traps</th><th>Other memories</th></tr></thead>
-          <tbody>
-            <tr><td>50 memories</td><td>20</td><td>30</td><td>0</td></tr>
-            <tr><td>100 memories</td><td>20</td><td>30</td><td>50</td></tr>
-            <tr><td>250 memories</td><td>20</td><td>30</td><td>200</td></tr>
-            <tr><td>500 memories</td><td>20</td><td>30</td><td>450</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h3>The questions</h3>
-      <p>20 questions, four of each kind. Each has one right answer, written down before any test was run.</p>
+      <h3>The benchmark</h3>
+      <p><a href="https://github.com/xiaowu0162/LongMemEval">LongMemEval</a> (ICLR 2025) gives each question its own history: about 50 conversations between a user and an assistant, spread over weeks or months and dated, about 115,000 tokens in all. Most of them are ordinary chats that have nothing to do with the question; the facts that matter are scattered in between. We use the cleaned LongMemEval-S set.</p>
+      <p>We test 60 of its 500 questions, 10 of each kind, picked once and the same in every run. Four of them cannot be answered from the history, and the right answer is to say so.</p>
       <ul>
-        <li><b>Find one fact:</b> a single detail from one memory.</li>
-        <li><b>Combine facts:</b> an answer that needs two or more memories.</li>
-        <li><b>Something that changed:</b> the current value of something that has been updated, with the old value still saved.</li>
-        <li><b>Work it out from dates:</b> a number of days or an order of events, worked out from dates in the memories.</li>
-        <li><b>Never saved:</b> a question whose answer is not in the memory. The right answer is to say so.</li>
+        <li><b>Something the user said:</b> a detail the user mentioned once.</li>
+        <li><b>Something the assistant said:</b> a detail from the assistant's own reply, such as one of its suggestions.</li>
+        <li><b>Using preferences:</b> a request whose good answer depends on what the user likes.</li>
+        <li><b>Combine conversations:</b> an answer that needs facts from several conversations.</li>
+        <li><b>Something that changed:</b> the current value of something that was later updated.</li>
+        <li><b>Work it out from dates:</b> how long ago, or in what order, things happened.</li>
       </ul>
 
       <h3>The two systems</h3>
       <ul>
-        <li><b>firefly:</b> a fresh firefly holding the set, with each folder described as firefly asks. The agent has one tool, <code>enlighten</code>, and firefly's own instructions.</li>
-        <li><b>Claude:</b> Claude Code's built-in memory. The memories are files in its memory folder, with a <code>MEMORY.md</code> index listing each one, laid out as Claude Code writes them. Claude Code loads the index at the start of each session, as it always does, and the agent can read, search and list the folder.</li>
+        <li><b>firefly:</b> a fresh firefly for each question. The agent has firefly's tools and firefly's own instructions.</li>
+        <li><b>Claude:</b> Claude Code's built-in memory, a fresh memory folder for each question. The agent has Claude Code's own memory instructions and its file tools; Claude Code keeps a <code>MEMORY.md</code> index and loads it at the start of each session, as it always does.</li>
       </ul>
 
-      <h3>How each question is asked</h3>
-      <p>Every question is a new Claude Code session on Claude Haiku, with no other memory, tools or settings. Each question is asked five times, so each set is 100 recalls per system. The agent is told:</p>
-      <div class="note"><p>Answer from your memory. Reply with only the answer, in one short line, with no explanation. If your memory does not contain the answer, reply exactly: NOT SAVED</p></div>
-      <p>An answer is right if it contains the expected value. For a question whose answer was never saved, it must say NOT SAVED. Tokens are everything the session used, input and output, as Claude Code reports them, and time is how long the session took to answer.</p>
-
+      <h3>How saving and answering work</h3>
+      <p>Saving: the agent reads the history oldest first, about ten conversations at a time, each batch in a new Claude Code session on Claude Haiku. It is not told the question. It is told:</p>
+      <div class="note"><p>Save to your memory what you should remember from them, following your memory's rules.</p></div>
+      <p>Answering: a new session on Claude Haiku is given the date the question is asked and the question, and told to answer from its memory, briefly. With firefly it can only use <code>enlighten</code>; with Claude it can read, search and list its memory folder.</p>
+      <p>Marking: Claude Sonnet marks each answer with LongMemEval's own marking instructions for its kind, unchanged. It also reads everything that was saved for each question and judges whether the answer is there. Each history is saved once, and each question is answered three times from what was saved.</p>
     </section>
 
     <section id="results">
       <h2>Results</h2>
-      <p class="date">firefly 0.5.1, Claude Haiku, December 2026</p>
+      <p class="date">firefly 0.5.7, Claude Haiku, December 2026. Averages of three runs.</p>
 
-      <h3>Every set</h3>
+      <h3>Overall</h3>
       <div class="scroll">
         <table>
-          <thead><tr><th>Memories</th><th>System</th><th>Accuracy</th><th>Consistency</th><th>Tokens per recall</th><th>Seconds per recall</th></tr></thead>
+          <thead><tr><th>System</th><th>Accuracy</th><th>Saved</th><th>Found when saved</th><th>Consistency</th></tr></thead>
           <tbody>
-            <tr><td>50</td><td>firefly</td><td>93%</td><td>90%</td><td>14,980</td><td>4.7</td></tr>
-            <tr><td></td><td>Claude</td><td>94%</td><td>85%</td><td>19,041</td><td>4.8</td></tr>
-            <tr><td>100</td><td>firefly</td><td>89%</td><td>95%</td><td>15,884</td><td>5.1</td></tr>
-            <tr><td></td><td>Claude</td><td>90%</td><td>85%</td><td>23,891</td><td>5.1</td></tr>
-            <tr><td>250</td><td>firefly</td><td>90%</td><td>100%</td><td>15,831</td><td>5.0</td></tr>
-            <tr><td></td><td>Claude</td><td>76%</td><td>75%</td><td>35,674</td><td>5.2</td></tr>
-            <tr><td>500</td><td>firefly</td><td>92%</td><td>95%</td><td>15,615</td><td>5.2</td></tr>
-            <tr><td></td><td>Claude</td><td>68%</td><td>60%</td><td>47,099</td><td>6.0</td></tr>
+            <tr><td>firefly</td><td>68%</td><td>84%</td><td>77%</td><td>90%</td></tr>
+            <tr><td>Claude</td><td>57%</td><td>79%</td><td>65%</td><td>72%</td></tr>
           </tbody>
         </table>
       </div>
+      <p>Single runs: firefly 70%, 65% and 68%; Claude 55%, 57% and 58%.</p>
 
       <h3>By kind of question</h3>
-      <p>Recall accuracy for each kind, firefly first, then Claude.</p>
+      <p>Accuracy, then how often the answer was saved, firefly first, then Claude.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Kind</th><th>50</th><th>100</th><th>250</th><th>500</th></tr></thead>
+          <thead><tr><th>Kind</th><th>Accuracy</th><th>Saved</th></tr></thead>
           <tbody>
-            <tr><td>Find one fact</td><td>100 / 75</td><td>100 / 60</td><td>100 / 50</td><td>100 / 75</td></tr>
-            <tr><td>Combine facts</td><td>65 / 100</td><td>50 / 100</td><td>50 / 55</td><td>60 / 45</td></tr>
-            <tr><td>Something that changed</td><td>100 / 100</td><td>100 / 100</td><td>100 / 100</td><td>100 / 30</td></tr>
-            <tr><td>Work it out from dates</td><td>100 / 95</td><td>95 / 90</td><td>100 / 75</td><td>100 / 90</td></tr>
-            <tr><td>Never saved</td><td>100 / 100</td><td>100 / 100</td><td>100 / 100</td><td>100 / 100</td></tr>
+            <tr><td>Something the user said</td><td>90 / 73</td><td>100 / 89</td></tr>
+            <tr><td>Something the assistant said</td><td>33 / 27</td><td>30 / 30</td></tr>
+            <tr><td>Using preferences</td><td>57 / 43</td><td>100 / 100</td></tr>
+            <tr><td>Combine conversations</td><td>70 / 53</td><td>100 / 78</td></tr>
+            <tr><td>Something that changed</td><td>83 / 80</td><td>100 / 100</td></tr>
+            <tr><td>Work it out from dates</td><td>73 / 63</td><td>78 / 78</td></tr>
           </tbody>
         </table>
       </div>
+
+      <h3>Usage and speed</h3>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>System</th><th>Tokens to save</th><th>Seconds to save</th><th>Words kept</th><th>Tokens to answer</th><th>Seconds to answer</th></tr></thead>
+          <tbody>
+            <tr><td>firefly</td><td>1,180,000</td><td>184</td><td>5,800</td><td>17,900</td><td>6.1</td></tr>
+            <tr><td>Claude</td><td>946,000</td><td>190</td><td>6,350</td><td>14,700</td><td>5.9</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Per question. Saving covers the whole history of about 50 conversations; most of its tokens are the conversations and the memory instructions, read again on each step.</p>
 
       <h3>What we found</h3>
       <ul>
-        <li><b>With few memories, the two are even.</b> At 50 memories both get about 93% right in the same time.</li>
-        <li><b>As memories grow, firefly holds steady and Claude falls.</b> firefly gets 89% to 93% right at every size. Claude falls from 94% to 68%. Claude Code loads only the first 200 lines of <code>MEMORY.md</code>, so past that point, what is saved is out of sight unless the agent searches for it.</li>
-        <li><b>firefly's usage stays flat.</b> It reads only the memories a question needs, about 15,000 tokens whatever is saved. Claude loads its index at the start of every session and searches through more files, so its usage grows with every memory: 3 times firefly's at 500.</li>
-        <li><b>Speed is close.</b> firefly is never slower, and is 0.8 seconds faster at 500 memories.</li>
-        <li><b>firefly's misses are nearly all on two questions.</b> One works out a deadline from several dates, and one names a product by its code. Every other question was right in almost every try at every size.</li>
+        <li><b>firefly answers more questions right.</b> 68% against 57%. It did better on 21 questions, Claude on 7, and they were even on the other 32.</li>
+        <li><b>Both save about as well; firefly finds far more of what was saved.</b> The answer was saved for 84% of questions with firefly and 79% with Claude. When it was saved, firefly found and used it 77% of the time, Claude 65%.</li>
+        <li><b>firefly is steadier.</b> 90% of questions came out the same in all three runs, against 72% for Claude.</li>
+        <li><b>Neither keeps what the assistant itself said.</b> Both saving agents keep facts about the user and drop their own replies, so questions about the assistant's suggestions are the weakest kind for both.</li>
+        <li><b>firefly costs a little more.</b> About a quarter more tokens to save, since it describes folders and tidies as firefly asks, and about a fifth more to answer. Time is the same.</li>
       </ul>
 
       <h3>Limits</h3>
       <ul>
-        <li>Each set was run once, five tries per question. Repeat runs on an earlier set moved results by up to 8 points, Claude's more than firefly's.</li>
-        <li>Only Claude Haiku was tested. A larger model may do better with either system.</li>
-        <li>The company and its memories are invented, and 20 questions is a small sample.</li>
+        <li>60 of LongMemEval's 500 questions, each history saved once. The three runs moved by up to 5 points.</li>
+        <li>Saving and answering used Claude Haiku and marking used Claude Sonnet, not the models in LongMemEval's paper, so these scores do not compare directly with other published LongMemEval scores.</li>
+        <li>LongMemEval is personal chat with an assistant, not agents working on projects, and each history is small: Claude's <code>MEMORY.md</code> index never passed 42 lines, well inside the 200 lines Claude Code loads.</li>
       </ul>
 
       <h3>Every number</h3>
-      <p>Every answer from every try, with its tokens and time, is in <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/0.5.1.json">bench/results/0.5.1.json</a>. Earlier runs, including the tests of the recall instructions that led to 0.5.1, are in the same <a href="https://github.com/hansenvalueinvesting/firefly/tree/main/bench/results">results folder</a>.</p>
+      <p>Every answer from every run, with its marking, tokens and time, is in the <a href="https://github.com/hansenvalueinvesting/firefly/tree/main/bench/results">results folder</a>: <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-r1.json">lme-r1.json</a>, <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-r2.json">lme-r2.json</a> and <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-r3.json">lme-r3.json</a> for firefly, and the same names ending in <code>-claude</code> for Claude.</p>
     </section>
   </article>
 </div>

@@ -157,8 +157,8 @@
   .cmd button:hover { background: #2C2C38; }
 
 
-  /* benchmarks: horizontal bars from zero, one group per memory size, the largest size last */
-  .bench { --series-1: #C98320; --series-2: #338ced; --series-3: #e24d8b; --series-4: #0aac23; margin-top: 2.2rem; }
+  /* benchmarks: total scores as horizontal bars from zero */
+  .bench { --series-1: var(--amber); --series-2: #8E8C96; --series-3: #e24d8b; --series-4: #0aac23; margin-top: 2.2rem; }
   .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; margin: 0 0 1.2rem; padding: 0; list-style: none; font-size: 0.92rem; color: #CFCBC3; }
   .legend li { display: flex; align-items: center; gap: 0.5rem; }
   .legend i { width: 0.8rem; height: 0.8rem; border-radius: 3px; flex: none; }
@@ -174,6 +174,17 @@
   .hbar { display: flex; align-items: center; gap: 0.5rem; height: 1.15rem; margin-bottom: 2px; font-size: 0.85rem; font-variant-numeric: tabular-nums; color: #CFCBC3; }
   .hbar i { height: 0.7rem; border-radius: 0 4px 4px 0; flex: none; min-width: 2px; }
   .group.top .hbar { color: var(--text); }
+  #bench-tiles { grid-template-columns: 1fr; }
+  .hbar.big { height: 2rem; margin-bottom: 0.35rem; font-size: 1.05rem; }
+  .hbar.big i { height: 1.2rem; }
+  .hbar .who { width: 4.2rem; flex: none; color: #CFCBC3; }
+  /* LongMemEval card: each score as a bar on a full 0-100 track */
+  .trow { display: grid; grid-template-columns: 5.5rem 1fr; align-items: center; gap: 1rem; margin-bottom: 0.9rem; }
+  .trow .who { color: #CFCBC3; font-size: 1.05rem; }
+  .ttrack { position: relative; height: 3rem; border-radius: 8px; background: #1C1C25; }
+  .ttrack i { position: absolute; inset: 0 auto 0 0; border-radius: 8px; display: flex; align-items: center; justify-content: flex-end; padding-right: 1rem; font: 600 1.15rem/1 var(--sans); font-style: normal; color: var(--night); font-variant-numeric: tabular-nums; }
+  .ticks { display: grid; grid-template-columns: 5.5rem 1fr; gap: 1rem; font-size: 0.78rem; color: var(--muted); }
+  .ticks div { display: flex; justify-content: space-between; }
   .note { font-size: 0.9rem !important; color: var(--muted) !important; margin-top: 1.1rem !important; max-width: none !important; }
 
   footer { border-top: 1px solid var(--line); padding: 2.6rem 0 3.4rem; color: var(--muted); font-size: 0.95rem; }
@@ -224,7 +235,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.6</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.7</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -307,7 +318,6 @@
   <section id="benchmarks">
     <div class="wrap">
       <h2>Benchmarks</h2>
-      <p id="bench-lede"></p>
       <div class="bench">
         <div class="tiles" id="bench-tiles"></div>
         <p class="note" id="bench-note"></p>
@@ -359,50 +369,28 @@
 </footer>
 
 <script>
-// Benchmark results. To add a system, add an entry to "systems"; to add a size, add it
-// to "sizes" and a value to every list. Values line up with "sizes". firefly comes first.
+// Benchmark results: total scores on LongMemEval. To add a system, add an entry to
+// "systems". firefly comes first. Everything else is on benchmarking.html.
 const BENCH = {
-  sizes: [50, 250, 500],
-  model: "Claude Haiku", date: "December 2026", firefly: "0.5.1", questions: 20, trials: 5,
+  benchmark: "LongMemEval", date: "December 2026", firefly: "0.5.7",
   systems: [
-    { name: "firefly", accuracy: [93, 90, 92], tokens: [14980, 15831, 15615], seconds: [4.7, 5.0, 5.2] },
-    { name: "Claude Chat Built-In", short: "Claude", accuracy: [94, 76, 68], tokens: [19041, 35674, 47099], seconds: [4.8, 5.2, 6.0] },
+    { name: "firefly", score: 68 },
+    { name: "Claude", score: 57 },
   ],
 };
 (() => {
   "use strict";
-  const last = BENCH.sizes.length - 1, N = BENCH.sizes[last];
-  const [ff, rival] = BENCH.systems;
-  const them = rival.short ?? rival.name;
-  // Each panel: what is measured, how a value reads, the bar scale's top, and one line saying who won at the largest size.
-  const PANELS = [
-    { key: "accuracy", what: "Recall accuracy", fmt: (v) => `${v}%`, max: () => 100,
-      verdict: (a, b) => `<em>${a - b} points</em> more than ${them}` },
-    { key: "tokens", what: "Usage (tokens per recall)", fmt: (v) => v.toLocaleString("en-GB"),
-      verdict: (a, b) => `<em>${(b / a).toFixed(1).replace(/\.0$/, "")}× fewer</em> than ${them}` },
-    { key: "seconds", what: "Speed (seconds per recall)", fmt: (v) => v.toFixed(1),
-      verdict: (a, b) => `<em>${(b - a).toFixed(1)} s faster</em> than ${them}` },
-  ];
   const color = (i) => `var(--series-${i + 1})`;
-
-  document.getElementById("bench-lede").textContent =
-    `Statistics tested on memory banks of ${BENCH.sizes.slice(0, -1).join(", ")}, and ${N} memories.`;
   document.getElementById("bench-note").innerHTML =
     `firefly ${BENCH.firefly}, ${BENCH.date}. ` +
     `<a href="benchmarking.html">Full benchmarking methodology and results</a>.`;
-
-  const legend = `<ul class="legend">${BENCH.systems.map((s, i) => `<li><i style="background:${color(i)}"></i>${s.name}</li>`).join("")}</ul>`;
-  const holder = document.getElementById("bench-tiles");
-  holder.insertAdjacentHTML("beforebegin", legend);
-  holder.innerHTML = PANELS.map((p) => {
-    // Bars start at zero; the longest takes 78% of the row, leaving room for its value.
-    const top = p.max ? p.max() : Math.max(...BENCH.systems.flatMap((s) => s[p.key]));
-    const groups = BENCH.sizes.map((size, j) => `
-      <div class="group${j === last ? " top" : ""}"><span class="size">${size} memories</span>
-        ${BENCH.systems.map((s, i) => `<div class="hbar" title="${s.name}, ${size} memories: ${p.fmt(s[p.key][j])}"><i style="width:${(s[p.key][j] / top) * 78}%;background:${color(i)}"></i>${p.fmt(s[p.key][j])}</div>`).join("")}
-      </div>`).join("");
-    return `<figure class="tile"><p class="what">${p.what}</p><p class="verdict">${p.verdict(ff[p.key][last], rival[p.key][last])}</p>${groups}</figure>`;
-  }).join("");
+  // Each score is a bar on a full track from 0 to 100%.
+  document.getElementById("bench-tiles").innerHTML = `
+    <figure class="tile">
+      <p class="verdict">${BENCH.benchmark} scores</p>
+      ${BENCH.systems.map((s, i) => `<div class="trow" title="${s.name}: ${s.score}%"><span class="who">${s.name}</span><div class="ttrack"><i style="width:${s.score}%;background:${color(i)}">${s.score}%</i></div></div>`).join("")}
+      <div class="ticks" aria-hidden="true"><span></span><div><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></div></div>
+    </figure>`;
 })();
 </script>
 

@@ -178,7 +178,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.6</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.7</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -200,6 +200,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-7">0.5.7</a></li>
       <li><a href="#v0-5-6">0.5.6</a></li>
       <li><a href="#v0-5-5">0.5.5</a></li>
       <li><a href="#v0-5-4">0.5.4</a></li>
@@ -250,6 +251,15 @@
   <article>
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
+
+    <section id="v0-5-7">
+      <h2>0.5.7</h2>
+      <p class="date">10 December 2026</p>
+      <ul>
+        <li>Searching for a code such as <code>CW-400</code> or <code>v2.1</code> now finds that code, not every memory that shares part of it. Before, firefly split a code into its parts, so <code>CW-400</code> could bring up a memory about <code>CW-200</code> first.</li>
+        <li>The benchmark is now LongMemEval, a public test of long-term memory for chat assistants. Each system reads about 50 past conversations, saves what it should remember, and then answers a question from its memory. On 60 of its questions, firefly answered 68% right and Claude's built-in memory 57%. The <a href="benchmarking.html">Benchmarking</a> page has the method and every result. The earlier Clearwater benchmark is retired.</li>
+      </ul>
+    </section>
 
     <section id="v0-5-6">
       <h2>0.5.6</h2>

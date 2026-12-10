@@ -38,8 +38,21 @@ export function stem(word: string): string {
   return w;
 }
 
+/**
+ * A code such as "CW-400", "AQ-7" or "v3.3": parts joined by "-" or ".", at
+ * least one with a digit. Its parts are words too, but on their own "cw" and
+ * "400" also find "CW-200", so the whole code is kept as a word of its own.
+ */
+const CODE = /[\p{L}\p{N}]+(?:[-.][\p{L}\p{N}]+)+/gu;
+const isCode = (word: string) => /[-.]/.test(word);
+
+function codes(lower: string): string[] {
+  return (lower.match(CODE) ?? []).filter((code) => /\p{N}/u.test(code));
+}
+
 export function words(text: string): string[] {
-  return (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map(stem);
+  const lower = text.toLowerCase();
+  return [...(lower.match(/[\p{L}\p{N}]+/gu) ?? []).map(stem), ...codes(lower)];
 }
 
 const SNIPPET = 160;
@@ -76,7 +89,7 @@ function readDocs(root: string): Doc[] {
     const text = isFolderMemory(file)
       ? content.replace(/\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?\]\]/g, (_, _target: string, alias?: string) => alias ?? "")
       : content;
-    docs.push({ path: file, content, terms: words(`${file.replace(/\.md$/, "").replace(/[/_-]+/g, " ")}\n${text}`) });
+    docs.push({ path: file, content, terms: words(`${file.replace(/\.md$/, "").replace(/[/_]+/g, " ")}\n${text}`) });
   }
   return docs;
 }
@@ -90,20 +103,25 @@ const STOP = new Set(
   ).split(" "),
 );
 
-/** A word searched for matches the same word, or a longer one it starts ("deploy" finds "deployment"). */
-const fits = (term: string, wanted: string) => term === wanted || (wanted.length >= 4 && term.startsWith(wanted));
+/**
+ * A word searched for matches the same word, or a longer one it starts ("deploy"
+ * finds "deployment"). A code matches only itself: "CW-40" is not "CW-400".
+ */
+const fits = (term: string, wanted: string) =>
+  term === wanted || (wanted.length >= 4 && !isCode(wanted) && term.startsWith(wanted));
 
 /**
  * Rank memories by the words they share with the query (BM25). Every memory
  * that holds at least one of the words is returned, best first.
  */
 export function keywordSearch(root: string, query: unknown): { hits: SearchHit[]; unknown: string[]; asked: number } {
-  const typed = [...new Set(String(query ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])];
+  const lower = String(query ?? "").toLowerCase();
+  const typed = [...new Set([...(lower.match(/[\p{L}\p{N}]+/gu) ?? []), ...codes(lower)])];
   if (typed.length === 0) throw new MemoryInputError("Give at least one word to look for.");
   // "what is the wifi password" is about wifi and passwords, not about "what", "is" and "the".
   const meaningful = typed.filter((word) => word.length > 1 && !STOP.has(word));
   const raw = meaningful.length ? meaningful : typed;
-  const wanted = [...new Set(raw.map(stem))];
+  const wanted = [...new Set(raw.map((word) => (isCode(word) ? word : stem(word))))];
   const docs = readDocs(root);
   const k1 = 1.2;
   const b = 0.75;
@@ -150,7 +168,8 @@ export function keywordSearch(root: string, query: unknown): { hits: SearchHit[]
 
   scored.sort((x, y) => y.score - x.score || x.path.localeCompare(y.path));
   // Report the words as they were typed, not as they were stemmed.
-  const unknown = raw.filter((word) => !df.has(stem(word)));
+  // A code no memory has is not reported: its parts already are, if missing.
+  const unknown = raw.filter((word) => !isCode(word) && !df.has(stem(word)));
   return { hits: scored, unknown, asked: wanted.length };
 }
 

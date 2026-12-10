@@ -90,6 +90,17 @@ describe("search by words", () => {
     expect(keywordSearch(root, "emma").hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
     expect(keywordSearch(root, "partner").hits.map((h) => h.path)).toEqual(["peripheral/people/people.md"]);
   });
+
+  it("keeps a code such as CW-400 whole, so it does not find CW-200", () => {
+    // The CW-200 memory says "CW" and "sensor" more often, so by its parts alone it would win.
+    writeMemory(root, "peripheral/cw-200.md", "# CW-200\nThe CW sensor. CW sensor price is 95 pounds. CW 400 units sold.\n", "CW-200");
+    writeMemory(root, "peripheral/pilot.md", "# Pilot\nThe pilot uses the CW-400 sensor at 120 pounds.\n", "Pilot");
+    expect(keywordSearch(root, "CW-400 sensor").hits[0]!.path).toBe("peripheral/pilot.md");
+    expect(keywordSearch(root, "cw-200").hits[0]!.path).toBe("peripheral/cw-200.md");
+    // A code matches only itself, and one no memory has is not named as unknown.
+    expect(keywordSearch(root, "CW-40").hits.map((h) => h.path)).not.toContain("peripheral/notes.md");
+    expect(keywordSearch(root, "CW-999 sensor").unknown).toEqual(["999"]);
+  });
 });
 
 describe("search by meaning", () => {
