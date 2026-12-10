@@ -54,6 +54,7 @@
   .brand svg { overflow: visible; }
   .brand span { font: 400 1.6rem/1 var(--serif); letter-spacing: 0.005em; }
   .brand .version { align-self: flex-end; margin: 0 0 0.2rem -0.15rem; font-size: 0.72rem; letter-spacing: 0.03em; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .menu-btn { display: none; }
   .bar nav { display: flex; gap: 1.6rem; font-size: 0.95rem; color: var(--muted); }
   .bar nav a { text-decoration: none; }
   .bar nav a:hover, .bar nav a[aria-current] { color: var(--text); }
@@ -140,7 +141,24 @@
     .toc a { padding-left: 0; border-left: 0; }
   }
   @media (max-width: 47.5rem) {
-    .bar nav a:not(.keep) { display: none; }
+    /* On a phone the menu folds into a button that drops it down. */
+    .bar { position: relative; z-index: 5; }
+    .menu-btn {
+      display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-right: -0.7rem;
+      padding: 0; border: 0; background: none; color: var(--text); cursor: pointer;
+    }
+    .menu-btn line { transition: transform 0.2s ease, opacity 0.2s ease; transform-origin: 12px 12px; }
+    .bar.open .menu-btn line:nth-child(1) { transform: rotate(45deg) translateY(5px); }
+    .bar.open .menu-btn line:nth-child(2) { opacity: 0; }
+    .bar.open .menu-btn line:nth-child(3) { transform: rotate(-45deg) translateY(-5px); }
+    .bar nav {
+      display: none; position: absolute; top: calc(100% - 0.5rem); right: 0;
+      flex-direction: column; gap: 0; min-width: 12.5rem; padding: 0.45rem 0;
+      background: var(--raised); border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55); font-size: 1rem;
+    }
+    .bar.open nav { display: flex; }
+    .bar nav a { padding: 0.7rem 1.2rem; }
     td:first-child { white-space: normal; }
   }
 </style>
@@ -162,13 +180,18 @@
       <span>firefly</span>
       <small class="version" data-version title="The current version of firefly">v0.5.6</small>
     </a>
-    <nav aria-label="Site">
+    <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+        <line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>
+      </svg>
+    </button>
+    <nav id="site-nav" aria-label="Site">
       <a href="./">Home</a>
       <a href="./#install">Install</a>
       <a href="documentation.html">Documentation</a>
       <a href="benchmarking.html">Benchmarking</a>
       <a href="changelog.html" aria-current="page">Change log</a>
-      <a class="keep" href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
+      <a href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
     </nav>
   </div>
 </div>
@@ -690,6 +713,16 @@
   addEventListener("scroll", mark, { passive: true });
   addEventListener("resize", mark);
   mark();
+})();
+</script>
+<script>
+// ---- the menu button on a phone
+(() => {
+  const bar = document.querySelector(".bar"), button = bar.querySelector(".menu-btn");
+  const set = (open) => { bar.classList.toggle("open", open); button.setAttribute("aria-expanded", String(open)); };
+  button.addEventListener("click", () => set(!bar.classList.contains("open")));
+  document.addEventListener("click", (event) => { if (!bar.contains(event.target) || event.target.closest("nav a")) set(false); });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") set(false); });
 })();
 </script>
 </body>
