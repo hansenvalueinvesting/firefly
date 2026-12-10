@@ -365,8 +365,8 @@ const BENCH = {
   document.getElementById("bench-lede").textContent =
     `Statistics tested on memory banks of ${BENCH.sizes.slice(0, -1).join(", ")}, and ${N} memories.`;
   document.getElementById("bench-note").innerHTML =
-    `firefly ${BENCH.firefly}, ${BENCH.model}, ${BENCH.date}. ` +
-    `<a href="benchmarking.html">How we test, and every number</a>.`;
+    `firefly ${BENCH.firefly}, ${BENCH.date}. ` +
+    `<a href="benchmarking.html">Full benchmarking methodology and results</a>.`;
 
   const legend = `<ul class="legend">${BENCH.systems.map((s, i) => `<li><i style="background:${color(i)}"></i>${s.name}</li>`).join("")}</ul>`;
   const holder = document.getElementById("bench-tiles");
