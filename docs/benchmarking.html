@@ -26,11 +26,10 @@
     --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
     --sans: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
     --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-    --bar: 4.6rem;
   }
 
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; scroll-padding-top: calc(var(--bar) + 1rem); }
+  html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
   body {
@@ -49,8 +48,8 @@
   .wrap { width: min(68rem, 100% - 3rem); margin-inline: auto; }
 
   /* ------------------------------------------------------------ top bar */
-  .top { position: sticky; top: 0; z-index: 3; background: rgba(11, 11, 15, 0.88); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-  .bar { display: flex; align-items: center; justify-content: space-between; height: var(--bar); }
+  /* The same bar as the home page: it scrolls away with the page. */
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 1.4rem 0; }
   .brand { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; }
   .brand svg { overflow: visible; }
   .brand span { font: 400 1.6rem/1 var(--serif); letter-spacing: 0.005em; }
@@ -62,7 +61,7 @@
   /* ------------------------------------------------------------- layout */
   .page { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); gap: 0 4rem; align-items: start; padding: 3.6rem 0 6rem; }
 
-  .toc { position: sticky; top: calc(var(--bar) + 2rem); max-height: calc(100vh - var(--bar) - 3rem); overflow-y: auto; font-size: 0.93rem; }
+  .toc { position: sticky; top: 2rem; max-height: calc(100vh - 4rem); overflow-y: auto; font-size: 0.93rem; }
   .toc p { margin: 0 0 0.7rem; font-size: 0.75rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
   .toc ol { margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--line); }
   .toc a { display: block; padding: 0.3rem 0 0.3rem 0.95rem; margin-left: -1px; border-left: 1px solid transparent; color: var(--muted); text-decoration: none; }
@@ -142,7 +141,6 @@
   }
   @media (max-width: 47.5rem) {
     .bar nav a:not(.keep) { display: none; }
-    .bar nav { gap: 1rem; font-size: 0.88rem; white-space: nowrap; }
     td:first-child { white-space: normal; }
   }
 </style>
@@ -167,10 +165,10 @@
     <nav aria-label="Site">
       <a href="./">Home</a>
       <a href="./#install">Install</a>
-      <a class="keep" href="documentation.html">Documentation</a>
+      <a href="documentation.html">Documentation</a>
       <a href="benchmarking.html" aria-current="page">Benchmarking</a>
-      <a class="keep" href="changelog.html">Change log</a>
-      <a href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
+      <a href="changelog.html">Change log</a>
+      <a class="keep" href="https://github.com/hansenvalueinvesting/firefly">GitHub</a>
     </nav>
   </div>
 </div>
