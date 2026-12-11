@@ -12,7 +12,7 @@
 // on a new version without saving again. Every step resumes where it stopped.
 //
 //   node bench/longmemeval.mjs [--save-label s1] [--label r1] [--per-type 10]
-//                              [--concurrency 4] [--model claude-haiku-5-5]
+//                              [--concurrency 4] [--model claude-opus-5-5]
 //                              [--judge claude-sonnet-5-5] [--steps save,recall,grade]
 //                              [--questions id1,id2] [--system firefly|claude]
 //
@@ -32,7 +32,7 @@ const { values: opt } = parseArgs({
     label: { type: "string" },
     "per-type": { type: "string", default: "10" },
     concurrency: { type: "string", default: "4" },
-    model: { type: "string", default: "claude-haiku-5-5" },
+    model: { type: "string", default: "claude-opus-5-5" },
     judge: { type: "string", default: "claude-sonnet-5-5" },
     steps: { type: "string", default: "save,recall,grade" },
     questions: { type: "string" },
@@ -130,6 +130,10 @@ const mcpFor = (name) => JSON.stringify({ mcpServers: { firefly: { type: "http",
 const ALL_TOOLS = ["enlighten", "write", "modify", "delete", "move", "review", "rewind"].map((t) => `mcp__firefly__${t}`);
 
 // ------------------------------------------------------------------ one Claude Code run
+// Thrown when the account's usage limit is reached: the run stops, and nothing is
+// recorded, so the step resumes cleanly once the limit resets.
+class LimitError extends Error {}
+
 function claude({ prompt, model, mcp, tools = [], memoryDir, timeoutMs = 20 * 60_000 }) {
   const cwd = path.join(saveDir, "cwd");
   fs.mkdirSync(cwd, { recursive: true });
@@ -145,7 +149,7 @@ function claude({ prompt, model, mcp, tools = [], memoryDir, timeoutMs = 20 * 60
       "--add-dir", memoryDir, "--settings", JSON.stringify({ autoMemoryEnabled: true, autoMemoryDirectory: memoryDir }));
     delete env.CLAUDE_CODE_DISABLE_AUTO_MEMORY;
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const started = Date.now();
     const child = spawn("claude", args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
     const timer = setTimeout(() => child.kill("SIGTERM"), timeoutMs);
@@ -159,6 +163,8 @@ function claude({ prompt, model, mcp, tools = [], memoryDir, timeoutMs = 20 * 60
       try {
         const j = JSON.parse(out);
         const u = j.usage ?? {};
+        // Out of usage: claude -p still exits cleanly, with the limit notice as its result.
+        if (/hit your .*limit/i.test(String(j.result ?? ""))) throw new LimitError(String(j.result));
         resolve({
           text: String(j.result ?? "").trim(),
           error: j.is_error ? j.subtype || "error" : undefined,
@@ -167,7 +173,8 @@ function claude({ prompt, model, mcp, tools = [], memoryDir, timeoutMs = 20 * 60
           turns: j.num_turns,
           ms,
         });
-      } catch {
+      } catch (e) {
+        if (e instanceof LimitError) return reject(e);
         resolve({ text: "", error: `no result: ${(err || out).slice(0, 300)}`, tokens: 0, cost_usd: 0, ms });
       }
     });
@@ -222,13 +229,16 @@ async function saveOne(q, existing) {
     : { memoryDir: claudeMemory(q), tools: ["Read", "Write", "Edit", "Glob", "Grep"] };
   const state = readState(q);
   const batches = batchesOf(q);
+  // Batches that failed are run again: they are always the last ones saved.
+  const failed = state.batches.findIndex((b) => b.error);
+  if (failed >= 0) state.batches.length = failed;
   for (let b = state.batches.length; b < batches.length; b++) {
     const r = await claude({ prompt: SAVE_PROMPT(batches[b]), model: opt.model, ...memoryOpts });
     state.batches.push({ sessions: batches[b].length, tokens: r.tokens, cost_usd: r.cost_usd, turns: r.turns, ms: r.ms, error: r.error, reply: r.text.slice(0, 300) });
     writeState(q, state);
     if (r.error) log(`  save ${q.question_id} batch ${b + 1}: ${r.error}`);
   }
-  state.done = true;
+  state.done = !state.batches.some((b) => b.error);
   writeState(q, state);
 }
 
@@ -351,7 +361,7 @@ try {
   if (steps.includes("save") || steps.includes("recall")) {
     const existing = system === "firefly" ? await startFirefly() : new Set();
     if (steps.includes("save")) {
-      const todo = questions.filter((q) => !readState(q).done);
+      const todo = questions.filter((q) => { const st = readState(q); return !st.done || st.batches.some((b) => b.error); });
       log(`saving: ${todo.length} of ${questions.length} questions left`);
       await pool(todo, concurrency, (q) => saveOne(q, existing));
     }
@@ -364,10 +374,14 @@ try {
     log(`marking`);
     await pool(questions, concurrency, gradeOne);
   }
+} catch (e) {
+  if (!(e instanceof LimitError)) throw e;
+  log(`stopped, usage limit reached: ${e.message}. Run the same command again once it resets.`);
+  process.exitCode = 2;
 } finally {
   if (server) await server.close?.();
   results.finished = new Date().toISOString();
   saveResults();
 }
 report();
-process.exit(0);
+process.exit(process.exitCode ?? 0);

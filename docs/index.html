@@ -383,8 +383,8 @@
 const BENCH = {
   benchmark: "LongMemEval", date: "December 2026", firefly: "0.5.7",
   systems: [
-    { name: "firefly", score: 67.8 },
-    { name: "Claude", score: 56.7 },
+    { name: "firefly", score: 87.2 },
+    { name: "Claude", score: 85.0 },
   ],
 };
 (() => {
@@ -397,7 +397,7 @@ const BENCH = {
   document.getElementById("bench-tiles").innerHTML = `
     <figure class="tile">
       <p class="verdict">${BENCH.benchmark} scores</p>
-      ${BENCH.systems.map((s, i) => `<div class="trow" title="${s.name}: ${s.score}%"><span class="who">${s.name}</span><div class="ttrack"><i style="width:${s.score}%;background:${color(i)}">${s.score}%</i></div></div>`).join("")}
+      ${BENCH.systems.map((s, i) => `<div class="trow" title="${s.name}: ${s.score.toFixed(1)}%"><span class="who">${s.name}</span><div class="ttrack"><i style="width:${s.score}%;background:${color(i)}">${s.score.toFixed(1)}%</i></div></div>`).join("")}
       <div class="ticks" aria-hidden="true"><span></span><div><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></div></div>
     </figure>`;
 })();

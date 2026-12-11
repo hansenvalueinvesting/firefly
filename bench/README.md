@@ -10,7 +10,7 @@ Both saving and recall, on [LongMemEval](https://github.com/xiaowu0162/LongMemEv
 2. **Answer:** a fresh agent, given the question's date, answers from its memory alone.
 3. **Mark:** a judge marks the answer with LongMemEval's own marking prompts. It also checks whether what was saved holds the answer at all, so a miss shows whether saving or recall failed.
 
-The test uses 60 of the 500 questions, 10 of each of the six kinds, picked with a fixed seed ([longmemeval/subset.json](longmemeval/subset.json)). Saving and answering use Claude Haiku; the judge is Claude Sonnet.
+The test uses 60 of the 500 questions, 10 of each of the six kinds, picked with a fixed seed ([longmemeval/subset.json](longmemeval/subset.json)). Saving and answering use Claude Opus; the judge is Claude Sonnet.
 
 ## The two systems
 
@@ -21,17 +21,19 @@ Each step is a single headless `claude -p` run with no other memory, tools or se
 
 ## Results (firefly 0.5.7)
 
-One save, answered three times (`lme-r1` to `lme-r3`).
+One save, answered three times (`lme-o1` to `lme-o3`), all on Claude Opus.
 
 | System | Accuracy | Saved | Found when saved | Consistency |
 |---|---|---|---|---|
-| firefly | 67.8% | 83.9% | 77.3% | 90% |
-| Claude | 56.7% | 78.6% | 65.2% | 71.7% |
+| firefly | 87.2% | 87.5% | 100% | 98.3% |
+| Claude | 85.0% | 83.9% | 100% | 100% |
 
 - **Accuracy:** answers marked right, averaged over the three runs.
 - **Saved:** questions whose saved memory holds the answer.
 - **Found when saved:** of those, the share answered right.
 - **Consistency:** questions marked the same in all three runs.
+
+An earlier run on Claude Haiku (`lme-r1` to `lme-r3`) scored firefly 67.8% and Claude 56.7%; its files are kept in results too.
 
 Every answer, with its marking, tokens and time, is in the matching `.json` file in [results](results); each `.md` file is that run's table.
 
