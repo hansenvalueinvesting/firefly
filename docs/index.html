@@ -186,6 +186,15 @@
   .ticks { display: grid; grid-template-columns: 5.5rem 1fr; gap: 1rem; font-size: 0.78rem; color: var(--muted); }
   .ticks div { display: flex; justify-content: space-between; }
   .note { font-size: 0.9rem !important; color: var(--muted) !important; margin-top: 1.1rem !important; max-width: none !important; }
+  /* On a phone each name sits above its bar, so the bars get the card's full width. */
+  @media (max-width: 34rem) {
+    .tile { padding: 1.2rem 1.1rem 1.1rem; }
+    .trow { grid-template-columns: 1fr; gap: 0.4rem; margin-bottom: 1.1rem; }
+    .trow .who { font-size: 0.95rem; }
+    .ttrack { height: 2.5rem; }
+    .ticks { grid-template-columns: 1fr; }
+    .ticks > span { display: none; }
+  }
 
   footer { border-top: 1px solid var(--line); padding: 2.6rem 0 3.4rem; color: var(--muted); font-size: 0.95rem; }
   footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.8rem 2rem; }
