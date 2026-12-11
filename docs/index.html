@@ -179,11 +179,11 @@
   .hbar.big i { height: 1.2rem; }
   .hbar .who { width: 4.2rem; flex: none; color: #CFCBC3; }
   /* LongMemEval card: each score as a bar on a full 0-100 track */
-  .trow { display: grid; grid-template-columns: 5.5rem 1fr; align-items: center; gap: 1rem; margin-bottom: 0.9rem; }
+  .trow { display: grid; grid-template-columns: 12rem 1fr; align-items: center; gap: 1rem; margin-bottom: 0.9rem; }
   .trow .who { color: #CFCBC3; font-size: 1.05rem; }
   .ttrack { position: relative; height: 3rem; border-radius: 8px; background: #1C1C25; }
   .ttrack i { position: absolute; inset: 0 auto 0 0; border-radius: 8px; display: flex; align-items: center; justify-content: flex-end; padding-right: 1rem; font: 600 1.15rem/1 var(--sans); font-style: normal; color: var(--night); font-variant-numeric: tabular-nums; }
-  .ticks { display: grid; grid-template-columns: 5.5rem 1fr; gap: 1rem; font-size: 0.78rem; color: var(--muted); }
+  .ticks { display: grid; grid-template-columns: 12rem 1fr; gap: 1rem; font-size: 0.78rem; color: var(--muted); }
   .ticks div { display: flex; justify-content: space-between; }
   .note { font-size: 0.9rem !important; color: var(--muted) !important; margin-top: 1.1rem !important; max-width: none !important; }
   /* On a phone each name sits above its bar, so the bars get the card's full width. */
@@ -384,7 +384,7 @@ const BENCH = {
   benchmark: "LongMemEval", date: "December 2026", firefly: "0.5.7",
   systems: [
     { name: "firefly", score: 87.2 },
-    { name: "Claude", score: 85.0 },
+    { name: "Claude Built-In Memory", score: 85.0 },
   ],
 };
 (() => {
@@ -673,6 +673,19 @@ const BENCH = {
   button.addEventListener("click", () => set(!bar.classList.contains("open")));
   document.addEventListener("click", (event) => { if (!bar.contains(event.target) || event.target.closest("nav a")) set(false); });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") set(false); });
+})();
+</script>
+<script>
+// Fonts and late content change heights above an anchor after the browser has
+// jumped to it (Safari does not correct for this), so jump again once they settle.
+(() => {
+  const snap = () => {
+    const el = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el) el.scrollIntoView({ behavior: "instant", block: "start" });
+  };
+  if (!location.hash) return;
+  document.fonts?.ready.then(snap);
+  addEventListener("load", () => { snap(); setTimeout(snap, 600); }, { once: true });
 })();
 </script>
 </body>
