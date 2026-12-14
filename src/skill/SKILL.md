@@ -16,10 +16,11 @@ Do this before you answer anything about the user, their work or an earlier conv
 3. If a memory you read names another thing you need, enlighten that too. Memories can also link to others with [[links]]; to read one, call enlighten() with its path.
 4. If what comes back is dated, or describes how things used to be, enlighten again for the current version before you answer.
 5. Nothing came back for a topic? It is not saved. Say so, and do not guess. Only say something is not saved after you have looked.
-6. Not saved, but it could be public knowledge, such as a term or a product? If you have a search tool, such as web search, look it up there, and say the answer is not from memory.
+6. Found something close, but not what was asked? Say what you have, and that the exact thing is not saved. Do not answer with the close thing as if it were the answer.
+7. Not saved, but it could be public knowledge, such as a term or a product? If you have a search tool, such as web search, look it up there, and say the answer is not from memory.
 
 ## Saving a memory
-Do this before you reply, whenever the user gives a fact, a preference, a decision or a correction.
+Do this before you reply, whenever the user gives a fact, a preference, a decision or a correction, or you give them something specific they may come back to: a recommendation, a name, a number, a list, steps or code.
 
 1. Decide where it belongs.
    - Core: something needed in almost every session. Call modify("CORE.md", old_text, new_text), as in step 3, on the part under "Standing rules and facts" below.
@@ -31,7 +32,11 @@ Do this before you reply, whenever the user gives a fact, a preference, a decisi
 4. None exists: call write(path, content).
    - path: the folder that fits, then a short name, such as "peripheral/example_folder/example_memory.md". No folder fits: "peripheral/example_memory.md".
    - content: the fact in full sentences, with the date and who said it. One topic per memory.
-5. Never save the same fact in two places.
+5. Whether you add or write, keep the specifics, not just the topic: the actual names, numbers and list items, in order.
+   - For each item in a list, add a few words that set it apart from the others, such as "Hotel Lumen (next to the station)".
+   - From a long reply, keep the exact details, such as counts, titles and prices, not a summary of them.
+   - Say whose it is. Something you gave is yours: "I suggested ...", "my estimate ...". Never save it as the user's own fact, liking or a confirmed price.
+6. Never save the same fact in two places.
 
 ## Always
 - When a firefly reply says "To do", do it in the same turn.

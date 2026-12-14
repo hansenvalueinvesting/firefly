@@ -178,7 +178,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.7</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.8</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -200,6 +200,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-8">0.5.8</a></li>
       <li><a href="#v0-5-7">0.5.7</a></li>
       <li><a href="#v0-5-6">0.5.6</a></li>
       <li><a href="#v0-5-5">0.5.5</a></li>
@@ -251,6 +252,16 @@
   <article>
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
+
+    <section id="v0-5-8">
+      <h2>0.5.8</h2>
+      <p class="date">14 December 2026</p>
+      <ul>
+        <li>Agents now also save what they themselves gave you that you may come back to: a recommendation, a name, a number, a list, steps or code. They keep the exact details, with a few words that tell list items apart, and save it as theirs ("I suggested ..."), so it is never mistaken for something you said.</li>
+        <li>When the agent finds something close to what you asked but not the thing itself, it now says so instead of answering with it.</li>
+        <li>On the LongMemEval benchmark with Claude Opus, firefly now answers 93.3% right, up from 87.2%; Claude's built-in memory answers 85.0%. Questions about what the assistant said went from 30% to 83%. The <a href="benchmarking.html">Benchmarking</a> page has the details.</li>
+      </ul>
+    </section>
 
     <section id="v0-5-7">
       <h2>0.5.7</h2>
