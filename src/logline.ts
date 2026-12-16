@@ -66,7 +66,27 @@ export function sessionLabel(agent: string | null, id: string): string {
   return `${agent ?? "Agent"} ${id.slice(0, 4)}`;
 }
 
+/** What a line is called: the call the agent made, as on the map's Activity tab. */
+function nameOfAction(event: FireflyEvent): string {
+  if (event.tool) return event.tool;
+  if (event.type === "search") return "enlighten";
+  if (event.actor === "user") return event.type === "write" ? "new" : event.type === "modify" ? "edit" : event.type;
+  return event.type === "write" ? "remember" : event.type === "delete" ? "forget" : event.type === "modify" ? "change" : event.type;
+}
+
 function describe(event: FireflyEvent): string {
+  if (event.tool === "remember" && event.path) {
+    const where = `${event.path}${event.type === "write" && event.created ? " (new)" : " (added to)"}`;
+    return event.query ? `"${event.query}" → ${where}` : where;
+  }
+  if (event.tool === "forget") {
+    if (event.type === "search") {
+      const found = event.thinking?.found;
+      return `"${event.query ?? ""}" → ${found ? `showed ${found}, deleted nothing` : "nothing fit"}`;
+    }
+    const where = `${event.path} (${event.type === "delete" ? "deleted" : "text taken out"})`;
+    return event.query ? `"${event.query}" → ${where}` : where;
+  }
   switch (event.type) {
     case "session-start":
       return "connected";
@@ -144,7 +164,7 @@ export function formatEvent(event: FireflyEvent, agent: string | null, color: bo
       : paint(fit("outside firefly", WHO_WIDTH), RED, color);
   // A search is what an enlighten call does with words, so it is shown as the enlighten it is.
   const type = event.type === "search" ? "enlighten" : event.type;
-  const action = paint(`${ICONS[type]} ${type.padEnd(TYPE_WIDTH)}`, TYPE_COLORS[type], color);
+  const action = paint(`${ICONS[type]} ${nameOfAction(event).padEnd(TYPE_WIDTH)}`, TYPE_COLORS[type], color);
   // Named only when it is not the main firefly, so a single-firefly log reads as it always has.
   const where = firefly ? `${paint(`[${firefly}]`, MUTED, color)} ` : "";
   return `  ${paint(time, MUTED, color)}  ${who}  ${action}  ${where}${describe(event)}`;

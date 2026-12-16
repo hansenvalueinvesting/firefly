@@ -69,6 +69,10 @@ export interface FireflyEvent {
     | "external-edit";
   /** Set when a person did this from the map. */
   actor?: "user";
+  /** The call the agent made, when it was remember or forget. */
+  tool?: "remember" | "forget";
+  /** remember: what was saved. forget: the text taken out. */
+  text?: string;
   /** search: the words searched for. */
   query?: string;
   /** search: how firefly found its answer, step by step. */

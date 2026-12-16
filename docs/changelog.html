@@ -178,7 +178,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.9</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.10</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -200,6 +200,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-10">0.5.10</a></li>
       <li><a href="#v0-5-9">0.5.9</a></li>
       <li><a href="#v0-5-8">0.5.8</a></li>
       <li><a href="#v0-5-7">0.5.7</a></li>
@@ -254,6 +255,19 @@
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
+    <section id="v0-5-10">
+      <h2>0.5.10</h2>
+      <p class="date">16 December 2026</p>
+      <ul>
+        <li>firefly now finds the connections between memories by itself and draws them on the map as dotted lines, the same as a link you write. It finds five kinds: a written link, a memory that names another memory's title, two memories that share a rare name or code, memories saved together in one session, and memories often read together. Nothing it finds is written into a memory.</li>
+        <li>After a memory, <code>enlighten</code> and <code>remember</code> name the memories connected to it and say why, in a "Related" line.</li>
+        <li>Search uses the connections: a memory that matches gains a little from the matching memories it is connected to.</li>
+        <li>When <code>remember</code> saves something that another memory already says, or says differently, firefly names that memory and the sentence, so a repeat or a conflict is seen at once.</li>
+        <li>The Activity tab now names each row for the call the agent made: <code>enlighten</code>, <code>remember</code> or <code>forget</code>. A remember or forget row opens to show what was asked for, what was saved or taken out, and how the memory was found. Changes you make on the map show as "new", "edit" and "delete".</li>
+        <li>The map's reader shows when a memory was saved and when it last changed.</li>
+        <li>Saving takes a little longer than before, since firefly now works out connections after each change.</li>
+      </ul>
+    </section>
     <section id="v0-5-9">
       <h2>0.5.9</h2>
       <p class="date">16 December 2026</p>

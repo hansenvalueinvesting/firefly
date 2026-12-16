@@ -10,7 +10,12 @@ interface FileView {
   links: Record<string, string | null>;
   /** The memories whose [[links]] lead here, lists left out. */
   linkedFrom?: string[];
+  /** When firefly first saved this memory and when its text last changed. */
+  dates?: { saved: string; changed: string };
 }
+
+/** A date as a person reads it, in their own time zone: "6 Dec 2026". */
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 const OPEN = "#open:";
 const MISSING = "#missing";
@@ -850,6 +855,12 @@ export function ReaderTab({ path, nodes, version, initial, raise, onOpen, onClos
           ) : (
             <>
               <MemoryView content={file.content} resolve={resolveSaved} onOpen={onOpen} />
+              {file.dates && (
+                <p className="reader-dates" title={`Saved ${new Date(file.dates.saved).toLocaleString()}. Last changed ${new Date(file.dates.changed).toLocaleString()}.`}>
+                  Saved {dayOf(file.dates.saved)}
+                  {dayOf(file.dates.changed) !== dayOf(file.dates.saved) && <> · Last changed {dayOf(file.dates.changed)}</>}
+                </p>
+              )}
               {file.linkedFrom && file.linkedFrom.length > 0 && (
                 <footer className="reader-backlinks">
                   <span className="reader-backlinks-title">Linked from</span>

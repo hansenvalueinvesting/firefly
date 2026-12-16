@@ -12,6 +12,7 @@ import { WebSocketServer } from "ws";
 import { z } from "zod";
 import { connectInfo } from "./connect.js";
 import { buildGraph } from "./graph.js";
+import { Connections, whyOf } from "./connections.js";
 import {
   CORE,
   LONG_INDEX_WORDS,
@@ -58,9 +59,9 @@ import {
 } from "./memory.js";
 import { ReviewClock } from "./review.js";
 import { Dates, dayOf } from "./dates.js";
-import { SemanticIndex, findByLayers, isWeak, localEmbedder, type Embedder, type Found } from "./search.js";
+import { SPREAD_SHARE, SemanticIndex, findByLayers, isWeak, localEmbedder, type Embedder, type Found, type Spread } from "./search.js";
 import { KEPT, Rewind, RewindError, rewindDir, type Change } from "./rewind.js";
-import { Sessions, type FireflyEvent } from "./sessions.js";
+import { Sessions, type Call, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
 import { MemoryWatcher } from "./watcher.js";
 
@@ -113,7 +114,7 @@ export function withoutLinksNote(content: string): string {
   const at = content.lastIndexOf(LINKS_HEADER);
   if (at === -1) return content;
   const tail = content.slice(at + LINKS_HEADER.length).trim().split("\n");
-  if (!tail.every((line) => /^(Saved|Links to|Linked from): /.test(line.trim()))) return content;
+  if (!tail.every((line) => /^(Saved|Links to|Linked from|Related): /.test(line.trim()))) return content;
   return content.slice(0, at).replace(/\s+$/, "\n");
 }
 
@@ -158,6 +159,7 @@ function createMcpServer(
   rewind: Rewind,
   semantic?: SemanticIndex,
   dates?: Dates,
+  connections?: Connections,
 ): McpServer {
   const server = new McpServer(
     { name: "firefly", title: "firefly", version: packageVersion() },
@@ -233,7 +235,8 @@ function createMcpServer(
   const linksNote = (file: string): string | undefined => {
     const { to, from } = linksOf(root, file);
     const stamp = dates?.of(file);
-    if (to.length === 0 && from.length === 0 && !stamp) return undefined;
+    const related = relatedLine(file);
+    if (to.length === 0 && from.length === 0 && !stamp && !related) return undefined;
     const lines = [LINKS_HEADER];
     if (stamp) {
       const saved = dayOf(stamp.saved);
@@ -242,8 +245,22 @@ function createMcpServer(
     }
     if (to.length) lines.push(`Links to: ${to.join(", ")}`);
     if (from.length) lines.push(`Linked from: ${from.join(", ")}`);
+    if (related) lines.push(related);
     return lines.join("\n");
   };
+  /**
+   * The memories firefly itself found to be connected to this one, strongest
+   * first, each with why. An agent pays for every path it is shown, so the
+   * reply names the strongest few and counts the rest; the map draws them all.
+   */
+  const RELATED_SHOWN = 5;
+  function relatedLine(file: string): string | undefined {
+    const found = connections?.foundFor(file) ?? [];
+    if (found.length === 0) return undefined;
+    const shown = found.slice(0, RELATED_SHOWN).map((c) => `${c.path} (${whyOf(c)})`);
+    const more = found.length - shown.length;
+    return `Related: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
+  }
   /** Said of a runner-up whose text changed on a later day than the memory found: the newer one may be the current one. */
   const newerNote = (found: string, other: string): string => {
     if (isIndex(found) || isIndex(other)) return "";
@@ -336,7 +353,7 @@ function createMcpServer(
       try {
         // A path that leads nowhere is looked for by its name: the folders in it would match everything.
         const wanted = looksLikePath ? (asked.split("/").filter(Boolean).pop() ?? "").replace(/\.md$/i, "").replace(/[-_]+/g, " ") : asked;
-        const found = wanted.trim() ? await findByLayers(root, wanted, semantic) : undefined;
+        const found = wanted.trim() ? await findByLayers(root, wanted, semantic, spread) : undefined;
         // A path that led nowhere and matched nothing is a failed call, and leaves no trace.
         if (!found && looksLikePath) return failure(missed);
         sessions.search(sessionOf(extra), asked, thinkingOf(found));
@@ -365,6 +382,18 @@ function createMcpServer(
     },
   );
 
+  /** A match backs up the memories connected to it, so the same search finds and files. */
+  const spread: Spread | undefined = connections ? { of: (file) => connections.of(file), share: SPREAD_SHARE } : undefined;
+  /** Said on a save when another memory already says much the same, so a repeat or a conflict is seen at once. */
+  const similarNote = async (file: string, text: string): Promise<string | undefined> => {
+    try {
+      const hit = await semantic?.similar(text, file);
+      return hit ? `Says something similar: ${hit.path} has "${hit.sentence}" If they are the same fact, keep one; if they disagree, forget the one that is wrong.` : undefined;
+    } catch {
+      return undefined; // Meaning search is not available: nothing to compare with.
+    }
+  };
+
   /** A topic given as a path names one memory exactly, as it does for enlighten. */
   const pathLike = (asked: string) => /\.md$/i.test(asked) || (asked.includes("/") && !asked.includes(" "));
 
@@ -389,7 +418,9 @@ function createMcpServer(
         const text = withoutLinksNote(content).trim();
         if (!asked || !text) return failure("Give a topic, in a few words, and the content to save.");
 
-        const added = (existing: string, alsoClose?: string) => {
+        // What the log keeps of this call: what was asked, how the memory was found, and what was saved.
+        const call: Call = { tool: "remember", text };
+        const added = async (existing: string, alsoClose?: string) => {
           const result = rewind.keep(
             who(extra),
             () => {
@@ -409,16 +440,20 @@ function createMcpServer(
             (r) => `modify ${r.path}`,
           );
           watcher.markOwn([result.path]);
-          sessions.modify(sessionOf(extra), result.path);
+          sessions.modify(sessionOf(extra), result.path, call);
           if (splitAsked(result.path, result.content)) sessions.split(sessionOf(extra), result.path);
           const lines = [`Added to ${result.path} (${sized(result.content)}, was ${sized(result.was)}).`];
           if (alsoClose && alsoClose !== result.path) lines.push(`Also close: ${shownPath(alsoClose)}`);
           if (result.was.trim() && result.path !== CORE && !isIndex(result.path)) {
             lines.push("Before this it said:", result.was.trim(), `If any of that is now wrong or out of date, take it out with forget("${result.path}", text).`);
           }
+          const related = relatedLine(result.path);
+          if (related) lines.push(related);
+          const similar = await similarNote(result.path, text);
+          if (similar) lines.push(similar);
           return reply(lines.join("\n"), joined(lengthNote(result.path, result.content), linkNote(result.path, result.content)));
         };
-        const created = (file: string, body: string, why: string[]) => {
+        const created = async (file: string, body: string, why: string[]) => {
           const result = rewind.keep(
             who(extra),
             () => createMemory(root, file, body),
@@ -426,10 +461,14 @@ function createMcpServer(
           );
           watcher.markOwn(result.touched);
           const others = result.touched.filter((p) => p !== result.path);
-          sessions.write(sessionOf(extra), result.path, result.created, others);
+          sessions.write(sessionOf(extra), result.path, result.created, others, call);
           if (splitAsked(result.path, result.content)) sessions.split(sessionOf(extra), result.path);
           const lines = [`Created ${result.path} (${sized(result.content)})${why[0] ?? "."}`, ...why.slice(1)];
           for (const line of result.indexLines) lines.push(`Added to ${line.index}: ${line.line}`);
+          const related = relatedLine(result.path);
+          if (related) lines.push(related);
+          const similar = await similarNote(result.path, text);
+          if (similar) lines.push(similar);
           reviews.created();
           return reply(
             lines.join("\n"),
@@ -450,8 +489,9 @@ function createMcpServer(
           return created(asked, withoutLinksNote(content), []);
         }
 
-        const found = await findByLayers(root, asked, semantic);
-        sessions.search(sessionOf(extra), asked, thinkingOf(found));
+        const found = await findByLayers(root, asked, semantic, spread);
+        call.query = asked;
+        call.thinking = thinkingOf(found);
         const fits = found !== undefined && !isWeak(found);
 
         // Where a new memory would go: the folder the topic belongs to, when the search stopped at one.
@@ -497,9 +537,10 @@ function createMcpServer(
         const asked = topic.trim().replace(/\s+/g, " ");
         if (!asked) return failure("Give the topic, in a few words, or the path of a memory.");
         const gone = text ?? "";
+        const call: Call = { tool: "forget", ...(gone.trim() ? { text: gone } : {}) };
         let target = asked;
         if (!pathLike(asked) && asked !== "peripheral") {
-          const found = await findByLayers(root, asked, semantic);
+          const found = await findByLayers(root, asked, semantic, spread);
           if (!found) return failure(`Nothing is saved on "${asked}", so there is nothing to forget.`);
           if (gone.trim()) {
             // The text says which memory is meant: the one found, or the one that ran it close.
@@ -512,14 +553,14 @@ function createMcpServer(
             if (isWeak(found)) return failure(`Nothing saved fits "${asked}" well. The closest is ${shownPath(found.path)}. To forget that, give its path.`);
             if (found.folder) return failure(`"${asked}" is a folder, ${shownPath(found.path)}. Give the path of the memory to forget.`);
             // A memory that mentions the topic is not always the memory on it: show it, and delete only by its path.
-            sessions.search(sessionOf(extra), asked, thinkingOf(found));
+            sessions.search(sessionOf(extra), asked, thinkingOf(found), "forget");
             return reply(
               `Nothing was forgotten yet. The memory found for "${asked}" is ${found.path}, and it says:\n${readMemory(root, found.path).content.trim()}`,
               `To forget all of it, call forget("${found.path}"). To forget part of it, call forget("${found.path}", text).`,
             );
           }
-          // A failed call leaves no trace: the search is logged once it has led somewhere.
-          sessions.search(sessionOf(extra), asked, thinkingOf(found));
+          call.query = asked;
+          call.thinking = thinkingOf(found);
         }
 
         if (gone.trim()) {
@@ -529,7 +570,7 @@ function createMcpServer(
             (r) => `modify ${r.path}`,
           );
           watcher.markOwn([result.path]);
-          sessions.modify(sessionOf(extra), result.path);
+          sessions.modify(sessionOf(extra), result.path, call);
           return reply(
             `Took that out of ${result.path} (${sized(result.content)}, was ${sized(result.was)}).`,
             joined(lengthNote(result.path, result.content), linkNote(result.path, result.content)),
@@ -537,7 +578,7 @@ function createMcpServer(
         }
 
         const result = removeMemory(root, trash, watcher, rewind, who(extra), target);
-        sessions.remove(sessionOf(extra), result.path, result.touched);
+        sessions.remove(sessionOf(extra), result.path, result.touched, call);
         const lines = [`Forgot ${result.path}. rewind(1) brings it back.`];
         for (const removed of result.removedLines) lines.push(`Removed from ${removed.index}: ${removed.line}`);
         if (result.stillLinkedFrom.length) {
@@ -731,6 +772,8 @@ interface Space {
   semantic?: SemanticIndex;
   /** When each memory was saved and last changed. */
   dates: Dates;
+  /** The connections between memories, written and found. */
+  connections: Connections;
 }
 
 export interface RunningServer {
@@ -793,10 +836,15 @@ export async function startServer(opts: {
     const dates = new Dates(path.join(home, "dates.json"), root);
     dates.start(sessions.events());
     sessions.on("event", (event: FireflyEvent) => dates.apply(event));
+    const connections = new Connections(root, () => sessions.events());
+    sessions.on("event", (event: FireflyEvent) => {
+      if (CHANGES.has(event.type)) connections.changed();
+    });
     const space: Space = {
       name,
       root,
       dates,
+      connections,
       trash: trashDir(home),
       rewind: new Rewind(rewindDir(home), root, trashDir(home)),
       reviews: new ReviewClock(reviewFile(home)),
@@ -957,7 +1005,7 @@ export async function startServer(opts: {
         if (!away.delete(id) && !shuttingDown) space.sessions.end(id);
         owner.delete(id);
       };
-      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, space.rewind, space.semantic, space.dates);
+      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, space.rewind, space.semantic, space.dates, space.connections);
       // Once the agent has introduced itself, the session exists (all dim).
       mcp.server.oninitialized = () => {
         if (transport.sessionId) {
@@ -1115,7 +1163,19 @@ export async function startServer(opts: {
 
   // Read-only views of the map's data, for the UI.
   app.get("/api/graph", (_req, res) => {
-    res.json(buildGraph(spaceOf(res).root));
+    const { root, connections } = spaceOf(res);
+    const graph = buildGraph(root);
+    // The connections firefly found are dotted lines too, the same as a written link.
+    const drawn = new Set(graph.edges.flatMap((e) => [`${e.source}\n${e.target}`, `${e.target}\n${e.source}`]));
+    for (const [file, list] of connections.all()) {
+      for (const c of list) {
+        if (drawn.has(`${file}\n${c.path}`)) continue;
+        drawn.add(`${file}\n${c.path}`);
+        drawn.add(`${c.path}\n${file}`);
+        graph.edges.push({ source: file, target: c.path, type: "reference" });
+      }
+    }
+    res.json(graph);
   });
   app.get("/api/sessions", (_req, res) => {
     const { sessions } = spaceOf(res);
@@ -1156,7 +1216,7 @@ export async function startServer(opts: {
   // The reader's view of one memory. Reading here is not an enlighten: it lights nothing.
   app.get("/api/file", (req, res) => {
     try {
-      const { root } = spaceOf(res);
+      const { root, dates } = spaceOf(res);
       const file = readMemory(root, String(req.query.path ?? ""));
       const files = listFiles(root);
       const links: Record<string, string | null> = {};
@@ -1164,7 +1224,8 @@ export async function startServer(opts: {
         const resolved = resolveLink(link, files);
         links[link] = resolved.ok ? resolved.path : null;
       }
-      res.json({ ...file, links, linkedFrom: linksOf(root, file.path, files).from });
+      const stamp = dates.of(file.path);
+      res.json({ ...file, links, linkedFrom: linksOf(root, file.path, files).from, ...(stamp ? { dates: stamp } : {}) });
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : String(err) });
     }

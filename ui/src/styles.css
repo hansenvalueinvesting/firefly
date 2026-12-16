@@ -422,6 +422,16 @@ button.log-row:hover {
   overflow-wrap: anywhere;
 }
 
+.log-text {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .log-more {
   grid-column: 2;
   font-size: 11px;
@@ -743,6 +753,13 @@ button.log-row:hover .log-more {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.reader-dates {
+  margin: 18px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .reader-backlinks {

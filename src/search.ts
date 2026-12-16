@@ -440,7 +440,59 @@ export class SemanticIndex {
     }
     return out.sort((a, b) => b.score - a.score);
   }
+
+  /**
+   * Whether another memory already says something close to `text`: the
+   * sentence closest in meaning, in the few memories nearest to it. Compared
+   * sentence by sentence, since one fact inside a long memory is far from the
+   * memory as a whole. Returns nothing when no sentence is that close.
+   */
+  async similar(text: string, except?: string): Promise<{ path: string; sentence: string; score: number } | undefined> {
+    const mine = sentencesOf(text).slice(0, SIMILAR_SENTENCES);
+    if (mine.length === 0) return undefined;
+    const near = (await this.query(text.split(/\s+/).slice(0, CHUNK_WORDS).join(" "))).filter((h) => h.path !== except && h.path !== CORE && !isFolderMemory(h.path)).slice(0, SIMILAR_MEMORIES);
+    if (near.length === 0) return undefined;
+    const embedder = await this.embedder();
+    const asked = await embedder.embed(mine, "passage");
+    let best: { path: string; sentence: string; score: number } | undefined;
+    for (const hit of near) {
+      let theirs: string[];
+      try {
+        theirs = sentencesOf(fs.readFileSync(path.join(this.root, ...hit.path.split("/")), "utf8")).slice(0, 40);
+      } catch {
+        continue;
+      }
+      if (theirs.length === 0) continue;
+      const vectors = await embedder.embed(theirs, "passage");
+      vectors.forEach((v, i) => {
+        for (const q of asked) {
+          const score = dot(q, v);
+          if (score >= SIMILAR && score > (best?.score ?? 0)) best = { path: hit.path, sentence: theirs[i]!, score };
+        }
+      });
+    }
+    return best;
+  }
 }
+
+/** A sentence in another memory this close in meaning says the same thing, or the same thing with a different detail. */
+export const SIMILAR = 0.8;
+const SIMILAR_MEMORIES = 3;
+const SIMILAR_SENTENCES = 8;
+/** A memory's sentences and list items, headings left out. Very short ones say too little to compare. */
+export function sentencesOf(content: string): string[] {
+  return content
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("#"))
+    .map((line) => line.replace(/^\s*[-*]\s+/, ""))
+    .join("\n")
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.split(/\s+/).length >= 4);
+}
+
+/** How much of a connected memory's score a memory gains in a search. Chosen by test: see bench/search-models. */
+export const SPREAD_SHARE = 0.3;
 
 // ------------------------------------------------------------------ layers
 
@@ -485,6 +537,14 @@ export const FITS_BY_MEANING = 0.45;
 export function isWeak(found: Pick<Found, "fit" | "semantic">): boolean {
   if (found.fit.words >= 1) return false;
   return found.semantic ? found.fit.meaning < FITS_BY_MEANING : true;
+}
+
+/** The connections between memories, for letting a match back up the memories connected to it. */
+export interface Spread {
+  /** What a memory is connected to, each with how strongly (0 to 1). */
+  of(path: string): Array<{ path: string; weight: number }>;
+  /** How much of a neighbour's score is passed on. */
+  share: number;
 }
 
 /** One option weighed in a folder: a memory, or a folder (given as its own memory). */
@@ -540,7 +600,7 @@ export const CLOSE = 0.7;
  *
  * Returns undefined when nothing matches.
  */
-export async function findByLayers(root: string, query: unknown, semantic?: SemanticIndex): Promise<Found | undefined> {
+export async function findByLayers(root: string, query: unknown, semantic?: SemanticIndex, spread?: Spread): Promise<Found | undefined> {
   const byWords = keywordSearch(root, query);
   let byMeaning: Array<{ path: string; score: number; piece: string }> = [];
   let usedMeaning = false;
@@ -578,6 +638,20 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
   for (const h of meaningHits) add(h.path, span > 0 ? (h.score - MIN_SIMILARITY) / span : 1);
   const result = { unknown: byWords.unknown, semantic: usedMeaning };
   if (own.size === 0) return undefined;
+  // A memory gains a share of what the memories it is connected to scored. Only a memory
+  // that matched by itself can gain: a connection backs a match up, it does not make one.
+  if (spread) {
+    const gains = new Map<string, number>();
+    for (const [p, score] of own) {
+      const near = spread.of(p).filter((c) => (own.get(c.path) ?? 0) > 0);
+      if (near.length === 0) continue;
+      let sum = 0;
+      for (const c of near) sum += c.weight * own.get(c.path)!;
+      // Divided by how widely connected the memory is, so one that everything names does not win on that alone.
+      gains.set(p, score + (spread.share * sum) / Math.sqrt(Math.max(1, spread.of(p).length)));
+    }
+    for (const [p, v] of gains) own.set(p, v);
+  }
 
   const files = listFiles(root);
   // A folder's strength: the best of its own memory and everything below it.

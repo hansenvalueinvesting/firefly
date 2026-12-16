@@ -247,8 +247,15 @@ describe("terminal activity log", () => {
     expect(line({ ts: at, session: "bea0c10d-1", type: "enlighten", path: "CORE.md", from: "INDEX.md" })).toBe(
       "claude-code bea0    ✦ enlighten      CORE.md  ← INDEX.md",
     );
-    expect(line({ ts: at, session: "bea0c10d-1", type: "write", path: "peripheral/x.md", created: true })).toBe(
-      "claude-code bea0    ✎ write          peripheral/x.md (new)",
+    // A change is named for the call that made it: remember or forget.
+    expect(line({ ts: at, session: "bea0c10d-1", type: "write", path: "peripheral/x.md", created: true, tool: "remember", query: "the x" })).toBe(
+      'claude-code bea0    ✎ remember       "the x" → peripheral/x.md (new)',
+    );
+    expect(line({ ts: at, session: "bea0c10d-1", type: "modify", path: "peripheral/x.md", tool: "forget", text: "old" })).toBe(
+      "claude-code bea0    ✐ forget         peripheral/x.md (text taken out)",
+    );
+    expect(line({ ts: at, session: null, actor: "user", type: "modify", path: "peripheral/x.md" })).toBe(
+      "you (on the map)    ✐ edit           peripheral/x.md (changed)",
     );
     expect(line({ ts: at, session: "bea0c10d-1", type: "link", path: "CORE.md", to: "peripheral/x.md" })).toBe(
       "claude-code bea0    ↔ link           CORE.md → peripheral/x.md",

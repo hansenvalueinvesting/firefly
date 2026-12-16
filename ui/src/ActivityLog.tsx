@@ -33,7 +33,31 @@ export function tagColor(id: string): string {
   return TAG_COLORS[hash % TAG_COLORS.length]!;
 }
 
+/**
+ * What a row is called: the call the agent made. A search is what an enlighten
+ * call does with words. A change you make on the map is named for what you did.
+ */
+function nameOfAction(event: FireflyEvent): string {
+  if (event.tool) return event.tool;
+  if (event.type === "search") return "enlighten";
+  if (event.actor === "user") return event.type === "write" ? "new" : event.type === "modify" ? "edit" : event.type;
+  // Calls logged before remember and forget existed.
+  return event.type === "write" ? "remember" : event.type === "delete" ? "forget" : event.type === "modify" ? "change" : event.type;
+}
+
 function describe(event: FireflyEvent): string {
+  if (event.tool === "remember" && event.path) {
+    const where = `${event.path}${event.type === "write" && event.created ? " (new)" : " (added to)"}`;
+    return event.query ? `"${event.query}" → ${where}` : where;
+  }
+  if (event.tool === "forget") {
+    if (event.type === "search") {
+      const found = event.thinking?.found;
+      return `"${event.query ?? ""}" → ${found ? `showed ${nameOf(found, Boolean(event.thinking?.folder))}, deleted nothing` : "nothing fit"}`;
+    }
+    const where = `${event.path} (${event.type === "delete" ? "deleted" : "text taken out"})`;
+    return event.query ? `"${event.query}" → ${where}` : where;
+  }
   switch (event.type) {
     case "session-start":
       return "connected";
@@ -163,8 +187,35 @@ function foldReads(events: FireflyEvent[]): FireflyEvent[] {
   });
 }
 
-/** A search is what an enlighten call does with words, so it is shown as the enlighten it is. */
+/** A search is what an enlighten call does with words, so it is drawn as the enlighten it is. */
 const shownType = (type: FireflyEvent["type"]) => (type === "search" ? "enlighten" : type);
+
+/** What a remember or forget call did, opened from its row in the log. */
+function CallDetail({ event, onSelect }: { event: FireflyEvent; onSelect: (path: string) => void }) {
+  const gone = event.type === "delete";
+  return (
+    <div className="thinking">
+      {event.query && <p className="thinking-why">Asked for "{event.query}".</p>}
+      {event.text ? (
+        <>
+          <p className="thinking-why">{event.tool === "remember" ? "Saved:" : "Taken out:"}</p>
+          <blockquote className="log-text">{event.text}</blockquote>
+        </>
+      ) : (
+        event.tool === "forget" && <p className="thinking-why">{gone ? "The whole memory was deleted. It is in the trash for a month." : "Nothing was deleted: firefly showed the memory it found."}</p>
+      )}
+      {event.path && !gone && (
+        <p className="thinking-why">
+          {event.tool === "remember" ? (event.type === "write" && event.created ? "Made a new memory:" : "Added to:") : "In:"}{" "}
+          <button type="button" className="thinking-option" onClick={() => onSelect(event.path!)} title={event.path}>
+            {nameOf(event.path, isFolderMemory(event.path))}
+          </button>
+        </p>
+      )}
+      {event.thinking && event.query && <ThinkingSteps thinking={event.thinking} onSelect={onSelect} />}
+    </div>
+  );
+}
 
 interface Props {
   /** Oldest first, as the server sends them. */
@@ -221,7 +272,7 @@ export function ActivityLog({ events, sessions, current, following, onChoose, on
                 </span>
                 <span className="log-meta">
                   <span className="log-time">{time(event.ts)}</span>
-                  <span className="log-type">{shownType(event.type)}</span>
+                  <span className="log-type">{nameOfAction(event)}</span>
                   {event.session ? (
                     <span className="log-who" style={{ color: tagColor(event.session) }} title={`Session ${event.session}`}>
                       {label(event.session)}
@@ -236,6 +287,18 @@ export function ActivityLog({ events, sessions, current, following, onChoose, on
               </>
             );
             const key = `${event.ts}-${newestFirst.length - i}`;
+            if (event.tool) {
+              const expanded = open.has(key);
+              return (
+                <li key={key}>
+                  <button type="button" className="log-row" aria-expanded={expanded} onClick={() => toggle(key)}>
+                    {row}
+                    <span className="log-more">{expanded ? "Hide what happened" : "Show what happened"}</span>
+                  </button>
+                  {expanded && <CallDetail event={event} onSelect={onSelect} />}
+                </li>
+              );
+            }
             if (event.type === "search" && event.thinking) {
               const expanded = open.has(key);
               return (

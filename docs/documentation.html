@@ -177,7 +177,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.9</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.10</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -320,6 +320,7 @@ npx firefly</code><button type="button">Copy</button></div>
         <li><strong>Core</strong> is what every session starts with. It is for what almost every session needs.</li>
         <li><strong>Peripheral</strong> is read only when a task needs it. Each memory is one markdown file on one topic, and memories that belong together sit in a folder.</li>
         <li><strong>Memories can link to each other</strong> by writing <code>[[name]]</code> in their text. The map draws each link as a dotted line.</li>
+        <li><strong>firefly finds connections too.</strong> It draws a dotted line between memories that name each other, share a rare name, were saved together or are often read together, without changing their text.</li>
       </ul>
       <p>The files are plain markdown. You can open and back them up like any other folder, but make changes on the map rather than in the files, so that folders and links stay correct. firefly keeps a few files of its own in the same folder; leave those as they are.</p>
       <h3 id="core">Core</h3>
@@ -358,7 +359,7 @@ npx firefly</code><button type="button">Copy</button></div>
       <figure>
         <img src="screenshots/edit-memory.png" loading="lazy" alt="A memory open in its own tab on the firefly map, being edited.">
       </figure>
-      <p>The Activity tab lists everything that has happened and who did it: an agent, you, or an edit made outside firefly. The same list is kept in <code>activity-log.md</code>.</p>
+      <p>The Activity tab lists everything that has happened and who did it: an agent, you, or an edit made outside firefly. A remember, forget or enlighten row opens to show what happened. The same list is kept in <code>activity-log.md</code>.</p>
       <p>When an agent looks something up, the entry shows what it asked for and the memory it opened. Click <strong>Show how it was found</strong> to see the folders firefly went through to reach it. Click any name to open it.</p>
     </section>
 

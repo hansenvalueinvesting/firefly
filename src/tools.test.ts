@@ -726,14 +726,24 @@ describe("MCP server", () => {
     expect((await fetch(`${server.url}/api/file?path=peripheral/notes.md`, { method: "DELETE" })).status).toBe(200);
     expect(listFiles(root)).toEqual(["CORE.md", "peripheral/peripheral.md"]);
 
+    // Each remember and forget is one row, which keeps the topic asked for and the text saved or taken out.
+    const calls = server.sessions.events().filter((e) => e.tool);
+    expect(calls.map((e) => [e.tool, e.type, e.query, e.text])).toEqual([
+      ["remember", "write", undefined, "# Plan\n\nShip in May."],
+      ["remember", "write", undefined, "See [[plan]] for dates."],
+      ["forget", "modify", "plan", "Ship in May."],
+      ["remember", "modify", "plan", "Ship in June."],
+      ["forget", "search", "plan", undefined],
+      ["forget", "delete", undefined, undefined],
+    ]);
+    expect(calls[2]!.thinking?.found).toBe("peripheral/plan.md");
+
     const log = server.sessions.events().map((e) => `${e.session ? "agent" : (e.actor ?? "outside")} ${e.type} ${e.path ?? ""}`.trim());
     expect(log).toEqual([
       "agent session-start",
       "agent write peripheral/plan.md",
       "agent write peripheral/notes.md",
-      "agent search",
       "agent modify peripheral/plan.md",
-      "agent search",
       "agent modify peripheral/plan.md",
       "agent search",
       "agent delete peripheral/plan.md",
@@ -891,7 +901,10 @@ describe("MCP server", () => {
     expect((await call("enlighten", { path: "peripheral" })).text).not.toContain("added by firefly");
     // A memory with no links in or out is followed only by when it was saved.
     await call("remember", { topic: "peripheral/d.md", content: "Alone.\n", summary: "d" });
-    expect((await call("enlighten", { path: "peripheral/d.md" })).text).toBe(`Alone.\n\n${savedToday()}`);
+    // It was saved in the same session as the others, and firefly says so by itself.
+    expect((await call("enlighten", { path: "peripheral/d.md" })).text).toBe(
+      `Alone.\n\n${savedToday()}\nRelated: peripheral/a.md (saved together), peripheral/b.md (saved together), peripheral/c.md (saved together)`,
+    );
 
     // An agent that copies firefly's note into the content does not save it.
     await call("remember", { topic: "peripheral/b.md", content: b.text.replace("# B", "More.") });
@@ -907,6 +920,8 @@ describe("MCP server", () => {
       content: "See [[CORE]] and [[ghost]].",
       links: { CORE: "CORE.md", ghost: null },
       linkedFrom: [],
+      // The map shows when the memory was saved and last changed.
+      dates: { saved: expect.any(String), changed: expect.any(String) },
     });
     expect(server.sessions.events().some((e) => e.type === "enlighten")).toBe(false);
 

@@ -53,7 +53,32 @@ export interface FireflyEvent {
   thinking?: Thinking;
   /** session-start: the agent's name, as it introduced itself. */
   client?: string;
+  /** The call the agent made, when it was remember or forget: what the log shows in place of write, modify or delete. */
+  tool?: "remember" | "forget";
+  /** remember: what was saved. forget: the text taken out (none when the whole memory went, or nothing did). */
+  text?: string;
 }
+
+/** What a remember or forget call was asked and what it did, kept for the activity log. */
+export interface Call {
+  tool: "remember" | "forget";
+  /** The topic it was given, when firefly had to find the memory. */
+  query?: string;
+  thinking?: Thinking;
+  text?: string;
+}
+
+/** How much of a call's text the log keeps: enough to see what happened, not a second copy of the memory. */
+const LOGGED_TEXT = 600;
+const called = (call?: Call) =>
+  call
+    ? {
+        tool: call.tool,
+        ...(call.query ? { query: call.query } : {}),
+        ...(call.thinking ? { thinking: call.thinking } : {}),
+        ...(call.text ? { text: call.text.length > LOGGED_TEXT ? `${call.text.slice(0, LOGGED_TEXT)}…` : call.text } : {}),
+      }
+    : {};
 
 /** How an enlighten search reached its answer, kept for the activity log. */
 export interface Thinking {
@@ -190,7 +215,12 @@ export function toRow(event: FireflyEvent, agent: string | null): string {
     event.to,
     note,
     event.indexes?.join(", "),
-    event.thinking ? JSON.stringify(event.thinking) : undefined,
+    // A remember or forget call keeps what it was asked and what it saved or took out; a plain search keeps its steps.
+    event.tool
+      ? JSON.stringify({ tool: event.tool, query: event.type === "search" ? undefined : event.query, thinking: event.thinking, text: event.text })
+      : event.thinking
+        ? JSON.stringify(event.thinking)
+        : undefined,
   ]
     .map(cell)
     .join(" | ")} |`;
@@ -225,10 +255,15 @@ export function fromRow(line: string): FireflyEvent | undefined {
   if (type === "write") event.created = note === "new";
   if (type === "external-edit" && note && CHANGES[note]) event.change = CHANGES[note];
   if (type === "search" && note) event.query = note;
-  if (type === "search" && details) {
+  if (details) {
     try {
-      const thinking = JSON.parse(details) as Thinking;
-      if (Array.isArray(thinking?.steps)) event.thinking = thinking;
+      const kept = JSON.parse(details) as Thinking & Partial<Call>;
+      if (kept?.tool === "remember" || kept?.tool === "forget") {
+        event.tool = kept.tool;
+        if (typeof kept.query === "string") event.query = kept.query;
+        if (typeof kept.text === "string") event.text = kept.text;
+        if (Array.isArray(kept.thinking?.steps)) event.thinking = kept.thinking;
+      } else if (type === "search" && Array.isArray(kept?.steps)) event.thinking = kept;
     } catch {
       // A damaged details cell loses only the steps, never the row.
     }
@@ -279,7 +314,7 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
     return this.record({ session, type: "enlighten", path: target, ...(from ? { from } : {}) });
   }
 
-  write(session: string | null, target: string, created: boolean, indexes: string[]): FireflyEvent {
+  write(session: string | null, target: string, created: boolean, indexes: string[], call?: Call): FireflyEvent {
     return this.record({
       session,
       ...(session ? {} : { actor: "user" as const }),
@@ -287,22 +322,24 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
       path: target,
       created,
       ...(indexes.length ? { indexes } : {}),
+      ...called(call),
     });
   }
 
   /** Part of a memory was changed. `session` is null when a person did it from the map. */
-  modify(session: string | null, target: string): FireflyEvent {
-    return this.record({ session, ...(session ? {} : { actor: "user" as const }), type: "modify", path: target });
+  modify(session: string | null, target: string, call?: Call): FireflyEvent {
+    return this.record({ session, ...(session ? {} : { actor: "user" as const }), type: "modify", path: target, ...called(call) });
   }
 
   /** A memory was deleted. `session` is null when a person did it from the map. */
-  remove(session: string | null, target: string, alsoChanged: string[]): FireflyEvent {
+  remove(session: string | null, target: string, alsoChanged: string[], call?: Call): FireflyEvent {
     return this.record({
       session,
       ...(session ? {} : { actor: "user" as const }),
       type: "delete",
       path: target,
       ...(alsoChanged.length ? { indexes: alsoChanged } : {}),
+      ...called(call),
     });
   }
 
@@ -324,8 +361,8 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
   }
 
   /** The agent looked for something by what it is about, and how firefly found it. */
-  search(session: string, query: string, thinking?: Thinking): FireflyEvent {
-    return this.record({ session, type: "search", query, ...(thinking ? { thinking } : {}) });
+  search(session: string, query: string, thinking?: Thinking, tool?: Call["tool"]): FireflyEvent {
+    return this.record({ session, type: "search", query, ...(thinking ? { thinking } : {}), ...(tool ? { tool } : {}) });
   }
 
   /** firefly asked the agent to split a memory that has grown too long. */
