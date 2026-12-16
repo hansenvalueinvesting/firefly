@@ -179,11 +179,12 @@
   .hbar.big i { height: 1.2rem; }
   .hbar .who { width: 4.2rem; flex: none; color: #CFCBC3; }
   /* LongMemEval card: each score as a bar on a full 0-100 track */
-  .trow { display: grid; grid-template-columns: 12rem 1fr; align-items: center; gap: 1rem; margin-bottom: 0.9rem; }
-  .trow .who { color: #CFCBC3; font-size: 1.05rem; }
+  .trow { display: grid; grid-template-columns: 14rem 1fr; align-items: center; gap: 1rem; margin-bottom: 0.9rem; }
+  .trow .who { color: #CFCBC3; font-size: 1.05rem; display: flex; align-items: center; gap: 0.55rem; }
+  .trow .logo { width: 1.4rem; height: 1.4rem; flex: none; object-fit: contain; }
   .ttrack { position: relative; height: 3rem; border-radius: 8px; background: #1C1C25; }
   .ttrack i { position: absolute; inset: 0 auto 0 0; border-radius: 8px; display: flex; align-items: center; justify-content: flex-end; padding-right: 1rem; font: 600 1.15rem/1 var(--sans); font-style: normal; color: var(--night); font-variant-numeric: tabular-nums; }
-  .ticks { display: grid; grid-template-columns: 12rem 1fr; gap: 1rem; font-size: 0.78rem; color: var(--muted); }
+  .ticks { display: grid; grid-template-columns: 14rem 1fr; gap: 1rem; font-size: 0.78rem; color: var(--muted); }
   .ticks div { display: flex; justify-content: space-between; }
   .note { font-size: 0.9rem !important; color: var(--muted) !important; margin-top: 1.1rem !important; max-width: none !important; }
   /* On a phone each name sits above its bar, so the bars get the card's full width. */
@@ -379,17 +380,21 @@
 
 <script>
 // Benchmark results: total scores on LongMemEval. To add a system, add an entry to
-// "systems". firefly comes first. Everything else is on benchmarking.html.
+// "systems", with "url" for its website and "logo" for its mark. The bars are sorted from highest to lowest.
+// Everything else is on benchmarking.html.
 const BENCH = {
   benchmark: "LongMemEval", date: "December 2026", firefly: "0.5.8",
   systems: [
-    { name: "firefly", score: 93.3 },
-    { name: "Claude Built-In Memory", score: 85.0 },
+    { name: "firefly", score: 93.3, logo: "favicon.svg" },
+    { name: "Claude Built-In Memory", score: 85.0, url: "https://claude.com/product/claude-code", logo: "logos/claude.svg" },
+    { name: "Hindsight", score: 91.4, url: "https://hindsight.ai/", logo: "logos/hindsight.png" },
   ],
 };
 (() => {
   "use strict";
-  const color = (i) => `var(--series-${i + 1})`;
+  // firefly's bar is amber; every other system's is grey.
+  const systems = BENCH.systems.map((s) => ({ ...s, color: `var(--series-${s.name === "firefly" ? 1 : 2})` })).sort((a, b) => b.score - a.score);
+  const named = (s) => `<img class="logo" src="${s.logo}" alt="" width="22" height="22">` + (s.url ? `<a href="${s.url}">${s.name}</a>` : `<span>${s.name}</span>`);
   document.getElementById("bench-note").innerHTML =
     `firefly ${BENCH.firefly}, ${BENCH.date}. ` +
     `<a href="benchmarking.html">Full benchmarking methodology and results</a>.`;
@@ -397,7 +402,7 @@ const BENCH = {
   document.getElementById("bench-tiles").innerHTML = `
     <figure class="tile">
       <p class="verdict">${BENCH.benchmark} scores</p>
-      ${BENCH.systems.map((s, i) => `<div class="trow" title="${s.name}: ${s.score.toFixed(1)}%"><span class="who">${s.name}</span><div class="ttrack"><i style="width:${s.score}%;background:${color(i)}">${s.score.toFixed(1)}%</i></div></div>`).join("")}
+      ${systems.map((s) => `<div class="trow" title="${s.name}: ${s.score.toFixed(1)}%"><span class="who">${named(s)}</span><div class="ttrack"><i style="width:${s.score}%;background:${s.color}">${s.score.toFixed(1)}%</i></div></div>`).join("")}
       <div class="ticks" aria-hidden="true"><span></span><div><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></div></div>
     </figure>`;
 })();
