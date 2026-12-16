@@ -10,6 +10,20 @@
 <meta property="og:description" content="Persistent memory for AI agents, kept across sessions and shared across agents. What one agent learns today, any agent can find tomorrow.">
 <meta property="og:image" content="https://hansenvalueinvesting.github.io/firefly/screenshots/map.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
+<script>
+// Open at the top. A reload, a reopened tab or a saved "#install" address would
+// otherwise land mid-page. A link from another page of the site still jumps.
+(() => {
+  history.scrollRestoration = "manual";
+  if (!location.hash) return;
+  const nav = performance.getEntriesByType("navigation")[0];
+  let fromSite = false;
+  try { fromSite = new URL(document.referrer).origin === location.origin; } catch {}
+  if (nav?.type === "navigate" && fromSite) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  addEventListener("load", () => scrollTo({ top: 0, behavior: "instant" }), { once: true });
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
