@@ -121,9 +121,9 @@ describe("rewind through the server", () => {
 
   it("lets an agent list its changes and take them back", async () => {
     expect((await call("rewind", {})).text).toContain("nothing to rewind");
-    await call("write", { path: "peripheral/a.md", content: "the original", summary: "a" });
-    await call("modify", { path: "peripheral/a.md", old_text: "the original", new_text: "a bad split" });
-    await call("delete", { path: "peripheral/a.md" });
+    await call("remember", { topic: "peripheral/a.md", content: "the original", summary: "a" });
+    await call("remember", { topic: "peripheral/a.md", content: "a bad split" });
+    await call("forget", { topic: "peripheral/a.md" });
 
     const listed = (await call("rewind", {})).text;
     expect(listed).toMatch(/1\. .*test-agent .* delete peripheral\/a\.md/);
@@ -145,7 +145,7 @@ describe("rewind through the server", () => {
   });
 
   it("lets the map rewind to a change, and signs what the user changes", async () => {
-    await call("write", { path: "peripheral/a.md", content: "one", summary: "a" });
+    await call("remember", { topic: "peripheral/a.md", content: "one", summary: "a" });
     await fetch(`${server.url}/api/file`, {
       method: "PUT",
       headers: { "content-type": "application/json" },

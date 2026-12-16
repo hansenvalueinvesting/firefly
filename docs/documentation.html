@@ -177,7 +177,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.8</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.9</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -291,7 +291,7 @@ npx firefly</code><button type="button">Copy</button></div>
         <tbody>
           <tr><td>“Remember that we deploy every Friday”</td><td>Saves a new memory, or changes the one it already has on the topic</td></tr>
           <tr><td>“What do you know about our deploys?”</td><td>Looks it up and reads the memory that fits</td></tr>
-          <tr><td>“Forget the old deploy schedule”</td><td>Deletes that memory, which goes to the trash</td></tr>
+          <tr><td>“Forget the old deploy schedule”</td><td>Takes it out of the memory, or deletes the whole memory, which goes to the trash</td></tr>
           <tr><td>“Undo that”</td><td>Rewinds the most recent change</td></tr>
           <tr><td>“Tidy up your memory”</td><td>Reviews the whole memory and groups what belongs together</td></tr>
         </tbody>
@@ -312,6 +312,7 @@ npx firefly</code><button type="button">Copy</button></div>
 │       │   └── example_memory.md
 │       └── example_memory.md
 ├── activity-log.md     <i>everything that has happened</i>
+├── dates.json          <i>when each memory was saved and last changed</i>
 ├── trash/              <i>deleted memories and fireflies, kept for a month</i>
 ├── rewind/             <i>the last 5 changes, for undo</i>
 └── fireflies/          <i>any further fireflies you add</i></pre>

@@ -91,8 +91,8 @@ describe("several fireflies in one firefly", () => {
     const jinx = await connect(server.mcpUrl, "jinx");
     const claude = await connect(`${server.url}/mcp/claude`, "claude-code");
 
-    await call(jinx, "write", { path: "peripheral/jinx-only.md", content: "# Jinx\n", summary: "Only Jinx knows" });
-    await call(claude, "write", { path: "peripheral/claude-only.md", content: "# Claude\n", summary: "Only Claude knows" });
+    await call(jinx, "remember", { topic: "peripheral/jinx-only.md", content: "# Jinx\n", summary: "Only Jinx knows" });
+    await call(claude, "remember", { topic: "peripheral/claude-only.md", content: "# Claude\n", summary: "Only Claude knows" });
 
     // Neither can read what the other saved.
     expect((await call(claude, "enlighten", { path: "peripheral/jinx-only.md" })).text).not.toContain("# Jinx");
@@ -142,7 +142,7 @@ describe("several fireflies in one firefly", () => {
     expect(server.mcpUrl).toBe(`${server.url}/mcp/firefly`);
     const named = await connect(server.mcpUrl, "new-agent");
     const plain = await connect(`${server.url}/mcp`, "old-agent");
-    await call(named, "write", { path: "peripheral/shared.md", content: "shared\n", summary: "Shared" });
+    await call(named, "remember", { topic: "peripheral/shared.md", content: "shared\n", summary: "Shared" });
     expect((await call(plain, "enlighten", { path: "peripheral/shared.md" })).text).toContain("shared");
     expect((await get("/api/sessions?firefly=firefly")).sessions.map((s: any) => s.client).sort()).toEqual([
       "new-agent",
@@ -185,7 +185,7 @@ describe("several fireflies in one firefly", () => {
   it("deletes a firefly into the trash, and lets its agents go", async () => {
     await create("claude");
     const claude = await connect(`${server.url}/mcp/claude`, "claude-code");
-    await call(claude, "write", { path: "peripheral/kept.md", content: "kept\n", summary: "Kept" });
+    await call(claude, "remember", { topic: "peripheral/kept.md", content: "kept\n", summary: "Kept" });
     const changes: string[] = [];
     server.onFireflies((change, name, by) => changes.push(`${change} ${name} by ${by}`));
 
@@ -218,7 +218,7 @@ describe("several fireflies in one firefly", () => {
     await create("claude");
     await create("other");
     const agent = await connect(`${server.url}/mcp/claude`, "claude-code");
-    await call(agent, "write", { path: "peripheral/kept.md", content: "kept\n", summary: "Kept" });
+    await call(agent, "remember", { topic: "peripheral/kept.md", content: "kept\n", summary: "Kept" });
     const changes: string[] = [];
     server.onFireflies((change, name, by, to) => changes.push(`${change} ${name} -> ${to} by ${by}`));
 
@@ -257,7 +257,7 @@ describe("several fireflies in one firefly", () => {
 
   it("never deletes the default firefly", async () => {
     const agent = await connect(server.mcpUrl);
-    await call(agent, "write", { path: "peripheral/safe.md", content: "safe\n", summary: "Safe" });
+    await call(agent, "remember", { topic: "peripheral/safe.md", content: "safe\n", summary: "Safe" });
 
     const res = await remove("firefly");
     expect(res.status).toBe(400);
@@ -298,7 +298,7 @@ describe("several fireflies in one firefly", () => {
   it("serves them all again after a restart", async () => {
     await create("claude");
     const claude = await connect(`${server.url}/mcp/claude`);
-    await call(claude, "write", { path: "peripheral/kept.md", content: "kept\n", summary: "Kept" });
+    await call(claude, "remember", { topic: "peripheral/kept.md", content: "kept\n", summary: "Kept" });
     await claude.close();
     clients.length = 0;
     await server.close();

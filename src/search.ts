@@ -459,8 +459,32 @@ export interface Found {
   unknown: string[];
   /** False when meaning search was not available (the model could not load). */
   semantic: boolean;
+  /**
+   * How well what was found fits on its own terms, not against the rest of the
+   * firefly: the share of the words asked that it holds, and how close it is
+   * in meaning (0 when meaning search found nothing or was not available).
+   */
+  fit: Fit;
   /** Each folder looked into on the way, for showing how the answer was found. */
   steps: Step[];
+}
+
+export interface Fit {
+  words: number;
+  meaning: number;
+}
+
+/** A match this close in meaning fits, whatever words it holds. */
+export const FITS_BY_MEANING = 0.45;
+
+/**
+ * True when the best match is only the nearest thing there is: it lacks some
+ * of the words asked and is not close in meaning either. Every score in the
+ * walk is a share of the best match, so the best always looks strong there.
+ */
+export function isWeak(found: Pick<Found, "fit" | "semantic">): boolean {
+  if (found.fit.words >= 1) return false;
+  return found.semantic ? found.fit.meaning < FITS_BY_MEANING : true;
 }
 
 /** One option weighed in a folder: a memory, or a folder (given as its own memory). */
@@ -577,6 +601,9 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
   const meaningLine = new Map(meaningHits.map((h) => [h.path, h.piece.split("\n").slice(1).join(" ")]));
   const lineOf = (p: string) => wordLine.get(p) || snippet(meaningLine.get(p) ?? "");
   const folderOf = (memory: string) => memory.split("/").slice(0, -1).join("/");
+  const wordShare = new Map(byWords.hits.map((h) => [h.path, share(h)]));
+  const closeness = new Map(byMeaning.map((h) => [h.path, h.score]));
+  const fitOf = (p: string): Fit => ({ words: round(wordShare.get(p) ?? 0), meaning: round(closeness.get(p) ?? 0) });
 
   // A folder named as the runner-up is shown as the best memory in it.
   const bestIn = (child: string | undefined) => {
@@ -619,7 +646,7 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
     if (!isFolderMemory(top.child)) {
       step.outcome = "landed";
       runnerUp = bestIn(runnerUp);
-      return { path: top.child, folder: false, route, line: lineOf(top.child), ...(runnerUp ? { runnerUp } : {}), ...result, steps };
+      return { path: top.child, folder: false, route, line: lineOf(top.child), ...(runnerUp ? { runnerUp } : {}), ...result, fit: fitOf(top.child), steps };
     }
     step.outcome = "in";
     folder = folderOf(top.child);
@@ -628,10 +655,10 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
   const landed = folderMemoryOf(folder);
   // A folder found through what is inside it shows the best line from there.
   let line = lineOf(landed);
-  if (!line) {
-    const inside = [...own].filter(([p]) => p.startsWith(`${folder}/`)).sort((a, b) => b[1] - a[1])[0];
-    if (inside) line = lineOf(inside[0]);
-  }
+  // A folder fits as well as the best thing in it.
+  const inside = [...own].filter(([p]) => p.startsWith(`${folder}/`)).sort((a, b) => b[1] - a[1])[0];
+  if (!line && inside) line = lineOf(inside[0]);
+  const fit = fitOf(inside && inside[1] > (own.get(landed) ?? 0) ? inside[0] : landed);
   runnerUp = bestIn(runnerUp);
-  return { path: landed, folder: true, route, line, ...(runnerUp ? { runnerUp } : {}), ...result, steps };
+  return { path: landed, folder: true, route, line, ...(runnerUp ? { runnerUp } : {}), ...result, fit, steps };
 }

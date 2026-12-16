@@ -178,7 +178,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.8</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.9</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -200,6 +200,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-9">0.5.9</a></li>
       <li><a href="#v0-5-8">0.5.8</a></li>
       <li><a href="#v0-5-7">0.5.7</a></li>
       <li><a href="#v0-5-6">0.5.6</a></li>
@@ -253,6 +254,19 @@
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
+    <section id="v0-5-9">
+      <h2>0.5.9</h2>
+      <p class="date">16 December 2026</p>
+      <ul>
+        <li>Agents now have six tools instead of seven: <code>enlighten</code>, <code>remember</code>, <code>forget</code>, <code>move</code>, <code>review</code> and <code>rewind</code>. <code>write</code>, <code>modify</code> and <code>delete</code> are gone.</li>
+        <li><code>remember</code> saves in one call. The agent gives the topic and what to save; firefly adds it to the memory on that topic, or makes a new memory when there is none, and says where it went. The reply shows what the memory said before, so the agent can take out anything that is now out of date. The topic can also be a memory's path, or <code>CORE.md</code> for core.</li>
+        <li><code>forget</code> takes exact text out of a memory, found by topic or by path. Given a path and no text, it deletes the whole memory. Given only a topic, it deletes nothing: it shows the memory it found and its path, so a memory that only mentions the topic is never deleted by mistake.</li>
+        <li>A correction is now two calls: forget the old text, then remember the new.</li>
+        <li>firefly keeps the day each memory was saved and the day it last changed, in <code>dates.json</code>, and says both after a memory it returns. A close match that changed more recently is marked, so the agent can tell which is current.</li>
+        <li>When nothing saved fits what the agent asked for, <code>enlighten</code> now says the memory it returns is only the closest, to be checked before it is used.</li>
+        <li>This version has not been run on the LongMemEval benchmark yet. The scores on the <a href="benchmarking.html">Benchmarking</a> page are for 0.5.8.</li>
+      </ul>
+    </section>
     <section id="v0-5-8">
       <h2>0.5.8</h2>
       <p class="date">14 December 2026</p>

@@ -23,20 +23,17 @@ Do this before you answer anything about the user, their work or an earlier conv
 Do this before you reply, whenever the user gives a fact, a preference, a decision or a correction, or you give them something specific they may come back to: a recommendation, a name, a number, a list, steps or code.
 
 1. Decide where it belongs.
-   - Core: something needed in almost every session. Call modify("CORE.md", old_text, new_text), as in step 3, on the part under "Standing rules and facts" below.
-   - Anything else goes in peripheral. Go on to step 2.
-2. Look for a memory on this topic, using "Finding a memory".
-3. One exists: call modify(path, old_text, new_text). old_text is the exact text to change, copied from what you just read; new_text goes in its place.
-   - To add: leave old_text empty, and new_text goes at the end.
-   - To delete: leave new_text empty.
-4. None exists: call write(path, content).
-   - path: the folder that fits, then a short name, such as "peripheral/example_folder/example_memory.md". No folder fits: "peripheral/example_memory.md".
-   - content: the fact in full sentences, with the date and who said it. One topic per memory.
-5. Whether you add or write, keep the specifics, not just the topic: the actual names, numbers and list items, in order.
+   - Core: something needed in almost every session. The topic is "CORE.md".
+   - Anything else: the topic is the thing itself in a few words, as for enlighten.
+2. Call remember(topic, content).
+   - content: the fact in full sentences, with the date and who said it.
+   - firefly adds it to the memory on that topic, or makes a new memory if there is none, and says where it went. One topic per call.
+3. Read the reply. If the memory already said something that is now wrong or out of date, call forget(topic, text). text is the exact text to take out, copied from the reply.
+4. Keep the specifics, not just the topic: the actual names, numbers and list items, in order.
    - For each item in a list, add a few words that set it apart from the others, such as "Hotel Lumen (next to the station)".
    - From a long reply, keep the exact details, such as counts, titles and prices, not a summary of them.
    - Say whose it is. Something you gave is yours: "I suggested ...", "my estimate ...". Never save it as the user's own fact, liking or a confirmed price.
-6. Never save the same fact in two places.
+5. Never save the same fact in two places.
 
 ## Always
 - When a firefly reply says "To do", do it in the same turn.

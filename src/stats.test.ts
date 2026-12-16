@@ -149,7 +149,7 @@ describe("global count of memories enlightened", () => {
     await agent.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
     await agent.callTool({ name: "enlighten", arguments: { path: "peripheral" } });
     await agent.callTool({ name: "enlighten", arguments: { path: "CORE.md" } });
-    await agent.callTool({ name: "write", arguments: { path: "peripheral/a.md", content: "x", summary: "a" } });
+    await agent.callTool({ name: "remember", arguments: { topic: "peripheral/a.md", content: "x", summary: "a" } });
     await agent.callTool({ name: "enlighten", arguments: { path: "peripheral/nope.md" } }); // fails: not counted
     expect(server.stats.waiting).toBe(2);
 

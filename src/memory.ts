@@ -1021,7 +1021,7 @@ export function createMemory(root: string, input: unknown, content: unknown, sum
   const target = resolvePath(root, placed);
   if (fs.existsSync(target.abs)) {
     throw new MemoryInputError(
-      `There is already a memory at "${target.rel}". To change it, call modify("${target.rel}", old_text, new_text).`,
+      `There is already a memory at "${target.rel}". To add to it, call remember("${target.rel}", content).`,
     );
   }
   return writeMemory(root, target.rel, content, summary);
@@ -1138,7 +1138,7 @@ export function deleteMemory(root: string, input: unknown, trash: string): Delet
     throw new MemoryInputError(
       target.rel === PERIPHERAL_INDEX
         ? "The peripheral folder holds all other memories and cannot be deleted. Delete the memories inside it instead."
-        : `${target.rel} is part of every session and cannot be deleted. Change it with modify() instead.`,
+        : `${target.rel} is part of every session and cannot be deleted. Take text out of it with forget("CORE.md", text) instead.`,
     );
   }
 
