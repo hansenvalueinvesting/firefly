@@ -236,7 +236,6 @@ export function App() {
         id="activity"
         title="Activity"
         initial={{ x: 22, y: 92, w: 340, h: Math.min(380, height - 128) }}
-        extra={`${logEvents.length} events`}
       >
         <ActivityLog
           events={logEvents}
