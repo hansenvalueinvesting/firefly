@@ -412,8 +412,6 @@ const BENCH = {
   const named = (s) => (s.logo ? `<img class="logo" src="${s.logo}" alt="" width="22" height="22">` : `<span class="logo"></span>`) + (s.url ? `<a href="${s.url}">${s.name}</a>` : `<span>${s.name}</span>`);
   document.getElementById("bench-note").innerHTML =
     `firefly ${BENCH.firefly}, ${BENCH.date}. ` +
-    `Where each score comes from: ${systems.map((s) => `${s.name}, ${s.source === "tested" ? "tested by us" : `<a href="${s.source.url}">published by ${s.source.by}</a>`}`).join("; ")}. ` +
-    `Published scores use their makers' own setup, so they do not compare exactly with ours. ` +
     `<a href="benchmarking.html">Full benchmarking methodology and results</a>.`;
   // Each score is a bar on a full track from 0 to 100%.
   document.getElementById("bench-tiles").innerHTML = `
