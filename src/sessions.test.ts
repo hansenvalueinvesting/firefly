@@ -238,9 +238,11 @@ describe("session state", () => {
 
 describe("terminal activity log", () => {
   const at = "2026-11-29T05:00:00.000Z";
-  const line = (event: FireflyEvent) => formatEvent(event, "claude-code", false).replace(/^\s+\S+ [AP]M\s+|^\s+\S+\s+/, "");
+  const line = (event: FireflyEvent) => formatEvent(event, "claude-code", false).replace(/^\s+\d\d\/\d\d\/\d\d \d\d:\d\d:\d\d\s+/, "");
 
   it("shows who acted, what they did and where, like the Activity tab", () => {
+    // Every line opens with a full timestamp: the date and the time, never the time alone.
+    expect(formatEvent({ ts: at, session: "bea0c10d-1", type: "session-end" }, "claude-code", false)).toMatch(/^\s+\d\d\/\d\d\/26 \d\d:00:00  /);
     expect(line({ ts: at, session: "bea0c10d-1", type: "session-start", client: "claude-code" })).toBe(
       "claude-code bea0    ◌ session-start  connected",
     );

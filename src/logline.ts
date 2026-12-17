@@ -158,9 +158,17 @@ export function createFolder(): (event: FireflyEvent, firefly?: string) => boole
   };
 }
 
+/** A moment as a full timestamp, in this computer's time zone: "16/12/26 14:03:22". Never the time alone. */
+export function stamp(ts: string): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${two(d.getFullYear() % 100)} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+}
+
 /** One event as one terminal line. */
 export function formatEvent(event: FireflyEvent, agent: string | null, color: boolean, firefly?: string): string {
-  const time = new Date(event.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const time = stamp(event.ts);
   const who = event.session
     ? paint(fit(sessionLabel(agent, event.session), WHO_WIDTH), tagColor(event.session), color)
     : event.actor === "user"

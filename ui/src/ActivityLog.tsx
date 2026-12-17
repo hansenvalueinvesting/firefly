@@ -1,8 +1,13 @@
 import { useState } from "react";
 import type { FireflyEvent, SessionSummary, Thinking, ThinkingOption, ThinkingStep } from "./api";
 
-export const timeOf = (ts: string) =>
-  new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+/** A moment as a full timestamp, in the reader's own time zone: "16/12/26 14:03:22". Never the time alone. */
+export const timeOf = (ts: string) => {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${two(d.getFullYear() % 100)} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+};
 const time = timeOf;
 
 /** How a session is named everywhere: the agent's name plus a short id, since two sessions can share a name. */
