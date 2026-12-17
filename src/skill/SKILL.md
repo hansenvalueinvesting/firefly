@@ -18,9 +18,10 @@ Use it before you answer anything about the user, their work or an earlier conve
 - If nothing comes back, it is not saved. Say so, and do not guess.
 
 ## remember: save a memory
-Use it before you reply, whenever the user gives a fact, a preference, a decision or a correction, or you give them something specific they may come back to.
+Use it before you reply, whenever the user gives a fact, a preference, a decision or a correction, or you give them something specific they may come back to: a recommendation, a name, a number, a list, steps or code.
 
 - Call remember(topic, content). The topic is the thing in a few words. The content is the fact in full sentences, with the exact names and numbers, the date and who said it.
+- Keep the specifics, not a summary: the actual names, numbers and list items, in order. Say whose it is: something you gave is yours ("I suggested ...").
 - firefly puts it where it belongs and replies with the path.
 - For something needed in almost every session, the topic is "CORE.md".
 

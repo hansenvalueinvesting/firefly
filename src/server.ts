@@ -309,10 +309,11 @@ function createMcpServer(
       description:
         "Save something in one call. Give the topic, which is the thing itself in a few words as for enlighten, and the content to save. " +
         "firefly adds the content to the memory on that topic, or makes a new memory when there is none, and replies with where it went. " +
+        "When you save a reply of your own, save its details in full, not a summary of it: every name, number, title and list item you gave, with what you said about each. " +
         'For core, the topic is "CORE.md". One topic per call.',
       inputSchema: {
         topic: z.string().describe("What it is about, in a few words."),
-        content: z.string().describe("What to save, in full sentences, with the date and who said it."),
+        content: z.string().describe("What to save, in full sentences, with the exact details, the date and who said it."),
       },
     },
     async ({ topic, content }, extra) => {

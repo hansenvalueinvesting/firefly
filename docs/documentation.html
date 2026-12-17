@@ -177,7 +177,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.14</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.15</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -204,6 +204,7 @@
       <li><a href="#connect">Connect an agent</a></li>
       <li><a href="#use">Use it</a></li>
       <li><a href="#how">How it works</a></li>
+      <li><a href="#lumen">firefly lumen</a></li>
       <li><a href="#map">The map</a></li>
       <li><a href="#fireflies">Several fireflies</a></li>
       <li><a href="#undo">Undo and recover</a></li>
@@ -327,6 +328,12 @@ npx firefly</code><button type="button">Copy</button></div>
       <p>Core is used in full in every session, so it is best kept short. Detail belongs in <code>peripheral</code>.</p>
       <h3>Staying tidy</h3>
       <p>Memory is tidied when you ask for it. Tell your agent to dream: it reads the whole memory one folder at a time, shortens memories that run long, splits those about more than one thing, and groups memories that belong together into folders. Links keep working when something moves. A dream is one change in Rewind, so you can take all of it back.</p>
+    </section>
+
+    <section id="lumen">
+      <h2>firefly lumen</h2>
+      <p>firefly lumen is firefly's own search model. It reads what an agent asks for and finds the memories that mean the same thing, even when the words differ. It is small (about 23 MB), runs on your computer, and is downloaded when firefly is installed.</p>
+      <p><a href="https://huggingface.co/hansenvalueinvesting/firefly-lumen">firefly lumen on Hugging Face</a></p>
     </section>
 
     <section id="map">
