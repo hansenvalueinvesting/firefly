@@ -675,6 +675,13 @@ describe("MCP server", () => {
     const miss = await call("forget", { what: "zzqx" });
     expect(miss.isError).toBe(false);
     expect(miss.text).toBe('Nothing saved matches "zzqx", so nothing was forgotten.');
+    // Two parts that fit equally: nothing is forgotten, both are named, and the agent is asked to say it another way.
+    writeMemory(root, "peripheral/launch.md", "# Launch\n\nThe launch date was first May.\nThe launch date is now June.\n");
+    const unsure = await call("forget", { what: "the launch date" });
+    expect(unsure.text).toContain("so nothing was forgotten");
+    expect(unsure.text).toContain("Try again with different or more specific wording.");
+    expect(read("peripheral/launch.md")).toContain("first May");
+    fs.rmSync(path.join(root, "peripheral", "launch.md"));
     expect(read("peripheral/plan.md")).toContain("Ship in June.");
     // Named by its title alone: the whole memory goes.
     const whole = await call("forget", { what: "the plan" });
@@ -711,6 +718,7 @@ describe("MCP server", () => {
       ["forget", "modify", "forget that we ship in May", "Ship in May."],
       ["remember", "modify", "plan", "Ship in June."],
       ["forget", "search", "zzqx", undefined],
+      ["forget", "search", "the launch date", undefined],
       ["forget", "delete", "the plan", undefined],
     ]);
     expect(calls[2]!.thinking?.found).toBe("peripheral/plan.md");
@@ -722,6 +730,7 @@ describe("MCP server", () => {
       "agent write peripheral/notes.md",
       "agent modify peripheral/plan.md",
       "agent modify peripheral/plan.md",
+      "agent search",
       "agent search",
       "agent delete peripheral/plan.md",
       "agent search",

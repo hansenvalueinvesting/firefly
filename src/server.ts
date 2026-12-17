@@ -216,6 +216,7 @@ function createMcpServer(
           found: found.path,
           folder: found.folder,
           ...(found.runnerUp ? { runnerUp: found.runnerUp } : {}),
+          ...(found.also.length ? { also: found.also } : {}),
           ...(found.unknown.length ? { unknown: found.unknown } : {}),
         }
       : { steps: [] };
@@ -267,7 +268,7 @@ function createMcpServer(
       try {
         // A path that leads nowhere is looked for by its name: the folders in it would match everything.
         const wanted = looksLikePath ? (asked.split("/").filter(Boolean).pop() ?? "").replace(/\.md$/i, "").replace(/[-_]+/g, " ") : asked;
-        const found = wanted.trim() ? await findByLayers(root, wanted, semantic, spread) : undefined;
+        const found = wanted.trim() ? await findByLayers(root, wanted, semantic, spread, true) : undefined;
         // A path that led nowhere and matched nothing is a failed call, and leaves no trace.
         if (!found && looksLikePath) return failure(missed);
         sessions.search(sessionOf(extra), asked, thinkingOf(found));
@@ -282,7 +283,7 @@ function createMcpServer(
               : undefined,
           `${found.folder ? "Folder" : "Memory"}: ${found.folder ? `${found.path.split("/").slice(0, -1).join("/")}/ (${found.path})` : found.path}`,
           `Found by: ${[...found.route, ...(found.folder ? [] : [found.path])].join(" → ")}`,
-          found.runnerUp ? `Also close: ${shownPath(found.runnerUp)}${newerNote(found.path, found.runnerUp)}` : undefined,
+          found.also.length ? `Also close: ${found.also.map((p) => `${shownPath(p)}${newerNote(found.path, p)}`).join(", ")}` : undefined,
           found.unknown.length ? `No memory has the word${found.unknown.length === 1 ? "" : "s"}: ${found.unknown.join(", ")}.` : undefined,
         ].filter(Boolean);
         return {
@@ -397,6 +398,7 @@ function createMcpServer(
         'Take something out of memory. Say what to forget in your own words, such as "that the launch is in May". ' +
         "firefly finds the sentence that says it, takes it out, and replies with what it removed and where. " +
         "Name a thing by its title alone to forget the whole memory on it. " +
+        "When firefly is not sure which part is meant, it takes nothing out and says so: try again with more specific wording. " +
         "To correct a fact, forget the old one, then remember the new.",
       inputSchema: {
         what: z.string().describe("What to forget, in your own words. Or the title of a memory, to forget all of it."),
@@ -420,6 +422,11 @@ function createMcpServer(
         if (!hit) {
           sessions.search(sessionOf(extra), said, { steps: [] }, "forget");
           return reply(`Nothing saved matches "${said}", so nothing was forgotten.`);
+        }
+        if (hit.unsure) {
+          sessions.search(sessionOf(extra), said, hit.found ? thinkingOf(hit.found) : { steps: [] }, "forget");
+          const could = hit.unsure.map((u) => `"${u.text}" at ${u.path}`).join(" or ");
+          return reply(`Not sure what "${said}" means, so nothing was forgotten. It could be ${could}. Try again with different or more specific wording.`);
         }
         call.query = said;
         if (hit.found) call.thinking = thinkingOf(hit.found);

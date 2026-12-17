@@ -178,7 +178,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.13</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.14</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -200,6 +200,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-14">0.5.14</a></li>
       <li><a href="#v0-5-13">0.5.13</a></li>
       <li><a href="#v0-5-12">0.5.12</a></li>
       <li><a href="#v0-5-11">0.5.11</a></li>
@@ -258,6 +259,17 @@
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
+    <section id="v0-5-14">
+      <h2>0.5.14</h2>
+      <p class="date">17 December 2026</p>
+      <ul>
+        <li><code>enlighten</code> lands on the right memory more often: 88 of 98 cases on firefly's own tests, up from 79.</li>
+        <li>It no longer stops at a folder when two memories inside fit about equally. It returns the best one, and names up to two more under "Also close".</li>
+        <li>A memory named exactly what was asked is the one returned: <code>enlighten("CW-200")</code> finds the memory on the CW-200, not one that mentions it more often.</li>
+        <li>Relative times in a search are made exact first. "Next year" becomes the year, "last month" the month, "yesterday" the date.</li>
+        <li><code>forget</code> takes nothing out when two parts fit about equally. It names both and asks the agent to try again with different or more specific wording. On firefly's tests, wrong removals fell from 4 of 35 to 1.</li>
+      </ul>
+    </section>
     <section id="v0-5-13">
       <h2>0.5.13</h2>
       <p class="date">16 December 2026</p>

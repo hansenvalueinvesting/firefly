@@ -74,6 +74,15 @@ interface Doc {
   terms: string[];
 }
 
+/** A memory's first heading, or "" when it has none or cannot be read. */
+function headingOf(root: string, file: string): string {
+  try {
+    return /^#{1,6}\s+(.+)$/m.exec(fs.readFileSync(path.join(root, ...file.split("/")), "utf8"))?.[1]?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function readDocs(root: string): Doc[] {
   const docs: Doc[] = [];
   for (const file of listFiles(root)) {
@@ -547,6 +556,8 @@ export interface Found {
   fit: Fit;
   /** Each folder looked into on the way, for showing how the answer was found. */
   steps: Step[];
+  /** Up to two more memories that came close, best first: the runner-up, then the next best anywhere. */
+  also: string[];
 }
 
 export interface Fit {
@@ -611,6 +622,40 @@ export const TIE = 1.1;
 export const CLEAR_WIN = 1.3;
 /** A second this close to the first (as a share of it) is named as a runner-up. */
 export const CLOSE = 0.7;
+/** A memory scoring this share of the best one is named as also close. */
+export const ALSO = 0.5;
+/** How many memories are named as also close. */
+const ALSO_SHOWN = 2;
+
+/** A memory named exactly what was asked gains this much: "CW-200" means the memory on it, not one that mentions it. */
+export const NAMED = 0.5;
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/**
+ * A search with its relative times made exact: "next year" becomes the year,
+ * "last month" the month and its year, "yesterday" the date. Memories hold
+ * dates, not words like these, so this is what lets them match.
+ */
+export function withDates(query: string, now: Date = new Date()): string {
+  const year = now.getFullYear();
+  const month = (by: number) => {
+    const d = new Date(year, now.getMonth() + by, 1);
+    return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  };
+  const dayBy = (by: number) => day(new Date(year, now.getMonth(), now.getDate() + by));
+  return query
+    .replace(/\b(?:the\s+)?(next|following|coming)\s+year\b/gi, String(year + 1))
+    .replace(/\b(?:the\s+)?(last|previous)\s+year\b/gi, String(year - 1))
+    .replace(/\bthis\s+year\b/gi, String(year))
+    .replace(/\bnext\s+month\b/gi, month(1))
+    .replace(/\b(last|previous)\s+month\b/gi, month(-1))
+    .replace(/\bthis\s+month\b/gi, month(0))
+    .replace(/\byesterday\b/gi, dayBy(-1))
+    .replace(/\btomorrow\b/gi, dayBy(1))
+    .replace(/\btoday\b/gi, dayBy(0));
+}
 
 /**
  * Find what a query is about by walking the folders the way an agent would.
@@ -625,10 +670,13 @@ export const CLOSE = 0.7;
  *     well, the topic is the folder itself, so stop there. So is a folder
  *     whose own memory clearly beats everything in it (CLEAR_WIN), or where
  *     nothing inside fits. Otherwise go into the best thing inside.
+ *     A deep search (enlighten) goes on through a tie to the best memory,
+ *     and names the others as also close.
  *
  * Returns undefined when nothing matches.
  */
-export async function findByLayers(root: string, query: unknown, semantic?: SemanticIndex, spread?: Spread): Promise<Found | undefined> {
+export async function findByLayers(root: string, asked: unknown, semantic?: SemanticIndex, spread?: Spread, deep = false, now: Date = new Date()): Promise<Found | undefined> {
+  const query = typeof asked === "string" ? withDates(asked, now) : asked;
   const byWords = keywordSearch(root, query);
   let byMeaning: Array<{ path: string; score: number; piece: string }> = [];
   let usedMeaning = false;
@@ -666,6 +714,18 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
   for (const h of meaningHits) add(h.path, span > 0 ? (h.score - MIN_SIMILARITY) / span : 1);
   const result = { unknown: byWords.unknown, semantic: usedMeaning };
   if (own.size === 0) return undefined;
+  // A memory named exactly what was asked is the one meant. It must have matched by itself already.
+  const said = new Set(words(String(query)).filter((w) => !STOP.has(w)));
+  const sameWords = (text: string) => {
+    const have = new Set(words(text));
+    return said.size > 0 && have.size === said.size && [...said].every((w) => have.has(w));
+  };
+  for (const [p, v] of own) {
+    if (isFolderMemory(p)) continue;
+    const name = p.split("/").pop()!.replace(/\.md$/i, "");
+    // As written, for a code ("cw-200"), and with its words apart, for a name ("price-list").
+    if (sameWords(name) || sameWords(name.replace(/[-_]+/g, " ")) || sameWords(headingOf(root, p))) own.set(p, v + NAMED);
+  }
   // A memory gains a share of what the memories it is connected to scored. Only a memory
   // that matched by itself can gain: a connection backs a match up, it does not make one.
   if (spread) {
@@ -714,6 +774,13 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
     const top = [...own].filter(([p]) => p === child || p.startsWith(`${inside}/`)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
     return top?.[0] ?? child;
   };
+  // The memories that came close to the one found, wherever they are: an agent can read them when the first is not it.
+  const best = [...own].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const alsoFor = (found: string, runnerUp?: string): string[] => {
+    const floor = (best[0]?.[1] ?? 0) * ALSO;
+    const rest = best.filter(([p, v]) => v >= floor && !isFolderMemory(p)).map(([p]) => p);
+    return [...new Set([...(runnerUp ? [runnerUp] : []), ...rest])].filter((p) => p !== found).slice(0, ALSO_SHOWN);
+  };
   const route: string[] = ["peripheral/"];
   const steps: Step[] = [];
   let folder = "peripheral";
@@ -736,7 +803,8 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
     const tie = second && top.score < second.score * TIE;
     const broad = second && top.score < second.score * CLEAR_WIN && ownScore >= top.score * CLOSE;
     const itself = ownScore >= top.score * CLEAR_WIN;
-    if (!first && (tie || broad || itself)) {
+    // A deep search stops only where the folder's own memory is the best match: it is after one memory, not a topic.
+    if (!first && !deep && (tie || broad || itself)) {
       step.outcome = tie ? "tie" : broad ? "broad" : "itself";
       break;
     }
@@ -748,7 +816,7 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
     if (!isFolderMemory(top.child)) {
       step.outcome = "landed";
       runnerUp = bestIn(runnerUp);
-      return { path: top.child, folder: false, route, line: lineOf(top.child), ...(runnerUp ? { runnerUp } : {}), ...result, fit: fitOf(top.child), steps };
+      return { path: top.child, folder: false, route, line: lineOf(top.child), ...(runnerUp ? { runnerUp } : {}), ...result, fit: fitOf(top.child), steps, also: alsoFor(top.child, runnerUp) };
     }
     step.outcome = "in";
     folder = folderOf(top.child);
@@ -762,5 +830,5 @@ export async function findByLayers(root: string, query: unknown, semantic?: Sema
   if (!line && inside) line = lineOf(inside[0]);
   const fit = fitOf(inside && inside[1] > (own.get(landed) ?? 0) ? inside[0] : landed);
   runnerUp = bestIn(runnerUp);
-  return { path: landed, folder: true, route, line, ...(runnerUp ? { runnerUp } : {}), ...result, fit, steps };
+  return { path: landed, folder: true, route, line, ...(runnerUp ? { runnerUp } : {}), ...result, fit, steps, also: alsoFor(landed, runnerUp) };
 }

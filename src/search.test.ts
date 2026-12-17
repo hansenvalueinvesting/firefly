@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { initMemory, memoryRoot, writeMemory } from "./memory.js";
-import { SemanticIndex, chunksOf, findByLayers, keywordSearch, stem, type Embedder } from "./search.js";
+import { SemanticIndex, chunksOf, findByLayers, keywordSearch, stem, withDates, type Embedder } from "./search.js";
 import { startServer } from "./server.js";
 
 /**
@@ -216,6 +216,32 @@ describe("searching in layers", () => {
     writeMemory(root, "peripheral/work/notes.md", "# Work notes\nThe laptop is old.\n");
     const found = await findByLayers(root, "old");
     expect([found!.path, found!.runnerUp].sort()).toEqual(["peripheral/home/notes.md", "peripheral/work/notes.md"]);
+  });
+
+  it("a deep search goes through a tie to one memory, and names the others as also close", async () => {
+    seedTopics();
+    const toronto = await findByLayers(root, "Toronto", undefined, undefined, true);
+    expect(toronto).toMatchObject({ folder: false });
+    expect(toronto!.steps.at(-1)).toMatchObject({ folder: "peripheral/family/", outcome: "landed" });
+    expect(toronto!.also.length).toBeGreaterThan(0);
+    expect(toronto!.also).not.toContain(toronto!.path);
+    expect(toronto!.also.every((p) => !p.endsWith("/family.md"))).toBe(true);
+  });
+
+  it("makes relative times exact before searching", async () => {
+    const now = new Date(2026, 11, 17);
+    expect(withDates("the show next year", now)).toBe("the show 2027");
+    expect(withDates("sales last month", now)).toBe("sales November 2026");
+    expect(withDates("what happened yesterday", now)).toBe("what happened 2026-12-16");
+    writeMemory(root, "peripheral/show-2026.md", "# Show 2026\nWe had a stand at the show.\n");
+    writeMemory(root, "peripheral/show-2027.md", "# Show 2027\nWe will have a stand at the show.\n");
+    expect((await findByLayers(root, "the show next year", undefined, undefined, true, now))?.path).toBe("peripheral/show-2027.md");
+  });
+
+  it("lands on the memory named exactly what was asked", async () => {
+    writeMemory(root, "peripheral/pump.md", "# Pump\nIt is in the shed.\n");
+    writeMemory(root, "peripheral/pump-orders.md", "# Pump orders\nPump, pump and pump: three pump orders for the pump.\n");
+    expect((await findByLayers(root, "pump", undefined, undefined, true))?.path).toBe("peripheral/pump.md");
   });
 
   it("finds nothing when nothing fits, and never lands on core", async () => {

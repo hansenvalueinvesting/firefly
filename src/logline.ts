@@ -85,7 +85,7 @@ function describe(event: FireflyEvent): string {
     return event.query ? `"${event.query}" → ${where}` : where;
   }
   if (event.tool === "forget") {
-    if (event.type === "search") return `"${event.query ?? ""}" → nothing fit, nothing forgotten`;
+    if (event.type === "search") return `"${event.query ?? ""}" → ${event.thinking?.found ? "not sure which part" : "nothing fit"}, nothing forgotten`;
     const where = `${event.path} (${event.type === "delete" ? "whole memory" : "one part"})`;
     return event.query ? `"${event.query}" → ${where}` : where;
   }

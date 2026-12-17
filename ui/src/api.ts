@@ -47,6 +47,8 @@ export interface Thinking {
   found?: string;
   folder?: boolean;
   runnerUp?: string;
+  /** Up to two more memories that came close. */
+  also?: string[];
   unknown?: string[];
 }
 

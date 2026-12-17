@@ -63,6 +63,8 @@ const titleOf = (file: string, content: string) => `${/^#{1,6}\s+(.+)$/m.exec(co
 /** A sentence must be at least this close in meaning, or hold at least half the words said, to be what was meant. */
 export const FORGET_MEANING = 0.4;
 const FORGET_WORDS = 0.5;
+/** The best part must beat the next by this much, or firefly is not sure which is meant. */
+export const UNSURE = 0.08;
 
 export interface ToForget {
   path: string;
@@ -72,6 +74,8 @@ export interface ToForget {
   content: string;
   /** How the search reached it. Left out for something found in core alone. */
   found?: Found;
+  /** Set when two parts fit about equally, so nothing should be taken out: the two it could be. */
+  unsure?: Array<{ path: string; text: string }>;
 }
 
 /**
@@ -80,7 +84,7 @@ export interface ToForget {
  */
 export async function findToForget(root: string, said: string, semantic?: SemanticIndex, spread?: Spread): Promise<ToForget | undefined> {
   const what = said.trim().replace(/\s+/g, " ").replace(LEAD, "").trim() || said.trim();
-  const searched = await findByLayers(root, what, semantic, spread);
+  const searched = await findByLayers(root, what, semantic, spread, true);
   const found = searched && !isWeak(searched) ? searched : undefined;
 
   // The memory the search landed on, and the few that came close: the sentence meant may be in any of them.
@@ -142,16 +146,22 @@ export async function findToForget(root: string, said: string, semantic?: Semant
       // The model is not available.
     }
   }
-  let best: { at: number; score: number } | undefined;
+  const scored: Array<{ at: number; score: number }> = [];
   pool.forEach((p, i) => {
     const have = new Set(words(p.unit.text));
     const shared = wanted.length ? wanted.filter((w) => have.has(w)).length / wanted.length : 0;
     if (meaning[i]! < FORGET_MEANING && shared < FORGET_WORDS) return;
     // The memory the search chose counts for a little: between two like sentences, the one there is meant.
-    const score = meaning[i]! + 0.5 * shared + (p.path === first ? 0.1 : 0);
-    if (!best || score > best.score) best = { at: i, score };
+    scored.push({ at: i, score: meaning[i]! + 0.5 * shared + (p.path === first ? 0.1 : 0) });
   });
+  scored.sort((a, b) => b.score - a.score);
+  const [best, second] = scored;
   if (!best) return undefined;
   const hit = pool[best.at]!;
+  // Two parts fit about equally: taking the wrong one out is worse than taking nothing out.
+  if (second && second.score > best.score - UNSURE && pool[second.at]!.unit.text !== hit.unit.text) {
+    const other = pool[second.at]!;
+    return { path: hit.path, content: hit.content, found, unsure: [hit, other].map((p) => ({ path: p.path, text: p.unit.text })) };
+  }
   return { path: hit.path, unit: hit.unit, content: hit.content, found };
 }

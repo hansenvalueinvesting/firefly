@@ -51,4 +51,11 @@ describe("finding what to forget", () => {
     expect(whole?.unit).toBeUndefined();
     expect(await findToForget(root, "forget the wedding date")).toBeUndefined();
   });
+
+  it("takes nothing out when two parts fit equally, and names both", async () => {
+    writeMemory(root, "peripheral/launch.md", "# Launch\n\nThe launch date was first May.\nThe launch date is now June.\n");
+    const hit = await findToForget(root, "forget the launch date");
+    expect(hit?.unit).toBeUndefined();
+    expect(hit?.unsure?.map((u) => u.text).sort()).toEqual(["The launch date is now June.", "The launch date was first May."]);
+  });
 });

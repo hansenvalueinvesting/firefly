@@ -89,6 +89,8 @@ export interface Thinking {
   /** True when it ended on a folder. */
   folder?: boolean;
   runnerUp?: string;
+  /** Up to two more memories that came close. */
+  also?: string[];
   /** Words looked for that no memory holds. */
   unknown?: string[];
 }

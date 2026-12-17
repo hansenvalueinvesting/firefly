@@ -89,7 +89,7 @@ function describe(event: FireflyEvent): string {
     return event.query ? `"${event.query}" → ${where}` : where;
   }
   if (event.tool === "forget") {
-    if (event.type === "search") return `"${event.query ?? ""}" → nothing fit, nothing forgotten`;
+    if (event.type === "search") return `"${event.query ?? ""}" → ${event.thinking?.found ? "not sure which part" : "nothing fit"}, nothing forgotten`;
     const where = `${event.path} (${event.type === "delete" ? "whole memory" : "one part"})`;
     return event.query ? `"${event.query}" → ${where}` : where;
   }
@@ -176,7 +176,7 @@ function ThinkingSteps({ thinking, onSelect }: { thinking: Thinking; onSelect: (
       </div>
     );
   }
-  const runnerUp = thinking.runnerUp;
+  const also = thinking.also ?? (thinking.runnerUp ? [thinking.runnerUp] : []);
   return (
     <div className="thinking">
       <ol className="thinking-steps">
@@ -188,12 +188,14 @@ function ThinkingSteps({ thinking, onSelect }: { thinking: Thinking; onSelect: (
           </li>
         ))}
       </ol>
-      {runnerUp && (
+      {also.length > 0 && (
         <p className="thinking-why">
           Also close:{" "}
-          <button type="button" className="thinking-option" onClick={() => onSelect(runnerUp)} title={runnerUp}>
-            {nameOf(runnerUp, isFolderMemory(runnerUp))}
-          </button>
+          {also.map((p) => (
+            <button key={p} type="button" className="thinking-option" onClick={() => onSelect(p)} title={p}>
+              {nameOf(p, isFolderMemory(p))}
+            </button>
+          ))}
         </p>
       )}
       {thinking.unknown && thinking.unknown.length > 0 && (
@@ -273,7 +275,7 @@ function CallDetail({ event, onSelect }: { event: FireflyEvent; onSelect: (path:
           <blockquote className="log-text">{event.text}</blockquote>
         </>
       ) : (
-        event.tool === "forget" && <p className="thinking-why">{gone ? "The whole memory was forgotten. It is in the trash for a month." : "Nothing fit, so nothing was forgotten."}</p>
+        event.tool === "forget" && <p className="thinking-why">{gone ? "The whole memory was forgotten. It is in the trash for a month." : event.thinking?.found ? "firefly was not sure which part was meant, so nothing was forgotten." : "Nothing fit, so nothing was forgotten."}</p>
       )}
       {event.path && !gone && (
         <p className="thinking-why">
