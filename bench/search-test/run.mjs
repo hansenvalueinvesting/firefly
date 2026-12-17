@@ -30,7 +30,9 @@ const embedder = { model: `${LABEL}@q8`, async embed(texts) {
   const [n, dim] = out.dims;
   return Array.from({ length: n }, (_, i) => out.data.slice(i * dim, (i + 1) * dim).map((x) => x * SCALE));
 } };
-const semantic = new search.SemanticIndex(root, path.join(cache, `${LABEL.replace(/\W+/g, "_")}.json`), async () => embedder);
+// --builtin tests the model exactly as firefly loads it.
+const BUILTIN = process.argv.includes("--builtin");
+const semantic = new search.SemanticIndex(root, path.join(cache, `${BUILTIN ? "builtin" : LABEL.replace(/\W+/g, "_")}.json`), BUILTIN ? () => search.localEmbedder(path.join(cache, "builtin-models")) : async () => embedder);
 await semantic.refresh();
 
 const { enlighten, forget: forgets } = JSON.parse(fs.readFileSync(path.join(S, "cases.json"), "utf8"));

@@ -1,6 +1,6 @@
 {
   "name": "firefly-memory",
-  "version": "0.5.11",
+  "version": "0.5.12",
   "description": "firefly — lighting the path onwards. A memory layer any AI agent can plug into.",
   "keywords": [
     "ai",
@@ -26,6 +26,7 @@
     "dev:ui": "vite ui",
     "test": "vitest run",
     "prepare": "npm run build",
+    "postinstall": "node -e \"import('./dist/get-model.js').catch(()=>{})\"",
     "prepublishOnly": "npm test",
     "start": "node dist/cli.js",
     "update": "node scripts/update.mjs"

@@ -178,7 +178,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.11</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.12</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -200,6 +200,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-12">0.5.12</a></li>
       <li><a href="#v0-5-11">0.5.11</a></li>
       <li><a href="#v0-5-10">0.5.10</a></li>
       <li><a href="#v0-5-9">0.5.9</a></li>
@@ -256,6 +257,15 @@
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
+    <section id="v0-5-12">
+      <h2>0.5.12</h2>
+      <p class="date">16 December 2026</p>
+      <ul>
+        <li>firefly now searches with its own model, <a href="https://huggingface.co/hansenvalueinvesting/firefly-lumen">firefly lumen</a>, trained on searches of saved memories. It is the same size and speed as the model before it (about 23 MB). This is its first version: on firefly's own tests, <code>forget</code> finds the right sentence more often (31 of 35 cases, up from 26), and <code>enlighten</code> is about the same (79 of 98, from 78).</li>
+        <li>The model is downloaded when firefly is installed. If that does not happen, firefly downloads it the first time it starts, as before.</li>
+        <li>The first search after updating takes longer, once: firefly reads every memory again with the new model.</li>
+      </ul>
+    </section>
     <section id="v0-5-11">
       <h2>0.5.11</h2>
       <p class="date">16 December 2026</p>
