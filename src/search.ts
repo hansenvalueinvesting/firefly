@@ -198,11 +198,10 @@ export interface Embedder {
  */
 export const MODEL = "hansenvalueinvesting/firefly-lumen";
 const MODEL_VERSION = "160db524401f0d59a63edb336b43ffecf3fa0596";
-/** The model lumen was trained from, used when lumen cannot be fetched. */
-const BASE_MODEL = "Xenova/all-MiniLM-L6-v2";
 /**
- * Lumen's scores run about a tenth lower than the base model's, which the
- * cut-offs in this file were set for. Its vectors are stretched to make up for it.
+ * Lumen's scores run about a tenth lower than those of the model it was trained
+ * from, which the cut-offs in this file were set for. Its vectors are stretched
+ * to make up for it.
  */
 const LUMEN_SCALE = Math.sqrt(1.1);
 
@@ -222,18 +221,10 @@ export function localEmbedder(modelsDir: string): Promise<Embedder> {
       // Two threads: enough for memory-sized work, and it leaves the rest of the
       // computer, such as a local language model, room to run.
       const options = { dtype: "q8" as const, session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 } };
-      let name = MODEL;
-      let scale = LUMEN_SCALE;
-      const extract = await lib.pipeline("feature-extraction", MODEL, { ...options, revision: MODEL_VERSION }).catch((err) => {
-        // Lumen could not be fetched (no internet, say): the base model, if it is here already, still searches by meaning.
-        name = BASE_MODEL;
-        scale = 1;
-        return lib.pipeline("feature-extraction", BASE_MODEL, { ...options, local_files_only: true }).catch(() => {
-          throw err;
-        });
-      });
+      // Lumen only: if it cannot be fetched, no other model stands in for it.
+      const extract = await lib.pipeline("feature-extraction", MODEL, { ...options, revision: MODEL_VERSION });
       return {
-        model: `${name}@q8`,
+        model: `${MODEL}@q8`,
         async embed(texts: string[]) {
           if (texts.length === 0) return [];
           const out = await extract(texts, { pooling: "mean", normalize: true });
@@ -241,7 +232,7 @@ export function localEmbedder(modelsDir: string): Promise<Embedder> {
           const data = out.data as Float32Array;
           return Array.from({ length: n }, (_, i) => {
             const vector = data.slice(i * dim, (i + 1) * dim);
-            if (scale !== 1) for (let k = 0; k < vector.length; k++) vector[k]! *= scale;
+            for (let k = 0; k < vector.length; k++) vector[k]! *= LUMEN_SCALE;
             return vector;
           });
         },
