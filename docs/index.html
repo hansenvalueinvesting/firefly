@@ -394,22 +394,26 @@
 
 <script>
 // Benchmark results: total scores on LongMemEval. To add a system, add an entry to
-// "systems", with "url" for its website and "logo" for its mark. The bars are sorted from highest to lowest.
+// "systems", with "url" for its website, "logo" for its mark, and "source": where the score comes from
+// ("tested" for one we ran ourselves, or the page it is published on). The bars are sorted from highest to lowest.
 // Everything else is on benchmarking.html.
 const BENCH = {
   benchmark: "LongMemEval", date: "December 2026", firefly: "0.5.16",
   systems: [
-    { name: "firefly", score: 93.3, logo: "favicon.svg" },
-    { name: "Claude Built-In Memory", score: 85.0, url: "https://claude.com/product/claude-code", logo: "logos/claude.svg" },
+    { name: "firefly", score: 93.3, logo: "favicon.svg", source: "tested" },
+    { name: "Zep", score: 90.2, url: "https://www.getzep.com/", source: { by: "Zep", url: "https://www.getzep.com/product/agent-memory/" } },
+    { name: "Claude Built-In Memory", score: 85.0, url: "https://claude.com/product/claude-code", logo: "logos/claude.svg", source: "tested" },
   ],
 };
 (() => {
   "use strict";
   // firefly's bar is amber; every other system's is grey.
   const systems = BENCH.systems.map((s) => ({ ...s, color: `var(--series-${s.name === "firefly" ? 1 : 2})` })).sort((a, b) => b.score - a.score);
-  const named = (s) => `<img class="logo" src="${s.logo}" alt="" width="22" height="22">` + (s.url ? `<a href="${s.url}">${s.name}</a>` : `<span>${s.name}</span>`);
+  const named = (s) => (s.logo ? `<img class="logo" src="${s.logo}" alt="" width="22" height="22">` : `<span class="logo"></span>`) + (s.url ? `<a href="${s.url}">${s.name}</a>` : `<span>${s.name}</span>`);
   document.getElementById("bench-note").innerHTML =
     `firefly ${BENCH.firefly}, ${BENCH.date}. ` +
+    `Where each score comes from: ${systems.map((s) => `${s.name}, ${s.source === "tested" ? "tested by us" : `<a href="${s.source.url}">published by ${s.source.by}</a>`}`).join("; ")}. ` +
+    `Published scores use their makers' own setup, so they do not compare exactly with ours. ` +
     `<a href="benchmarking.html">Full benchmarking methodology and results</a>.`;
   // Each score is a bar on a full track from 0 to 100%.
   document.getElementById("bench-tiles").innerHTML = `
