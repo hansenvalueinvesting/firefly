@@ -419,6 +419,11 @@ export class SemanticIndex {
     }
   }
 
+  /** Vectors for any texts, from the same model as the memory's own: for comparing a sentence with what was asked. */
+  async embed(texts: string[], kind: "query" | "passage" = "passage"): Promise<Float32Array[]> {
+    return (await this.embedder()).embed(texts, kind);
+  }
+
   /** Memories close in meaning to the query, closest first, each with the piece that matched best. */
   async query(text: string): Promise<Array<{ path: string; score: number; piece: string }>> {
     await this.refresh();

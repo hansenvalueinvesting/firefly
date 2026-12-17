@@ -178,7 +178,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.10</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.11</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -200,6 +200,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-11">0.5.11</a></li>
       <li><a href="#v0-5-10">0.5.10</a></li>
       <li><a href="#v0-5-9">0.5.9</a></li>
       <li><a href="#v0-5-8">0.5.8</a></li>
@@ -255,6 +256,19 @@
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
+    <section id="v0-5-11">
+      <h2>0.5.11</h2>
+      <p class="date">16 December 2026</p>
+      <ul>
+        <li>Agents now have four tools instead of six: <code>enlighten</code>, <code>remember</code>, <code>forget</code> and <code>dream</code>. <code>move</code>, <code>review</code> and <code>rewind</code> are gone as agent tools. Rewind stays on the map.</li>
+        <li><code>enlighten</code> takes a question as well as a thing: "launch" or "when is the launch?".</li>
+        <li><code>remember</code> replies with where it saved, and nothing else: "remembered at" and the path.</li>
+        <li><code>forget</code> is one step. The agent says what to forget in its own words; firefly finds the sentence that says it, takes it out, and replies with what it removed and where. Naming a memory by its title forgets the whole memory. When nothing fits, nothing is forgotten.</li>
+        <li><code>dream</code> is new, and runs only when you ask your agent to dream. The agent reads the whole memory one folder at a time, deepest first, and shortens, splits, groups, moves and describes as it goes. firefly refuses a rewrite that drops a name, number, date or link. The whole dream is one change in Rewind.</li>
+        <li>firefly no longer asks an agent to tidy up while it works: no "To do" notes, and no reminders about long memories or reviews. Tidying happens in a dream.</li>
+        <li>In the Activity tab an agent's rows are named only <code>enlighten</code>, <code>remember</code>, <code>forget</code> or <code>dream</code>, and every one opens with "Show process". Remember, forget and dream have new icons.</li>
+      </ul>
+    </section>
     <section id="v0-5-10">
       <h2>0.5.10</h2>
       <p class="date">16 December 2026</p>

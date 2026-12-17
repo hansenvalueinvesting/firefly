@@ -24,6 +24,34 @@ const ICONS: Record<FireflyEvent["type"], string> = {
   "external-edit": "!",
 };
 
+/**
+ * The three calls that change memory, drawn as what they do to the map:
+ * remember adds a node, forget strikes one out, dream is the night's tidy-up.
+ */
+function ToolIcon({ tool }: { tool: "remember" | "forget" | "dream" }) {
+  const svg = { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  if (tool === "remember")
+    return (
+      <svg {...svg}>
+        <circle cx="8" cy="8" r="6" />
+        <path d="M8 5.2v5.6M5.2 8h5.6" />
+      </svg>
+    );
+  if (tool === "forget")
+    return (
+      <svg {...svg}>
+        <circle cx="8" cy="8" r="6" />
+        <path d="M3.8 12.2l8.4-8.4" />
+      </svg>
+    );
+  return (
+    <svg {...svg}>
+      <path d="M13 9.6A5.6 5.6 0 1 1 6.4 3a4.4 4.4 0 0 0 6.6 6.6z" />
+      <path d="M11.6 2.2v2.4M10.4 3.4h2.4" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
 /** Tag colours for telling sessions apart. None is the amber or green the map gives meaning to. */
 const TAG_COLORS = ["#8FB8FF", "#D7A6FF", "#FF9DB5", "#7FD8E6", "#C9C27A", "#B0B6C8"];
 
@@ -46,16 +74,18 @@ function nameOfAction(event: FireflyEvent): string {
 }
 
 function describe(event: FireflyEvent): string {
+  if (event.tool === "dream") {
+    const lines = (event.text ?? "").split("\n").filter(Boolean);
+    // The row says where the dream is; the changes are in its process.
+    return lines.find((l) => /^(Started|Finished|Read|Picked)/.test(l)) ?? lines[0] ?? "tidied the memory";
+  }
   if (event.tool === "remember" && event.path) {
     const where = `${event.path}${event.type === "write" && event.created ? " (new)" : " (added to)"}`;
     return event.query ? `"${event.query}" → ${where}` : where;
   }
   if (event.tool === "forget") {
-    if (event.type === "search") {
-      const found = event.thinking?.found;
-      return `"${event.query ?? ""}" → ${found ? `showed ${nameOf(found, Boolean(event.thinking?.folder))}, deleted nothing` : "nothing fit"}`;
-    }
-    const where = `${event.path} (${event.type === "delete" ? "deleted" : "text taken out"})`;
+    if (event.type === "search") return `"${event.query ?? ""}" → nothing fit, nothing forgotten`;
+    const where = `${event.path} (${event.type === "delete" ? "whole memory" : "one part"})`;
     return event.query ? `"${event.query}" → ${where}` : where;
   }
   switch (event.type) {
@@ -63,6 +93,8 @@ function describe(event: FireflyEvent): string {
       return "connected";
     case "session-end":
       return "disconnected";
+    case "enlighten":
+      return event.path ?? "";
     case "write":
       return `${event.path}${event.created ? " (new)" : ""}`;
     case "modify":
@@ -177,6 +209,8 @@ function foldReads(events: FireflyEvent[]): FireflyEvent[] {
   const pending = new Map<string, string>();
   return events.filter((event) => {
     if (!event.session) return true;
+    // A dream call is one row: its single changes are listed in that row's process.
+    if (event.tool === "dream" && event.type !== "review") return false;
     const found = pending.get(event.session);
     pending.delete(event.session);
     if (event.type === "search") {
@@ -190,9 +224,41 @@ function foldReads(events: FireflyEvent[]): FireflyEvent[] {
 /** A search is what an enlighten call does with words, so it is drawn as the enlighten it is. */
 const shownType = (type: FireflyEvent["type"]) => (type === "search" ? "enlighten" : type);
 
-/** What a remember or forget call did, opened from its row in the log. */
+/** What one call did, opened from its row in the log. */
 function CallDetail({ event, onSelect }: { event: FireflyEvent; onSelect: (path: string) => void }) {
   const gone = event.type === "delete";
+  const memory = (path: string) => (
+    <button type="button" className="thinking-option" onClick={() => onSelect(path)} title={path}>
+      {nameOf(path, isFolderMemory(path))}
+    </button>
+  );
+  if (event.tool === "dream") {
+    return (
+      <div className="thinking">
+        <ol className="thinking-steps">
+          {(event.text ?? "").split("\n").filter(Boolean).map((line, i) => (
+            <li key={i}>
+              <span className="thinking-why">{line}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    );
+  }
+  if (!event.tool) {
+    // An enlighten call: found by what was asked, or opened straight by its path.
+    if (event.type === "search" && event.thinking) return <ThinkingSteps thinking={event.thinking} onSelect={onSelect} />;
+    return (
+      <div className="thinking">
+        {event.path ? (
+          <p className="thinking-why">Opened by its path, with no search: {memory(event.path)}</p>
+        ) : (
+          <p className="thinking-why">Nothing more was recorded for this call.</p>
+        )}
+        {event.from && <p className="thinking-why">Came from: {memory(event.from)}</p>}
+      </div>
+    );
+  }
   return (
     <div className="thinking">
       {event.query && <p className="thinking-why">Asked for "{event.query}".</p>}
@@ -202,7 +268,7 @@ function CallDetail({ event, onSelect }: { event: FireflyEvent; onSelect: (path:
           <blockquote className="log-text">{event.text}</blockquote>
         </>
       ) : (
-        event.tool === "forget" && <p className="thinking-why">{gone ? "The whole memory was deleted. It is in the trash for a month." : "Nothing was deleted: firefly showed the memory it found."}</p>
+        event.tool === "forget" && <p className="thinking-why">{gone ? "The whole memory was forgotten. It is in the trash for a month." : "Nothing fit, so nothing was forgotten."}</p>
       )}
       {event.path && !gone && (
         <p className="thinking-why">
@@ -267,8 +333,8 @@ export function ActivityLog({ events, sessions, current, following, onChoose, on
             const clickable = event.path !== undefined && event.change !== "remove" && event.type !== "delete";
             const row = (
               <>
-                <span className={`log-icon ${shownType(event.type)}`} aria-hidden="true">
-                  {ICONS[shownType(event.type)]}
+                <span className={`log-icon ${event.tool ?? shownType(event.type)}`} aria-hidden="true">
+                  {event.tool ? <ToolIcon tool={event.tool} /> : ICONS[shownType(event.type)]}
                 </span>
                 <span className="log-meta">
                   <span className="log-time">{time(event.ts)}</span>
@@ -287,27 +353,16 @@ export function ActivityLog({ events, sessions, current, following, onChoose, on
               </>
             );
             const key = `${event.ts}-${newestFirst.length - i}`;
-            if (event.tool) {
+            // Every call an agent makes opens to show its process, the same way.
+            if (event.tool || event.type === "search" || (event.type === "enlighten" && event.session)) {
               const expanded = open.has(key);
               return (
                 <li key={key}>
                   <button type="button" className="log-row" aria-expanded={expanded} onClick={() => toggle(key)}>
                     {row}
-                    <span className="log-more">{expanded ? "Hide what happened" : "Show what happened"}</span>
+                    <span className="log-more">{expanded ? "Hide process" : "Show process"}</span>
                   </button>
                   {expanded && <CallDetail event={event} onSelect={onSelect} />}
-                </li>
-              );
-            }
-            if (event.type === "search" && event.thinking) {
-              const expanded = open.has(key);
-              return (
-                <li key={key}>
-                  <button type="button" className="log-row" aria-expanded={expanded} onClick={() => toggle(key)}>
-                    {row}
-                    <span className="log-more">{expanded ? "Hide how it was found" : "Show how it was found"}</span>
-                  </button>
-                  {expanded && <ThinkingSteps thinking={event.thinking} onSelect={onSelect} />}
                 </li>
               );
             }

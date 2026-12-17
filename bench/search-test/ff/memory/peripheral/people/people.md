@@ -1,0 +1,42 @@
+# People
+
+Contacts outside Clearwater: at customers, suppliers and the grant body.
+
+- [[rosie-thwaite]] — Rosie Thwaite
+- [[holly-ashworth]] — Holly Ashworth
+- [[megan-pickles]] — Megan Pickles
+- [[david-fletcher]] — David Fletcher
+- [[yusuf-yeadon]] — Yusuf Yeadon
+- [[sean-pickles]] — Sean Pickles
+- [[chloe-garside]] — Chloe Garside
+- [[erin-lister]] — Erin Lister
+- [[harry-quarmby]] — Harry Quarmby
+- [[megan-clegg]] — Megan Clegg
+- [[alice-kaye]] — Alice Kaye
+- [[umar-garside]] — Umar Garside
+- [[jack-uttley]] — Jack Uttley
+- [[isla-kaye]] — Isla Kaye
+- [[yusuf-ashworth]] — Yusuf Ashworth
+- [[harry-pickles]] — Harry Pickles
+- [[rosie-marsden]] — Rosie Marsden
+- [[alice-marsden]] — Alice Marsden
+- [[megan-ellison]] — Megan Ellison
+- [[siobhan-keane]] — Siobhán Keane
+- [[hannah-moss]] — Hannah Moss
+- [[david-marsden]] — David Marsden
+- [[elena-ross]] — Elena Ross
+- [[alice-thwaite]] — Alice Thwaite
+- [[owen-ingham]] — Owen Ingham
+- [[katarzyna-nowak]] — Katarzyna Nowak
+- [[grace-lin]] — Grace Lin
+- [[jack-yeadon]] — Jack Yeadon
+- [[david-lister]] — David Lister
+- [[alice-sutcliffe]] — Alice Sutcliffe
+- [[liam-lister]] — Liam Lister
+- [[raj-patel]] — Raj Patel
+- [[megan-fletcher]] — Megan Fletcher
+- [[yusuf-kaye]] — Yusuf Kaye
+- [[isla-ellison]] — Isla Ellison
+- [[ellie-uttley]] — Ellie Uttley
+- [[ellie-varley]] — Ellie Varley
+- [[alice-fletcher]] — Alice Fletcher

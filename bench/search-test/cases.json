@@ -1,0 +1,804 @@
+{
+ "enlighten": [
+  {
+   "q": "AQ-7 chip",
+   "gold": "chip-supplier",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "analog front-end chip supplier",
+   "gold": "chip-supplier",
+   "style": "paraphrase",
+   "split": "tune"
+  },
+  {
+   "q": "factory in Poland",
+   "gold": "factory",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "contract manufacturer",
+   "gold": "factory",
+   "style": "paraphrase",
+   "split": "held"
+  },
+  {
+   "q": "data retention",
+   "gold": "data-retention",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "how long sensor readings are kept",
+   "gold": "data-retention",
+   "style": "paraphrase",
+   "split": "tune"
+  },
+  {
+   "q": "CW-200",
+   "gold": "cw-200",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "CW-200 firmware",
+   "gold": "cw-200",
+   "style": "paraphrase",
+   "split": "held"
+  },
+  {
+   "q": "Fenland",
+   "gold": "fenland-coop",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "farming cooperative customer",
+   "gold": "fenland-coop",
+   "style": "paraphrase",
+   "split": "tune"
+  },
+  {
+   "q": "Kirklees pilot",
+   "gold": "kirklees-pilot",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "council trial of our sensors",
+   "gold": "kirklees-pilot",
+   "style": "paraphrase",
+   "split": "held"
+  },
+  {
+   "q": "CW-400",
+   "gold": "cw-400",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "CW-400 list price",
+   "gold": "cw-400",
+   "style": "paraphrase",
+   "split": "tune"
+  },
+  {
+   "q": "agent rules",
+   "gold": "agent-rules",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "who approves purchases",
+   "gold": "agent-rules",
+   "style": "paraphrase",
+   "split": "held"
+  },
+  {
+   "q": "team",
+   "gold": "team-overview",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "firmware lead",
+   "gold": "team-overview",
+   "style": "paraphrase",
+   "split": "tune"
+  },
+  {
+   "q": "dashboard plans",
+   "gold": "dashboard-plans",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "Pro plan monthly price",
+   "gold": "dashboard-plans",
+   "style": "paraphrase",
+   "split": "held"
+  },
+  {
+   "q": "Lintek",
+   "gold": "supplier-switch",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "changing chip supplier",
+   "gold": "supplier-switch",
+   "style": "paraphrase",
+   "split": "tune"
+  },
+  {
+   "q": "2027 price rise",
+   "gold": "price-rise-2027",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "what sensors will cost next year",
+   "gold": "price-rise-2027",
+   "style": "paraphrase",
+   "split": "held"
+  },
+  {
+   "q": "B-0417 recall",
+   "gold": "recall-b0417",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "faulty batch sent back",
+   "gold": "recall-b0417",
+   "style": "paraphrase",
+   "split": "tune"
+  },
+  {
+   "q": "CE certification",
+   "gold": "certifications",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "product safety approvals",
+   "gold": "certifications",
+   "style": "paraphrase",
+   "split": "held"
+  },
+  {
+   "q": "innovation grant",
+   "gold": "innovation-grant",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "public funding deadline",
+   "gold": "innovation-grant",
+   "style": "paraphrase",
+   "split": "tune"
+  },
+  {
+   "q": "AquaSense",
+   "gold": "aquasense",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "How much does the Dutch competitor charge for its farm sensor?",
+   "gold": "aquasense",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "data processing agreement",
+   "gold": "gdpr",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "What do councils have to sign before we install?",
+   "gold": "gdpr",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "electronic waste",
+   "gold": "weee",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "Do we take old sensors back?",
+   "gold": "weee",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "radio certification",
+   "gold": "radio-certification",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "When did the LoRaWAN module pass its radio tests?",
+   "gold": "radio-certification",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "AquaLinn",
+   "gold": "aqualinn",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "Who distributes our sensors in Ireland?",
+   "gold": "aqualinn",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "Fife Council",
+   "gold": "fife-council-lead",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "What does Fife want before they go any further?",
+   "gold": "fife-council-lead",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "Severn Valley Water quote",
+   "gold": "severn-valley-quote",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "Why did Severn Valley turn the quote down?",
+   "gold": "severn-valley-quote",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "Marsh Lane Farm",
+   "gold": "marsh-lane-trial",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "How did the Lincolnshire farm trial end?",
+   "gold": "marsh-lane-trial",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "LAMMA 2027",
+   "gold": "lamma-2027",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "Are we taking a stand at LAMMA next year?",
+   "gold": "lamma-2027",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "runway",
+   "gold": "runway",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "How many months of cash do we have left?",
+   "gold": "runway",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "seed round",
+   "gold": "seed-round",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "Who led our first funding round?",
+   "gold": "seed-round",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "expenses policy",
+   "gold": "expenses-policy",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "Above what amount does a staff expense need sign-off?",
+   "gold": "expenses-policy",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "insurance",
+   "gold": "insurance",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "How much product liability cover do we carry?",
+   "gold": "insurance",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "office move",
+   "gold": "office-move",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "Where is the office now?",
+   "gold": "office-move",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "why LoRaWAN",
+   "gold": "lorawan-decision",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "Why didn't we use NB-IoT for the farm sensor?",
+   "gold": "lorawan-decision",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "borehole sensor",
+   "gold": "borehole-sensor",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "Is there a plan for a groundwater sensor?",
+   "gold": "borehole-sensor",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "sensor rental scheme",
+   "gold": "a-sensor-rental-scheme-for-trials",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "Has anyone suggested renting sensors out for trials?",
+   "gold": "a-sensor-rental-scheme-for-trials",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "accessories",
+   "gold": "accessories",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "What does a mounting pole cost?",
+   "gold": "accessories",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "CW-400 solar version",
+   "gold": "cw-400-solar",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "When is the solar river station due to launch?",
+   "gold": "cw-400-solar",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "firmware 3.4.1",
+   "gold": "firmware-3-4-1",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "Which release fixed the battery-reporting bug?",
+   "gold": "firmware-3-4-1",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "battery cells",
+   "gold": "battery-cells",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "How long do battery cells take to arrive?",
+   "gold": "battery-cells",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "freight",
+   "gold": "freight",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "How long does a lorry take from the Polish port to us?",
+   "gold": "freight",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "Shenzhen factory quote",
+   "gold": "rejected-shenzhen-quote",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "Why did we say no to the cheaper Chinese factory?",
+   "gold": "rejected-shenzhen-quote",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "batteries in cold weather",
+   "gold": "cold-weather-battery",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "How long does a battery last through a hard winter?",
+   "gold": "cold-weather-battery",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "nitrate drift",
+   "gold": "nitrate-drift",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "What is our most common support ticket?",
+   "gold": "nitrate-drift",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "Christmas cover",
+   "gold": "christmas-cover-2026",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "When does the office shut over the holidays?",
+   "gold": "christmas-cover-2026",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "hiring policy",
+   "gold": "hiring-policy",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "How many interviews does a candidate have?",
+   "gold": "hiring-policy",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "production test",
+   "gold": "production-test",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "Who checks sensors when they arrive from the factory?",
+   "gold": "production-test",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "API keys",
+   "gold": "api-key-rotation",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "How often do we change internal API keys?",
+   "gold": "api-key-rotation",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "on-call rota",
+   "gold": "on-call",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "Who takes turns covering dashboard outages?",
+   "gold": "on-call",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "September outage",
+   "gold": "outage-2026-09-18",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "How long was the dashboard down after the database upgrade?",
+   "gold": "outage-2026-09-18",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "Tomas's preferences",
+   "gold": "tomas-preferences",
+   "style": "thing",
+   "split": "tune"
+  },
+  {
+   "q": "Which day does Tomas not want meetings?",
+   "gold": "tomas-preferences",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "Grace Lin",
+   "gold": "grace-lin",
+   "style": "thing",
+   "split": "held"
+  },
+  {
+   "q": "Who is our contact at the chip maker?",
+   "gold": "grace-lin",
+   "style": "question",
+   "split": "held"
+  },
+  {
+   "q": "What is the river station's list price?",
+   "gold": "cw-400",
+   "style": "question",
+   "split": "tune"
+  },
+  {
+   "q": "What is the minimum order for the sensing chip?",
+   "gold": "chip-supplier",
+   "style": "question",
+   "split": "tune"
+  }
+ ],
+ "forget": [
+  {
+   "say": "forget what AquaSense charges for its sensor and dashboard",
+   "gold": "aquasense",
+   "part": "farm sensor costs about €700",
+   "split": "held"
+  },
+  {
+   "say": "forget that councils sign a data processing agreement before installation",
+   "gold": "gdpr",
+   "part": "data processing agreement",
+   "split": "tune"
+  },
+  {
+   "say": "forget that we take back old sensors for free",
+   "gold": "weee",
+   "part": "takes back old sensors",
+   "split": "held"
+  },
+  {
+   "say": "forget when the radio module passed testing",
+   "gold": "radio-certification",
+   "part": "passed radio equipment testing",
+   "split": "tune"
+  },
+  {
+   "say": "forget the discount AquaLinn gets",
+   "gold": "aqualinn",
+   "part": "30% off list price",
+   "split": "held"
+  },
+  {
+   "say": "forget that Fife want UKCA certification first",
+   "gold": "fife-council-lead",
+   "part": "UKCA certification",
+   "split": "tune"
+  },
+  {
+   "say": "forget that Severn Valley declined in September",
+   "gold": "severn-valley-quote",
+   "part": "declined in September 2026",
+   "split": "held"
+  },
+  {
+   "say": "forget that Marsh Lane said the price was too high",
+   "gold": "marsh-lane-trial",
+   "part": "price was too high",
+   "split": "tune"
+  },
+  {
+   "say": "forget that LAMMA is mostly suppliers",
+   "gold": "lamma-2027",
+   "part": "Mostly suppliers",
+   "split": "held"
+  },
+  {
+   "say": "forget the monthly spend figure",
+   "gold": "runway",
+   "part": "£96,000 a month",
+   "split": "tune"
+  },
+  {
+   "say": "forget who led the seed round",
+   "gold": "seed-round",
+   "part": "Northern Peak Ventures",
+   "split": "held"
+  },
+  {
+   "say": "forget that receipts go into Xero within a week",
+   "gold": "expenses-policy",
+   "part": "Receipts go into Xero",
+   "split": "tune"
+  },
+  {
+   "say": "forget that the insurance renews every March",
+   "gold": "insurance",
+   "part": "renewed every March",
+   "split": "held"
+  },
+  {
+   "say": "forget where the office moved to",
+   "gold": "office-move",
+   "part": "Kelham Island",
+   "split": "tune"
+  },
+  {
+   "say": "forget the reasons for choosing LoRaWAN over NB-IoT",
+   "gold": "lorawan-decision",
+   "part": "LoRaWAN over NB-IoT",
+   "split": "held"
+  },
+  {
+   "say": "forget that the borehole sensor is not started",
+   "gold": "borehole-sensor",
+   "part": "Not started",
+   "split": "tune"
+  },
+  {
+   "say": "forget that the rental scheme is not decided",
+   "gold": "a-sensor-rental-scheme-for-trials",
+   "part": "Not decided",
+   "split": "held"
+  },
+  {
+   "say": "forget the price of the spare battery pack",
+   "gold": "accessories",
+   "part": "Spare CW-200 battery pack",
+   "split": "tune"
+  },
+  {
+   "say": "forget the target launch date of the solar version",
+   "gold": "cw-400-solar",
+   "part": "Target launch: autumn 2027",
+   "split": "held"
+  },
+  {
+   "say": "forget that 3.4.1 was replaced by 3.4.2",
+   "gold": "firmware-3-4-1",
+   "part": "Replaced by 3.4.2",
+   "split": "tune"
+  },
+  {
+   "say": "forget the battery cell lead time",
+   "gold": "battery-cells",
+   "part": "Lead time: 6 weeks",
+   "split": "held"
+  },
+  {
+   "say": "forget that freight goes through a forwarder in Hull",
+   "gold": "freight",
+   "part": "forwarder in Hull",
+   "split": "tune"
+  },
+  {
+   "say": "forget that Tomas turned the Shenzhen quote down in December 2025",
+   "gold": "rejected-shenzhen-quote",
+   "part": "turned it down in December 2025",
+   "split": "held"
+  },
+  {
+   "say": "forget the advice to check battery level in spring",
+   "gold": "cold-weather-battery",
+   "part": "check the battery level in spring",
+   "split": "tune"
+  },
+  {
+   "say": "forget that sensors need recalibrating every 6 months",
+   "gold": "nitrate-drift",
+   "part": "recalibrate the CW-200 every 6 months",
+   "split": "held"
+  },
+  {
+   "say": "forget that Daniel is on call on the 27th and 28th",
+   "gold": "christmas-cover-2026",
+   "part": "Daniel is on call",
+   "split": "tune"
+  },
+  {
+   "say": "forget that Tomas makes the final call on hires",
+   "gold": "hiring-policy",
+   "part": "Tomas makes the final call",
+   "split": "held"
+  },
+  {
+   "say": "forget who tests the sensors from Wektor",
+   "gold": "production-test",
+   "part": "Ruth Ellis and Sam Patel",
+   "split": "tune"
+  },
+  {
+   "say": "forget the 90 day key rotation",
+   "gold": "api-key-rotation",
+   "part": "rotated every 90 days",
+   "split": "held"
+  },
+  {
+   "say": "forget that alerts go to their phones",
+   "gold": "on-call",
+   "part": "Alerts go to their phones",
+   "split": "tune"
+  },
+  {
+   "say": "forget that no refund was due to Fenland for September",
+   "gold": "outage-2026-09-18",
+   "part": "no refund was due",
+   "split": "held"
+  },
+  {
+   "say": "forget that Tomas wants VAT shown separately",
+   "gold": "tomas-preferences",
+   "part": "VAT shown separately",
+   "split": "tune"
+  },
+  {
+   "say": "forget the time difference with Taiwan",
+   "gold": "grace-lin",
+   "part": "8 hours ahead",
+   "split": "held"
+  },
+  {
+   "say": "forget the CW-400 firmware version",
+   "gold": "cw-400",
+   "part": "Current firmware: 2.1.0",
+   "split": "tune"
+  },
+  {
+   "say": "forget the chip's lead time",
+   "gold": "chip-supplier",
+   "part": "Lead time: 14 weeks",
+   "split": "tune"
+  }
+ ]
+}

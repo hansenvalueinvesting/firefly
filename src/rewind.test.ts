@@ -119,31 +119,6 @@ describe("rewind through the server", () => {
     return { text: (result.content as Array<{ text: string }>).map((c) => c.text).join("\n"), isError: Boolean(result.isError) };
   };
 
-  it("lets an agent list its changes and take them back", async () => {
-    expect((await call("rewind", {})).text).toContain("nothing to rewind");
-    await call("remember", { topic: "peripheral/a.md", content: "the original", summary: "a" });
-    await call("remember", { topic: "peripheral/a.md", content: "a bad split" });
-    await call("forget", { topic: "peripheral/a.md" });
-
-    const listed = (await call("rewind", {})).text;
-    expect(listed).toMatch(/1\. .*test-agent .* delete peripheral\/a\.md/);
-    expect(listed).toMatch(/2\. .*modify peripheral\/a\.md \(1 file: peripheral\/a\.md changed\)/);
-    expect(listed).toMatch(/3\. .*write peripheral\/a\.md \(new\)/);
-
-    const undone = await call("rewind", { steps: 2 });
-    expect(undone.isError).toBe(false);
-    expect(undone.text).toContain("Took back the last 2 changes");
-    expect(read("peripheral/a.md")).toBe("the original");
-    expect(read("peripheral/peripheral.md")).toContain("[[a]]");
-
-    expect((await call("rewind", { steps: 4 })).isError).toBe(true);
-    const events = server.sessions.events();
-    expect(events.at(-1)).toMatchObject({ type: "rewind", steps: 2 });
-    // The watcher knows these were firefly's own changes.
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(server.sessions.events().some((e) => e.type === "external-edit")).toBe(false);
-  });
-
   it("lets the map rewind to a change, and signs what the user changes", async () => {
     await call("remember", { topic: "peripheral/a.md", content: "one", summary: "a" });
     await fetch(`${server.url}/api/file`, {

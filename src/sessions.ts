@@ -54,14 +54,14 @@ export interface FireflyEvent {
   /** session-start: the agent's name, as it introduced itself. */
   client?: string;
   /** The call the agent made, when it was remember or forget: what the log shows in place of write, modify or delete. */
-  tool?: "remember" | "forget";
+  tool?: "remember" | "forget" | "dream";
   /** remember: what was saved. forget: the text taken out (none when the whole memory went, or nothing did). */
   text?: string;
 }
 
 /** What a remember or forget call was asked and what it did, kept for the activity log. */
 export interface Call {
-  tool: "remember" | "forget";
+  tool: "remember" | "forget" | "dream";
   /** The topic it was given, when firefly had to find the memory. */
   query?: string;
   thinking?: Thinking;
@@ -258,7 +258,7 @@ export function fromRow(line: string): FireflyEvent | undefined {
   if (details) {
     try {
       const kept = JSON.parse(details) as Thinking & Partial<Call>;
-      if (kept?.tool === "remember" || kept?.tool === "forget") {
+      if (kept?.tool === "remember" || kept?.tool === "forget" || kept?.tool === "dream") {
         event.tool = kept.tool;
         if (typeof kept.query === "string") event.query = kept.query;
         if (typeof kept.text === "string") event.text = kept.text;
@@ -344,7 +344,7 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
   }
 
   /** A memory or a folder was moved from one place to another. `session` is null when a person did it from the map. */
-  move(session: string | null, from: string, to: string, alsoChanged: string[]): FireflyEvent {
+  move(session: string | null, from: string, to: string, alsoChanged: string[], call?: Call): FireflyEvent {
     return this.record({
       session,
       ...(session ? {} : { actor: "user" as const }),
@@ -352,7 +352,13 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
       path: to,
       from,
       ...(alsoChanged.length ? { indexes: alsoChanged } : {}),
+      ...called(call),
     });
+  }
+
+  /** One call of dream: what it read and what it changed, as one row of the log. */
+  dream(session: string, text: string): FireflyEvent {
+    return this.record({ session, type: "review", ...called({ tool: "dream", text }) });
   }
 
   /** The agent looked over the whole memory to sort it. */

@@ -92,14 +92,18 @@ export class Rewind {
     const before = this.snapshot();
     const result = run();
     try {
-      this.save(before, by, what(result));
+      this.record(before, by, what(result));
     } catch {
       // The change itself went through. Not being able to rewind it must not fail it.
     }
     return result;
   }
 
-  private save(before: Snapshot, by: string, what: string): void {
+  /**
+   * Keep one change: every file that differs from `before`, a copy of the whole memory taken earlier.
+   * For a change made over many calls, such as a dream.
+   */
+  record(before: Map<string, string>, by: string, what: string): void {
     const after = this.snapshot();
     const files: ChangedFile[] = [];
     for (const [rel, content] of before) {

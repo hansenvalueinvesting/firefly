@@ -70,8 +70,8 @@ export interface FireflyEvent {
   /** Set when a person did this from the map. */
   actor?: "user";
   /** The call the agent made, when it was remember or forget. */
-  tool?: "remember" | "forget";
-  /** remember: what was saved. forget: the text taken out. */
+  tool?: "remember" | "forget" | "dream";
+  /** remember: what was saved. forget: the text taken out. dream: what the call read and changed, a line each. */
   text?: string;
   /** search: the words searched for. */
   query?: string;

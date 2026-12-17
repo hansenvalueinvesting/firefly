@@ -59,6 +59,10 @@ const TYPE_COLORS: Record<FireflyEvent["type"], readonly [number, number, number
   "external-edit": RED,
 };
 
+/** The three calls that change memory, drawn as on the map: a node added, a node struck out, a moon. */
+const TOOL_ICONS = { remember: "⊕", forget: "⊘", dream: "☾" } as const;
+const MOON = [168, 180, 255] as const;
+
 const WHO_WIDTH = 18;
 const TYPE_WIDTH = 13;
 
@@ -75,16 +79,14 @@ function nameOfAction(event: FireflyEvent): string {
 }
 
 function describe(event: FireflyEvent): string {
+  if (event.tool === "dream") return (event.text ?? "").split("\n").join(" ");
   if (event.tool === "remember" && event.path) {
     const where = `${event.path}${event.type === "write" && event.created ? " (new)" : " (added to)"}`;
     return event.query ? `"${event.query}" → ${where}` : where;
   }
   if (event.tool === "forget") {
-    if (event.type === "search") {
-      const found = event.thinking?.found;
-      return `"${event.query ?? ""}" → ${found ? `showed ${found}, deleted nothing` : "nothing fit"}`;
-    }
-    const where = `${event.path} (${event.type === "delete" ? "deleted" : "text taken out"})`;
+    if (event.type === "search") return `"${event.query ?? ""}" → nothing fit, nothing forgotten`;
+    const where = `${event.path} (${event.type === "delete" ? "whole memory" : "one part"})`;
     return event.query ? `"${event.query}" → ${where}` : where;
   }
   switch (event.type) {
@@ -143,6 +145,8 @@ export function createFolder(): (event: FireflyEvent, firefly?: string) => boole
   const pending = new Map<string, string>();
   return (event, firefly = "") => {
     if (!event.session) return true;
+    // A dream call is one line: its single changes are in that line already.
+    if (event.tool === "dream" && event.type !== "review") return false;
     const key = `${firefly}|${event.session}`;
     const found = pending.get(key);
     pending.delete(key);
@@ -164,7 +168,9 @@ export function formatEvent(event: FireflyEvent, agent: string | null, color: bo
       : paint(fit("outside firefly", WHO_WIDTH), RED, color);
   // A search is what an enlighten call does with words, so it is shown as the enlighten it is.
   const type = event.type === "search" ? "enlighten" : event.type;
-  const action = paint(`${ICONS[type]} ${nameOfAction(event).padEnd(TYPE_WIDTH)}`, TYPE_COLORS[type], color);
+  const icon = event.tool ? TOOL_ICONS[event.tool] : ICONS[type];
+  const tint = event.tool === "dream" ? MOON : event.tool === "remember" ? GREEN : event.tool === "forget" ? RED : TYPE_COLORS[type];
+  const action = paint(`${icon} ${nameOfAction(event).padEnd(TYPE_WIDTH)}`, tint, color);
   // Named only when it is not the main firefly, so a single-firefly log reads as it always has.
   const where = firefly ? `${paint(`[${firefly}]`, MUTED, color)} ` : "";
   return `  ${paint(time, MUTED, color)}  ${who}  ${action}  ${where}${describe(event)}`;

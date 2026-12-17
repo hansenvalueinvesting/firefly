@@ -249,10 +249,10 @@ describe("terminal activity log", () => {
     );
     // A change is named for the call that made it: remember or forget.
     expect(line({ ts: at, session: "bea0c10d-1", type: "write", path: "peripheral/x.md", created: true, tool: "remember", query: "the x" })).toBe(
-      'claude-code bea0    ✎ remember       "the x" → peripheral/x.md (new)',
+      'claude-code bea0    ⊕ remember       "the x" → peripheral/x.md (new)',
     );
     expect(line({ ts: at, session: "bea0c10d-1", type: "modify", path: "peripheral/x.md", tool: "forget", text: "old" })).toBe(
-      "claude-code bea0    ✐ forget         peripheral/x.md (text taken out)",
+      "claude-code bea0    ⊘ forget         peripheral/x.md (one part)",
     );
     expect(line({ ts: at, session: null, actor: "user", type: "modify", path: "peripheral/x.md" })).toBe(
       "you (on the map)    ✐ edit           peripheral/x.md (changed)",

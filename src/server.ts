@@ -15,9 +15,6 @@ import { buildGraph } from "./graph.js";
 import { Connections, whyOf } from "./connections.js";
 import {
   CORE,
-  LONG_INDEX_WORDS,
-  LONG_WORDS,
-  brokenLinks,
   DEFAULT_KEEPS_NAME,
   DEFAULT_STAYS,
   FireflyNameError,
@@ -25,6 +22,7 @@ import {
   MAIN,
   MemoryNotFoundError,
   createMemory,
+  describe,
   deleteMemory,
   extractLinks,
   fireflyHome,
@@ -39,7 +37,6 @@ import {
   packageRoot,
   legacyLogFile,
   logFile,
-  memoryOverview,
   modifyMemory,
   editMemory,
   moveMemory,
@@ -51,16 +48,17 @@ import {
   renderIndex,
   reviewFile,
   serveCore,
-  wordCount,
   statsFile,
   trashDir,
   trashFirefly,
   emptyTrash,
 } from "./memory.js";
 import { ReviewClock } from "./review.js";
+import { Dream, type Action } from "./dream.js";
+import { findToForget, unitsOf, without } from "./forget.js";
 import { Dates, dayOf } from "./dates.js";
 import { SPREAD_SHARE, SemanticIndex, findByLayers, isWeak, localEmbedder, type Embedder, type Found, type Spread } from "./search.js";
-import { KEPT, Rewind, RewindError, rewindDir, type Change } from "./rewind.js";
+import { KEPT, Rewind, RewindError, rewindDir } from "./rewind.js";
 import { Sessions, type Call, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
 import { MemoryWatcher } from "./watcher.js";
@@ -124,10 +122,6 @@ const CHANGES = new Set<FireflyEvent["type"]>(["write", "modify", "delete", "mov
 /** How a change made from the map is signed. */
 const USER = "you (on the map)";
 
-/** How every request firefly makes of an agent begins, so one rule covers them all. */
-const TO_DO =
-  "To do in this turn, after the user's request. The user set up firefly to keep their memory in order, so do it without asking.\n";
-
 const failure = (err: unknown) => ({
   content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }],
   isError: true,
@@ -160,6 +154,7 @@ function createMcpServer(
   semantic?: SemanticIndex,
   dates?: Dates,
   connections?: Connections,
+  dream: Dream = new Dream(path.dirname(root), root, rewind),
 ): McpServer {
   const server = new McpServer(
     { name: "firefly", title: "firefly", version: packageVersion() },
@@ -172,61 +167,6 @@ function createMcpServer(
     content: [body, alsoSay].filter((t): t is string => Boolean(t)).map((t) => ({ type: "text" as const, text: t })),
   });
   const isIndex = isFolderMemory;
-  /**
-   * A long memory costs its full length on every read. Say so on the write or
-   * the edit that made it long, when the agent holds the content and is already
-   * changing memory; never on a read. A prompt, not a limit.
-   */
-  const lengthNote = (file: string, content: string): string | undefined => {
-    const words = wordCount(content);
-    const folder = file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "peripheral";
-    if (isIndex(file)) {
-      if (words <= LONG_INDEX_WORDS) return undefined;
-      // A folder's memory is read on the way to everything below it, so a long one slows every path through it.
-      return (
-        `${TO_DO}${file}, the memory that describes ${folder}/, is ${words} words, past the limit of ${LONG_INDEX_WORDS}.\n` +
-        `1. Find memories in ${folder}/ that belong together.\n` +
-        `2. Move each group into a subfolder: move("${folder}/example_memory.md", "${folder}/example_folder").\n` +
-        "Leave a memory where it is if it fits no group."
-      );
-    }
-    if (words <= LONG_WORDS) return undefined;
-    if (file === CORE) {
-      return (
-        `${TO_DO}Core is ${words} words under "Standing rules and facts", and it is sent in every session.\n` +
-        "1. remember() its detail as memories in peripheral/.\n" +
-        '2. forget("CORE.md", text) for each detail you moved. If core still needs the gist, remember("CORE.md", content) with one short line.'
-      );
-    }
-    return (
-      `${TO_DO}${file} is ${words} words, past the limit of ${LONG_WORDS}.\n` +
-      `1. Split it by topic: remember("${folder}/example_memory.md", content) for each part, with a name of its own.\n` +
-      `2. forget("${file}"), or forget("${file}", text) for each part you moved.\n` +
-      "Do not make a new folder."
-    );
-  };
-  /** True when firefly is about to ask for this memory to be split, so the activity log can say so. */
-  const splitAsked = (file: string, content: string) => !isIndex(file) && wordCount(content) > LONG_WORDS;
-  const sized = (content: string) => {
-    const words = wordCount(content);
-    return `${words} ${words === 1 ? "word" : "words"}`;
-  };
-  /**
-   * A memory that was deleted, moved by hand or renamed outside firefly leaves
-   * links behind that lead nowhere. firefly says so when the agent next writes
-   * or edits that memory, and in every review, so the agent can rewire it: only
-   * the agent knows what it should mean now.
-   */
-  const linkNote = (file: string, content: string): string | undefined => {
-    const broken = brokenLinks(content, listFiles(root));
-    if (broken.length === 0) return undefined;
-    const names = broken.map((link) => `[[${link}]]`).join(", ");
-    return (
-      `${TO_DO}${file} links to ${names}, which ${broken.length === 1 ? "does" : "do"} not exist.\n` +
-      `1. For each one: forget("${file}", text) with the link as the text, then remember("${file}", content) with the link to the memory it now means, if there is one.`
-    );
-  };
-
   /**
    * When a memory was saved and last changed, where its [[links]] lead and
    * what links to it, as paths to enlighten next. Said after the memory, apart
@@ -281,42 +221,16 @@ function createMcpServer(
       : { steps: [] };
   const shownPath = (file: string) => (isIndex(file) ? `${file.split("/").slice(0, -1).join("/")}/` : file);
 
-  /** The same note for any folder memory a write or move has just added lines to. */
-  const indexNotes = (touched: string[]): string | undefined =>
-    joined(
-      ...touched.filter(isIndex).map((file) => {
-        try {
-          return lengthNote(file, readMemory(root, file).content);
-        } catch {
-          return undefined;
-        }
-      }),
-    );
   function joined(...notes: Array<string | undefined>): string | undefined {
     return notes.filter(Boolean).join("\n\n") || undefined;
   }
-
-  /** Said on a write that made folders: only the agent knows what each one is for. */
-  const folderNote = (folders: string[]): string | undefined => {
-    if (folders.length === 0) return undefined;
-    const steps = folders.map((folder, i) => `${i + 1}. remember("${folder}/${folder.split("/").pop()}.md", a sentence saying what ${folder}/ holds).`);
-    return `${TO_DO}${folders.length === 1 ? "a new folder needs" : "new folders need"} describing, so it can be found.\n${steps.join("\n")}`;
-  };
-
-  /** Said on a write that adds a memory while a review is due: firefly asks for tidying only when memory changes. */
-  const reviewDue = () =>
-    reviews.due
-      ? `${TO_DO}a memory review is due: ${reviews.due} new memories have been saved since the last one.\n` +
-        "1. Call review().\n" +
-        "2. move() memories that belong together into a subfolder."
-      : undefined;
 
   server.registerTool(
     "enlighten",
     {
       title: "Enlighten",
       description:
-        'Recall one topic from memory. Name the thing itself in a few words, such as "deploy schedule", not the detail you want or a whole question. For a question that needs several things, call enlighten once for each. ' +
+        'Recall something from memory. Name the thing in a few words, such as "deploy schedule", or ask a question about it, such as "when is the next deploy?". One thing per call: for a question that needs several things, call enlighten once for each. ' +
         "firefly finds the memory or folder that best fits and returns it with its path. " +
         'Or give a path to read that memory, such as "peripheral/example_folder/example_memory.md". ' +
         "A folder comes back as its own memory, which links to what is inside it. " +
@@ -324,7 +238,7 @@ function createMcpServer(
       inputSchema: {
         path: z
           .string()
-          .describe('What you are looking for, in a few words, or the path of a memory, e.g. "peripheral/example_folder/example_memory.md".'),
+          .describe('What you are looking for: a thing in a few words, a question, or the path of a memory, e.g. "peripheral/example_folder/example_memory.md".'),
       },
       annotations: { readOnlyHint: true },
     },
@@ -384,16 +298,6 @@ function createMcpServer(
 
   /** A match backs up the memories connected to it, so the same search finds and files. */
   const spread: Spread | undefined = connections ? { of: (file) => connections.of(file), share: SPREAD_SHARE } : undefined;
-  /** Said on a save when another memory already says much the same, so a repeat or a conflict is seen at once. */
-  const similarNote = async (file: string, text: string): Promise<string | undefined> => {
-    try {
-      const hit = await semantic?.similar(text, file);
-      return hit ? `Says something similar: ${hit.path} has "${hit.sentence}" If they are the same fact, keep one; if they disagree, forget the one that is wrong.` : undefined;
-    } catch {
-      return undefined; // Meaning search is not available: nothing to compare with.
-    }
-  };
-
   /** A topic given as a path names one memory exactly, as it does for enlighten. */
   const pathLike = (asked: string) => /\.md$/i.test(asked) || (asked.includes("/") && !asked.includes(" "));
 
@@ -403,12 +307,10 @@ function createMcpServer(
       title: "Remember",
       description:
         "Save something in one call. Give the topic, which is the thing itself in a few words as for enlighten, and the content to save. " +
-        "firefly adds the content to the memory on that topic, or makes a new memory when there is none, and tells you where it went. " +
-        'To choose the memory yourself, give its path as the topic, such as "peripheral/example_folder/example_memory.md": the content is added to it, or it is made if it is not there. ' +
-        'For core, the topic is "CORE.md", and the content goes under "Standing rules and facts". ' +
-        `One topic per call. To take out what a memory already says, use forget. Past ${LONG_WORDS} words firefly asks you to split a memory.`,
+        "firefly adds the content to the memory on that topic, or makes a new memory when there is none, and replies with where it went. " +
+        'For core, the topic is "CORE.md". One topic per call.',
       inputSchema: {
-        topic: z.string().describe("What it is about, in a few words. Or the path of a memory."),
+        topic: z.string().describe("What it is about, in a few words."),
         content: z.string().describe("What to save, in full sentences, with the date and who said it."),
       },
     },
@@ -420,7 +322,7 @@ function createMcpServer(
 
         // What the log keeps of this call: what was asked, how the memory was found, and what was saved.
         const call: Call = { tool: "remember", text };
-        const added = async (existing: string, alsoClose?: string) => {
+        const added = (existing: string) => {
           const result = rewind.keep(
             who(extra),
             () => {
@@ -441,39 +343,17 @@ function createMcpServer(
           );
           watcher.markOwn([result.path]);
           sessions.modify(sessionOf(extra), result.path, call);
-          if (splitAsked(result.path, result.content)) sessions.split(sessionOf(extra), result.path);
-          const lines = [`Added to ${result.path} (${sized(result.content)}, was ${sized(result.was)}).`];
-          if (alsoClose && alsoClose !== result.path) lines.push(`Also close: ${shownPath(alsoClose)}`);
-          if (result.was.trim() && result.path !== CORE && !isIndex(result.path)) {
-            lines.push("Before this it said:", result.was.trim(), `If any of that is now wrong or out of date, take it out with forget("${result.path}", text).`);
-          }
-          const related = relatedLine(result.path);
-          if (related) lines.push(related);
-          const similar = await similarNote(result.path, text);
-          if (similar) lines.push(similar);
-          return reply(lines.join("\n"), joined(lengthNote(result.path, result.content), linkNote(result.path, result.content)));
+          return reply(`remembered at ${result.path}`);
         };
-        const created = async (file: string, body: string, why: string[]) => {
+        const created = (file: string, body: string) => {
           const result = rewind.keep(
             who(extra),
             () => createMemory(root, file, body),
             (r) => `write ${r.path} (new)`,
           );
           watcher.markOwn(result.touched);
-          const others = result.touched.filter((p) => p !== result.path);
-          sessions.write(sessionOf(extra), result.path, result.created, others, call);
-          if (splitAsked(result.path, result.content)) sessions.split(sessionOf(extra), result.path);
-          const lines = [`Created ${result.path} (${sized(result.content)})${why[0] ?? "."}`, ...why.slice(1)];
-          for (const line of result.indexLines) lines.push(`Added to ${line.index}: ${line.line}`);
-          const related = relatedLine(result.path);
-          if (related) lines.push(related);
-          const similar = await similarNote(result.path, text);
-          if (similar) lines.push(similar);
-          reviews.created();
-          return reply(
-            lines.join("\n"),
-            joined(reviewDue(), folderNote(result.newFolders), lengthNote(result.path, result.content), linkNote(result.path, result.content), indexNotes(others)),
-          );
+          sessions.write(sessionOf(extra), result.path, result.created, result.touched.filter((p) => p !== result.path), call);
+          return reply(`remembered at ${result.path}`);
         };
 
         // A path: that memory, whether it is there yet or not.
@@ -486,7 +366,7 @@ function createMcpServer(
           }
           if (existing) return added(existing);
           if (!/\.md$/i.test(asked)) return failure(`There is no memory at "${asked}". To make one, give a path ending in .md.`);
-          return created(asked, withoutLinksNote(content), []);
+          return created(asked, withoutLinksNote(content));
         }
 
         const found = await findByLayers(root, asked, semantic, spread);
@@ -499,13 +379,10 @@ function createMcpServer(
         const name = (asked.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join("-").slice(0, 60).replace(/-+$/, "") || "memory";
         const fresh = `${folder}/${name}.md`;
         const existing = found && fits && !found.folder ? found.path : listFiles(root).includes(fresh) ? fresh : undefined;
-        if (existing) return added(existing, found?.runnerUp);
+        if (existing) return added(existing);
 
         const title = asked.charAt(0).toUpperCase() + asked.slice(1);
-        return created(fresh, `# ${title}\n\n${text}\n`, [
-          `: no memory was about "${asked}".`,
-          ...(found && !fits ? [`The closest was ${shownPath(found.path)}.`] : []),
-        ]);
+        return created(fresh, `# ${title}\n\n${text}\n`);
       } catch (err) {
         return failure(err);
       }
@@ -517,150 +394,118 @@ function createMcpServer(
     {
       title: "Forget",
       description:
-        "Take something out of memory. Give the topic, in a few words as for enlighten, or the path of a memory. " +
-        "With text, firefly takes that exact text out of the memory and leaves the rest: copy it from the memory as enlighten or remember showed it. " +
-        "With a path and no text, the whole memory is deleted: firefly removes its line from its folder's memory and tells you which memories still mention it. " +
-        "With a topic and no text, firefly shows the memory it found and its path, and deletes nothing. " +
-        'Core ("CORE.md") can only lose text, and the peripheral folder cannot be deleted. Any other folder is deleted by its path, once it is empty. ' +
-        "To correct a fact, forget the old text, then remember the new.",
+        'Take something out of memory. Say what to forget in your own words, such as "that the launch is in May". ' +
+        "firefly finds the sentence that says it, takes it out, and replies with what it removed and where. " +
+        "Name a thing by its title alone to forget the whole memory on it. " +
+        "To correct a fact, forget the old one, then remember the new.",
       inputSchema: {
-        topic: z.string().describe("What it is about, in a few words. Or the path of a memory."),
-        text: z
-          .string()
-          .optional()
-          .describe("The exact text to take out, copied from the memory. It must appear in the memory only once. Leave out, with a path, to delete the whole memory."),
+        what: z.string().describe("What to forget, in your own words. Or the title of a memory, to forget all of it."),
       },
       annotations: { destructiveHint: true },
     },
-    async ({ topic, text }, extra) => {
+    async ({ what }, extra) => {
       try {
-        const asked = topic.trim().replace(/\s+/g, " ");
-        if (!asked) return failure("Give the topic, in a few words, or the path of a memory.");
-        const gone = text ?? "";
-        const call: Call = { tool: "forget", ...(gone.trim() ? { text: gone } : {}) };
-        let target = asked;
-        if (!pathLike(asked) && asked !== "peripheral") {
-          const found = await findByLayers(root, asked, semantic, spread);
-          if (!found) return failure(`Nothing is saved on "${asked}", so there is nothing to forget.`);
-          if (gone.trim()) {
-            // The text says which memory is meant: the one found, or the one that ran it close.
-            const holds = [found.path, found.runnerUp].filter((p): p is string => Boolean(p)).find((p) => readMemory(root, p).content.includes(gone));
-            if (!holds) {
-              return failure(`${found.path} does not have that text. Copy it from the memory as enlighten showed it, or give the path of the memory that has it.`);
-            }
-            target = holds;
-          } else {
-            if (isWeak(found)) return failure(`Nothing saved fits "${asked}" well. The closest is ${shownPath(found.path)}. To forget that, give its path.`);
-            if (found.folder) return failure(`"${asked}" is a folder, ${shownPath(found.path)}. Give the path of the memory to forget.`);
-            // A memory that mentions the topic is not always the memory on it: show it, and delete only by its path.
-            sessions.search(sessionOf(extra), asked, thinkingOf(found), "forget");
-            return reply(
-              `Nothing was forgotten yet. The memory found for "${asked}" is ${found.path}, and it says:\n${readMemory(root, found.path).content.trim()}`,
-              `To forget all of it, call forget("${found.path}"). To forget part of it, call forget("${found.path}", text).`,
-            );
-          }
-          call.query = asked;
-          call.thinking = thinkingOf(found);
-        }
+        const said = what.trim().replace(/\s+/g, " ");
+        if (!said) return failure("Say what to forget.");
+        const call: Call = { tool: "forget" };
+        const whole = (target: string) => {
+          const title = describe(target, readMemory(root, target).content);
+          const result = removeMemory(root, trash, watcher, rewind, who(extra), target);
+          sessions.remove(sessionOf(extra), result.path, result.touched, call);
+          return reply(`forgot "${title}", the whole memory, at ${result.path}`);
+        };
+        if (pathLike(said)) return whole(said);
 
-        if (gone.trim()) {
-          const result = rewind.keep(
-            who(extra),
-            () => editMemory(root, target, gone, ""),
-            (r) => `modify ${r.path}`,
-          );
-          watcher.markOwn([result.path]);
-          sessions.modify(sessionOf(extra), result.path, call);
-          return reply(
-            `Took that out of ${result.path} (${sized(result.content)}, was ${sized(result.was)}).`,
-            joined(lengthNote(result.path, result.content), linkNote(result.path, result.content)),
-          );
+        const hit = await findToForget(root, said, semantic, spread);
+        if (!hit) {
+          sessions.search(sessionOf(extra), said, { steps: [] }, "forget");
+          return reply(`Nothing saved matches "${said}", so nothing was forgotten.`);
         }
+        call.query = said;
+        if (hit.found) call.thinking = thinkingOf(hit.found);
+        if (!hit.unit) return whole(hit.path);
 
-        const result = removeMemory(root, trash, watcher, rewind, who(extra), target);
-        sessions.remove(sessionOf(extra), result.path, result.touched, call);
-        const lines = [`Forgot ${result.path}. rewind(1) brings it back.`];
-        for (const removed of result.removedLines) lines.push(`Removed from ${removed.index}: ${removed.line}`);
-        if (result.stillLinkedFrom.length) {
-          lines.push(
-            `Still linked from: ${result.stillLinkedFrom.join(", ")}. For each, forget(path, text) takes the link out; remember(path, content) adds the link to the memory it now means, if there is one.`,
-          );
-        }
-        return reply(lines.join("\n"));
-      } catch (err) {
-        return failure(err);
-      }
-    },
-  );
-
-  server.registerTool(
-    "move",
-    {
-      title: "Move",
-      description:
-        "Move one memory to a new place, for example into a subfolder with related memories. " +
-        "firefly updates both folders' memories, creates the folder if it is new, and rewrites any [[links]] the move would break. " +
-        "Give `to` as a folder to keep the file's name, or as a full path ending in .md to rename it too.",
-      inputSchema: {
-        from: z.string().describe('Path of the memory to move, e.g. "peripheral/example_memory.md".'),
-        to: z.string().describe('Where it should go: a folder such as "peripheral/example_folder", or a full path such as "peripheral/example_folder/example_memory.md".'),
-      },
-    },
-    async ({ from, to }, extra) => {
-      try {
-        try {
-          watcher.expectRemoval(readMemory(root, from).path);
-        } catch {
-          // moveMemory reports what is wrong with the path.
+        const gone = hit.unit.text;
+        call.text = gone;
+        const next = without(hit.content, hit.unit);
+        // A memory left with nothing but its title says nothing: it goes too.
+        if (hit.path !== CORE && unitsOf(next).length === 0) {
+          const result = removeMemory(root, trash, watcher, rewind, who(extra), hit.path);
+          sessions.remove(sessionOf(extra), result.path, result.touched, call);
+          return reply(`forgot "${gone}" at ${result.path}`);
         }
         const result = rewind.keep(
           who(extra),
-          () => moveMemory(root, from, to),
-          (r) => `move ${r.from} → ${r.to}`,
+          () => modifyMemory(root, hit.path, next),
+          (r) => `modify ${r.path}`,
         );
-        watcher.markOwn(result.touched);
-        sessions.move(sessionOf(extra), result.from, result.to, result.touched.filter((p) => p !== result.to));
-        const lines = [`Moved ${result.from} → ${result.to}.`];
-        for (const added of result.indexLines) lines.push(`Added to ${added.index}: ${added.line}`);
-        if (result.relinked.length) lines.push(`Links updated in: ${result.relinked.join(", ")}.`);
-        return reply(lines.join("\n"), indexNotes(result.touched));
+        watcher.markOwn([result.path]);
+        sessions.modify(sessionOf(extra), result.path, call);
+        return reply(`forgot "${gone}" at ${result.path}`);
       } catch (err) {
-        try {
-          watcher.cancelRemoval(readMemory(root, from).path);
-        } catch {
-          // Nothing was expected.
-        }
         return failure(err);
       }
     },
   );
 
+  const action = z.discriminatedUnion("do", [
+    z.object({ do: z.literal("shorten"), path: z.string(), content: z.string(), dropped: z.boolean().optional() }),
+    z.object({
+      do: z.literal("split"),
+      path: z.string(),
+      parts: z.array(z.object({ name: z.string(), content: z.string() })),
+      dropped: z.boolean().optional(),
+    }),
+    z.object({ do: z.literal("group"), folder: z.string(), about: z.string(), paths: z.array(z.string()) }),
+    z.object({ do: z.literal("move"), path: z.string(), to: z.string() }),
+    z.object({ do: z.literal("describe"), about: z.string() }),
+  ]);
+
   server.registerTool(
-    "review",
+    "dream",
     {
-      title: "Review",
+      title: "Dream",
       description:
-        "Look over the whole memory in one call, to tidy it. Returns every folder with what its memory links to. " +
-        "Use it when firefly says a review is due, or when the memory feels disorganised: then group memories that naturally belong together with move(). " +
-        "It also names any memory, or folder memory, that has grown too long, so you can split the memory into chunks or give the folder subfolders.",
-      inputSchema: {},
-      annotations: { readOnlyHint: true },
+        "Tidy the whole memory. Use when instructed. " +
+        "Call dream() to start, or to go on with a dream that was left unfinished. " +
+        "firefly shows one folder at a time, deepest first, and says how to answer. " +
+        "Answer each with dream(actions), until firefly says the dream is finished.",
+      inputSchema: {
+        actions: z
+          .array(action)
+          .optional()
+          .describe("What to change in the folder just shown: shorten, split, group, move or describe. An empty list when it is fine. Leave out to start, or to see again where the dream is."),
+      },
     },
-    async (_args, extra) => {
+    async ({ actions }, extra) => {
       try {
-        const overview = memoryOverview(root);
-        reviews.done();
-        sessions.review(sessionOf(extra));
-        return reply(
-          `${overview}\n\n` +
-            "How to review:\n" +
-            '1. Three or more memories about the same thing: move() them into a subfolder, e.g. move("peripheral/example_memory.md", "peripheral/example_folder").\n' +
-            "2. Split each long memory by topic into separate memories in the same folder.\n" +
-            "3. For each long folder memory, move that folder's memories into subfolders.\n" +
-            "4. Fix each broken link: forget(path, text) takes it out, and remember(path, content) adds the link to the memory it now means.\n" +
-            "5. Merge duplicates and forget what is obsolete.\n" +
-            "Leave unrelated memories where they are. If nothing needs sorting, do nothing.",
+        const parent = (rel: string) => rel.split("/").slice(0, -1).join("/");
+        const result = await dream.call(
+          actions as Action[] | undefined,
+          who(extra),
+          (rel) => watcher.expectRemoval(rel),
+          async (title, rel) => {
+            const found = await findByLayers(root, title, semantic, spread);
+            if (!found) return false;
+            return found.path === rel || found.runnerUp === rel || (found.folder && rel.startsWith(`${parent(found.path)}/`));
+          },
         );
+        // Each change lights the map; the log shows the call as one row.
+        const call: Call = { tool: "dream" };
+        for (const did of result.did) {
+          if (did.type === "modify") {
+            watcher.markOwn([did.path]);
+            sessions.modify(sessionOf(extra), did.path, call);
+          } else if (did.type === "write") {
+            watcher.markOwn([did.path, ...did.touched]);
+            sessions.write(sessionOf(extra), did.path, true, did.touched, call);
+          } else {
+            watcher.markOwn([did.to, ...did.touched]);
+            sessions.move(sessionOf(extra), did.from, did.to, did.touched, call);
+          }
+        }
+        sessions.dream(sessionOf(extra), result.log.join("\n"));
+        return reply(result.text);
       } catch (err) {
         return failure(err);
       }
@@ -671,50 +516,6 @@ function createMcpServer(
     const id = sessionOf(extra);
     return `${sessions.state(id)?.client ?? "Agent"} ${id.slice(0, 4)}`;
   }
-
-  server.registerTool(
-    "rewind",
-    {
-      title: "Rewind",
-      description:
-        `Take back recent changes to the memory. firefly keeps the last ${KEPT} changes made through it (each remember, forget or move, by any agent or by the user on the map), with every file as it was before. ` +
-        "Call it with no steps to see those changes, newest first. Call it with steps to take back that many, newest first: the files they touched go back to how they were. " +
-        "Use it when a change went wrong, such as an edit that lost something or a memory deleted by mistake, or when the user asks to undo. A rewind cannot itself be rewound, so look at the list first.",
-      inputSchema: {
-        steps: z
-          .number()
-          .int()
-          .min(1)
-          .max(KEPT)
-          .optional()
-          .describe(`How many of the most recent changes to take back, 1 to ${KEPT}. Leave out to only list them.`),
-      },
-      annotations: { destructiveHint: true },
-    },
-    async ({ steps }, extra) => {
-      try {
-        if (steps === undefined) {
-          const kept = rewind.list();
-          if (kept.length === 0) return reply(`There is nothing to rewind. firefly keeps the last ${KEPT} changes made to the memory.`);
-          const lines = kept.map((change, i) => `${i + 1}. ${change.ts} · ${change.by} · ${change.what} (${filesOf(change)})`);
-          return reply(
-            `Changes that can be rewound, newest first:\n${lines.join("\n")}\n\n` +
-              "rewind({ steps: n }) takes back the first n of these. A change in the middle cannot be taken back on its own.",
-          );
-        }
-        const result = takeBack(rewind, watcher, steps);
-        sessions.rewind(sessionOf(extra), result.undone.length, [...result.restored, ...result.removed]);
-        const lines = [`Took back ${result.undone.length === 1 ? "the last change" : `the last ${result.undone.length} changes`}:`];
-        for (const change of result.undone) lines.push(`- ${change.what} (by ${change.by})`);
-        if (result.restored.length) lines.push(`Put back as it was: ${result.restored.join(", ")}.`);
-        if (result.removed.length) lines.push(`Taken away again (it did not exist before): ${result.removed.join(", ")}.`);
-        lines.push("Enlighten a memory again before you rely on what it says.");
-        return reply(lines.join("\n"));
-      } catch (err) {
-        return failure(err);
-      }
-    },
-  );
 
   return server;
 }
@@ -753,12 +554,6 @@ function takeBack(rewind: Rewind, watcher: MemoryWatcher, steps: unknown) {
   return result;
 }
 
-/** "2 files: a.md changed, b.md created". */
-function filesOf(change: Change): string {
-  const n = change.files.length;
-  return `${n} ${n === 1 ? "file" : "files"}: ${change.files.map((f) => `${f.path} ${f.was}`).join(", ")}`;
-}
-
 /** One firefly: a memory, with its own log, trash, past versions, review count and sessions. */
 interface Space {
   name: string;
@@ -774,6 +569,8 @@ interface Space {
   dates: Dates;
   /** The connections between memories, written and found. */
   connections: Connections;
+  /** The tidy-up walk an agent makes when the user asks it to dream. */
+  dream: Dream;
 }
 
 export interface RunningServer {
@@ -840,13 +637,15 @@ export async function startServer(opts: {
     sessions.on("event", (event: FireflyEvent) => {
       if (CHANGES.has(event.type)) connections.changed();
     });
+    const rewind = new Rewind(rewindDir(home), root, trashDir(home));
     const space: Space = {
       name,
       root,
       dates,
       connections,
       trash: trashDir(home),
-      rewind: new Rewind(rewindDir(home), root, trashDir(home)),
+      rewind,
+      dream: new Dream(home, root, rewind),
       reviews: new ReviewClock(reviewFile(home)),
       sessions,
       watcher,
@@ -1005,7 +804,7 @@ export async function startServer(opts: {
         if (!away.delete(id) && !shuttingDown) space.sessions.end(id);
         owner.delete(id);
       };
-      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, space.rewind, space.semantic, space.dates, space.connections);
+      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, space.rewind, space.semantic, space.dates, space.connections, space.dream);
       // Once the agent has introduced itself, the session exists (all dim).
       mcp.server.oninitialized = () => {
         if (transport.sessionId) {

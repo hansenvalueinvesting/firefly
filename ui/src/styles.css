@@ -382,8 +382,25 @@ button.log-row:hover {
   color: var(--muted);
 }
 
+.log-icon svg {
+  display: block;
+  margin: 0 auto;
+}
+
 .log-icon.enlighten {
   color: var(--amber);
+}
+
+.log-icon.remember {
+  color: var(--green);
+}
+
+.log-icon.forget {
+  color: #ff8f8f;
+}
+
+.log-icon.dream {
+  color: #a8b4ff;
 }
 
 .log-icon.write,

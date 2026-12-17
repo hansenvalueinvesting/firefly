@@ -127,7 +127,7 @@ async function ensureFirefly(name, existing) {
   existing.add(name);
 }
 const mcpFor = (name) => JSON.stringify({ mcpServers: { firefly: { type: "http", url: `http://localhost:${port}/mcp/${name}` } } });
-const ALL_TOOLS = ["enlighten", "remember", "forget", "move", "review", "rewind"].map((t) => `mcp__firefly__${t}`);
+const ALL_TOOLS = ["enlighten", "remember", "forget", "dream"].map((t) => `mcp__firefly__${t}`);
 
 // ------------------------------------------------------------------ one Claude Code run
 // Thrown when the account's usage limit is reached: the run stops, and nothing is

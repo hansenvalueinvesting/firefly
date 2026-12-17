@@ -177,7 +177,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.10</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.11</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -285,15 +285,14 @@ npx firefly</code><button type="button">Copy</button></div>
 
     <section id="use">
       <h2>Use it</h2>
-      <p>Talk to your agent as usual. You never call firefly's tools yourself.</p>
+      <p>Talk to your agent as usual. You never call firefly's tools yourself. The agent has four: <code>enlighten</code> finds a memory, <code>remember</code> saves one, <code>forget</code> takes something out, and <code>dream</code> tidies up.</p>
       <div class="scroll"><table class="wide">
         <thead><tr><th>You say</th><th>The agent does</th></tr></thead>
         <tbody>
           <tr><td>“Remember that we deploy every Friday”</td><td>Saves a new memory, or changes the one it already has on the topic</td></tr>
           <tr><td>“What do you know about our deploys?”</td><td>Looks it up and reads the memory that fits</td></tr>
           <tr><td>“Forget the old deploy schedule”</td><td>Takes it out of the memory, or deletes the whole memory, which goes to the trash</td></tr>
-          <tr><td>“Undo that”</td><td>Rewinds the most recent change</td></tr>
-          <tr><td>“Tidy up your memory”</td><td>Reviews the whole memory and groups what belongs together</td></tr>
+          <tr><td>“Dream”</td><td>Reads the whole memory one folder at a time and tidies it: shortens, splits and groups</td></tr>
         </tbody>
       </table></div>
       <p>The agent also saves without being told to: when you state a fact about yourself or your work, say how it should work, make a decision, or correct it.</p>
@@ -327,7 +326,7 @@ npx firefly</code><button type="button">Copy</button></div>
       <p>Core holds what the agent should know in every session: who you are, how it should work, and facts needed almost every time. The agent adds to it when you tell it something of that kind. You can read and edit it on the map by opening <code>CORE</code>.</p>
       <p>Core is used in full in every session, so it is best kept short. Detail belongs in <code>peripheral</code>.</p>
       <h3>Staying tidy</h3>
-      <p>As memory grows, firefly has the agent keep it in order: memories that belong together are grouped into folders, long memories are split, and links keep working when something is moved or renamed. There is nothing for you to do.</p>
+      <p>Memory is tidied when you ask for it. Tell your agent to dream: it reads the whole memory one folder at a time, shortens memories that run long, splits those about more than one thing, and groups memories that belong together into folders. Links keep working when something moves. A dream is one change in Rewind, so you can take all of it back.</p>
     </section>
 
     <section id="map">
@@ -359,7 +358,7 @@ npx firefly</code><button type="button">Copy</button></div>
       <figure>
         <img src="screenshots/edit-memory.png" loading="lazy" alt="A memory open in its own tab on the firefly map, being edited.">
       </figure>
-      <p>The Activity tab lists everything that has happened and who did it: an agent, you, or an edit made outside firefly. A remember, forget or enlighten row opens to show what happened. The same list is kept in <code>activity-log.md</code>.</p>
+      <p>The Activity tab lists everything that has happened and who did it: an agent, you, or an edit made outside firefly. An agent's rows are named for the call it made: enlighten, remember, forget or dream. Each opens with "Show process" to show what firefly did. The same list is kept in <code>activity-log.md</code>.</p>
       <p>When an agent looks something up, the entry shows what it asked for and the memory it opened. Click <strong>Show how it was found</strong> to see the folders firefly went through to reach it. Click any name to open it.</p>
     </section>
 
@@ -385,7 +384,7 @@ npx firefly</code><button type="button">Copy</button></div>
     <section id="undo">
       <h2>Undo and recover</h2>
       <h3>Rewind</h3>
-      <p>Rewind is the quick undo for recent mistakes. Every change made through firefly, by an agent or by you on the map, is kept in <code>rewind/</code> with each file as it was before. The last 5 changes are kept. The Rewind button at the top right of the map lists them; rewinding to one takes back it and every change after it. The agent can do the same when you ask it to undo something.</p>
+      <p>Rewind is the quick undo for recent mistakes. Every change made through firefly, by an agent or by you on the map, is kept in <code>rewind/</code> with each file as it was before. The last 5 changes are kept. The Rewind button at the top right of the map lists them; rewinding to one takes back it and every change after it.</p>
       <h3>Trash</h3>
       <p>The trash is the long-term safety net for deletes. A deleted memory, folder or firefly is moved to <code>trash/</code> with the date in its name. To bring it back, move it out again. The trash is emptied every month: anything that has been there longer than 30 days is removed for good.</p>
     </section>
