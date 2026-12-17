@@ -19,13 +19,13 @@ The test uses 60 of the 500 questions, 10 of each of the six kinds, picked with 
 
 Each step is a single headless `claude -p` run with no other memory, tools or settings.
 
-## Results (firefly 0.5.8)
+## Results (firefly 0.5.16)
 
-One save, answered three times, all on Claude Opus: firefly 0.5.8 in `lme-x1` to `lme-x3`, Claude in `lme-o1-claude` to `lme-o3-claude`.
+One save, answered three times, all on Claude Opus: firefly 0.5.16 in `lme-c1` to `lme-c3`, Claude in `lme-o1-claude` to `lme-o3-claude`.
 
 | System | Accuracy | Saved | Found when saved | Consistency |
 |---|---|---|---|---|
-| firefly | 93.3% | 96.4% | 99.4% | 96.7% |
+| firefly | 93.3% | 98.2% | 98.2% | 96.7% |
 | Claude | 85.0% | 83.9% | 100% | 100% |
 
 - **Accuracy:** answers marked right, averaged over the three runs.
@@ -33,7 +33,7 @@ One save, answered three times, all on Claude Opus: firefly 0.5.8 in `lme-x1` to
 - **Found when saved:** of those, the share answered right.
 - **Consistency:** questions marked the same in all three runs.
 
-firefly 0.5.7, before its rules said to save what the assistant itself gave, scored 87.2% (`lme-o1` to `lme-o3`). An earlier run on Claude Haiku (`lme-r1` to `lme-r3`) scored firefly 67.8% and Claude 56.7%; its files are kept in results too.
+firefly 0.5.8, with six tools and longer rules, also scored 93.3% (`lme-x1` to `lme-x3`, saved 96.4%). firefly 0.5.7, before its rules said to save what the assistant itself gave, scored 87.2% (`lme-o1` to `lme-o3`). An earlier run on Claude Haiku (`lme-r1` to `lme-r3`) scored firefly 67.8% and Claude 56.7%; its files are kept in results too.
 
 Every answer, with its marking, tokens and time, is in the matching `.json` file in [results](results); each `.md` file is that run's table.
 

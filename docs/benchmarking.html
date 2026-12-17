@@ -249,19 +249,19 @@
 
     <section id="results">
       <h2>Results</h2>
-      <p class="date">firefly 0.5.8 (Claude Built-In Memory tested alongside firefly 0.5.7), Claude Opus, December 2026. Averages of three runs.</p>
+      <p class="date">firefly 0.5.16 (Claude Built-In Memory tested alongside firefly 0.5.7), Claude Opus, December 2026. Averages of three runs.</p>
 
       <h3>Overall</h3>
       <div class="scroll">
         <table>
           <thead><tr><th>System</th><th>Accuracy</th><th>Saved</th><th>Found when saved</th><th>Consistency</th></tr></thead>
           <tbody>
-            <tr><td>firefly</td><td>93.3%</td><td>96%</td><td>99%</td><td>97%</td></tr>
+            <tr><td>firefly</td><td>93.3%</td><td>98%</td><td>98%</td><td>97%</td></tr>
             <tr><td>Claude Built-In Memory</td><td>85.0%</td><td>84%</td><td>100%</td><td>100%</td></tr>
           </tbody>
         </table>
       </div>
-      <p>Single runs: firefly 91.7%, 95.0% and 93.3%; Claude 85% in all three.</p>
+      <p>Single runs: firefly 91.7%, 93.3% and 95.0%; Claude 85% in all three.</p>
 
       <h3>By kind of question</h3>
       <p>Accuracy, then how often the answer was saved, firefly first, then Claude.</p>
@@ -270,8 +270,8 @@
           <thead><tr><th>Kind</th><th>Accuracy</th><th>Saved</th></tr></thead>
           <tbody>
             <tr><td>Something the user said</td><td>100 / 100</td><td>100 / 100</td></tr>
-            <tr><td>Something the assistant said</td><td>83 / 20</td><td>80 / 10</td></tr>
-            <tr><td>Using preferences</td><td>97 / 100</td><td>100 / 100</td></tr>
+            <tr><td>Something the assistant said</td><td>90 / 20</td><td>90 / 10</td></tr>
+            <tr><td>Using preferences</td><td>90 / 100</td><td>100 / 100</td></tr>
             <tr><td>Combine conversations</td><td>90 / 100</td><td>100 / 100</td></tr>
             <tr><td>Something that changed</td><td>90 / 90</td><td>100 / 100</td></tr>
             <tr><td>Work it out from dates</td><td>100 / 100</td><td>100 / 100</td></tr>
@@ -284,7 +284,7 @@
         <table>
           <thead><tr><th>System</th><th>Tokens to save</th><th>Seconds to save</th><th>Words kept</th><th>Tokens to answer</th><th>Seconds to answer</th></tr></thead>
           <tbody>
-            <tr><td>firefly</td><td>1,161,000</td><td>236</td><td>6,380</td><td>17,700</td><td>6.1</td></tr>
+            <tr><td>firefly</td><td>634,000</td><td>202</td><td>6,650</td><td>17,100</td><td>7.3</td></tr>
             <tr><td>Claude Built-In Memory</td><td>875,000</td><td>210</td><td>3,670</td><td>17,400</td><td>7.3</td></tr>
           </tbody>
         </table>
@@ -293,22 +293,22 @@
 
       <h3>What we found</h3>
       <ul>
-        <li><b>firefly leads on Opus.</b> 93.3% against 85.0%. firefly did better on 7 questions, Claude on 2, and they were even on the other 51.</li>
-        <li><b>Almost everything saved was found.</b> firefly used the answer 99% of the times it had been saved and Claude every time, so nearly all misses are in saving.</li>
-        <li><b>firefly now keeps what the assistant itself said.</b> Since 0.5.8 its rules tell the agent to save the specifics it gave, marked as its own. firefly saved the answer for 8 of these 10 questions (3 on 0.5.7), Claude for 1, and answered 83% of them right against Claude's 20%.</li>
+        <li><b>firefly leads on Opus.</b> 93.3% against 85.0%. firefly did better on 7 questions, Claude on 3, and they were even on the other 50.</li>
+        <li><b>Almost everything saved was found.</b> firefly used the answer 98% of the times it had been saved and Claude every time.</li>
+        <li><b>firefly keeps what the assistant itself said.</b> Its rules and its <code>remember</code> tool tell the agent to save the specifics it gave, in full and marked as its own. firefly saved the answer for 9 of these 10 questions, Claude for 1, and answered 90% of them right against Claude's 20%.</li>
         <li><b>A smaller model widens the gap.</b> An earlier run with Claude Haiku saving and answering scored firefly 67.8% and Claude 56.7%; there firefly found far more of what was saved (77% against 65%).</li>
-        <li><b>firefly keeps more and costs a little more.</b> It keeps about 6,400 words per history against Claude's 3,700, and used about a third more tokens to save (about US$156 for 60 questions at API prices, against about US$133 for Claude) and about the same to answer.</li>
+        <li><b>firefly keeps more for about the same cost.</b> It keeps about 6,600 words per history against Claude's 3,700. Saving 60 questions cost about US$135 at API prices, against about US$133 for Claude, and answering cost about the same.</li>
       </ul>
 
       <h3>Limits</h3>
       <ul>
-        <li>60 of LongMemEval's 500 questions, each history saved once. The three runs moved by up to 2 points, so a gap of one or two questions is within the noise.</li>
+        <li>60 of LongMemEval's 500 questions, each history saved once. The three runs moved by up to 3 points, so a gap of one or two questions is within the noise.</li>
         <li>Saving and answering used Claude Opus and marking used Claude Sonnet, not the models in LongMemEval's paper, so these scores do not compare directly with other published LongMemEval scores.</li>
         <li>LongMemEval is personal chat with an assistant, not agents working on projects, and each history is small: Claude's <code>MEMORY.md</code> index never passed 42 lines, well inside the 200 lines Claude Code loads.</li>
       </ul>
 
       <h3>Every number</h3>
-      <p>Every answer from every run, with its marking, tokens and time, is in the <a href="https://github.com/hansenvalueinvesting/firefly/tree/main/bench/results">results folder</a>: <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-x1.json">lme-x1.json</a>, <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-x2.json">lme-x2.json</a> and <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-x3.json">lme-x3.json</a> for firefly 0.5.8, <code>lme-o1</code> to <code>lme-o3</code> for firefly 0.5.7, and the <code>lme-o</code> names ending in <code>-claude</code> for Claude. The earlier Claude Haiku run is in the files starting <code>lme-r</code>.</p>
+      <p>Every answer from every run, with its marking, tokens and time, is in the <a href="https://github.com/hansenvalueinvesting/firefly/tree/main/bench/results">results folder</a>: <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-c1.json">lme-c1.json</a>, <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-c2.json">lme-c2.json</a> and <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-c3.json">lme-c3.json</a> for firefly 0.5.16, <code>lme-x1</code> to <code>lme-x3</code> for firefly 0.5.8, <code>lme-o1</code> to <code>lme-o3</code> for firefly 0.5.7, and the <code>lme-o</code> names ending in <code>-claude</code> for Claude. The earlier Claude Haiku run is in the files starting <code>lme-r</code>.</p>
     </section>
   </article>
 </div>
