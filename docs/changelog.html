@@ -178,7 +178,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.17</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.18</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -200,6 +200,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-18">0.5.18</a></li>
       <li><a href="#v0-5-17">0.5.17</a></li>
       <li><a href="#v0-5-16">0.5.16</a></li>
       <li><a href="#v0-5-15">0.5.15</a></li>
@@ -262,6 +263,14 @@
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
+    <section id="v0-5-18">
+      <h2>0.5.18</h2>
+      <p class="date">17 December 2026</p>
+      <ul>
+        <li>Before saving, <code>remember</code> looks for memories already saved on the same thing. When it finds some, it shows them and saves nothing yet: the agent decides whether what it is saving is a memory of its own, belongs in one of them, replaces one, or is already there. Out-of-date and repeated memories pile up less.</li>
+        <li>A dream can merge memories that are about the same thing into one, wherever they are filed. Links follow to the merged memory, nothing it held is lost, and the merged-away memories go to the trash. As before, the whole dream can be undone in Rewind.</li>
+      </ul>
+    </section>
     <section id="v0-5-17">
       <h2>0.5.17</h2>
       <p class="date">17 December 2026</p>
