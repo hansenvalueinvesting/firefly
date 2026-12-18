@@ -58,7 +58,7 @@ import { ReviewClock } from "./review.js";
 import { Dream, type Action } from "./dream.js";
 import { findToForget, unitsOf, without } from "./forget.js";
 import { Dates, dayOf } from "./dates.js";
-import { CLOSE_MEMORY, SPREAD_SHARE, SemanticIndex, findByLayers, isWeak, localEmbedder, type Embedder, type Found, type Spread } from "./search.js";
+import { CLOSE_MEMORY, CLOSE_TO_BEST, SPREAD_SHARE, SemanticIndex, findByLayers, isWeak, localEmbedder, type Embedder, type Found, type Spread } from "./search.js";
 import { KEPT, Rewind, RewindError, rewindDir } from "./rewind.js";
 import { Sessions, type Call, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
@@ -406,7 +406,7 @@ function createMcpServer(
         const close =
           choice === "new" || !semantic
             ? []
-            : (await semantic.query(`${asked}. ${text}`.split(/\s+/).slice(0, 200).join(" "))).filter((h) => h.score >= CLOSE_MEMORY && !isFolderMemory(h.path));
+            : (await semantic.query(`${asked}. ${text}`.split(/\s+/).slice(0, 200).join(" "))).filter((h, _, all) => h.score >= CLOSE_MEMORY && h.score >= (all[0]?.score ?? 0) - CLOSE_TO_BEST && !isFolderMemory(h.path));
         if (close.length) {
           let words = 0;
           const shownClose = close.map((h) => {
