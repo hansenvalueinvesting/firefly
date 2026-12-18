@@ -503,6 +503,9 @@ export class SemanticIndex {
   }
 }
 
+/** A saved memory this close in meaning to what remember is saving may be about the same thing: remember shows it before saving. Chosen by trying it on a copy of a real memory; to be tuned on the search test. */
+export const CLOSE_MEMORY = 0.5;
+
 /** A sentence in another memory this close in meaning says the same thing, or the same thing with a different detail. */
 export const SIMILAR = 0.8;
 const SIMILAR_MEMORIES = 3;

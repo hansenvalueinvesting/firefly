@@ -20,6 +20,7 @@ import {
   FireflyNameError,
   isFolderMemory,
   MAIN,
+  MemoryInputError,
   MemoryNotFoundError,
   createMemory,
   describe,
@@ -57,7 +58,7 @@ import { ReviewClock } from "./review.js";
 import { Dream, type Action } from "./dream.js";
 import { findToForget, unitsOf, without } from "./forget.js";
 import { Dates, dayOf } from "./dates.js";
-import { SPREAD_SHARE, SemanticIndex, findByLayers, isWeak, localEmbedder, type Embedder, type Found, type Spread } from "./search.js";
+import { CLOSE_MEMORY, SPREAD_SHARE, SemanticIndex, findByLayers, isWeak, localEmbedder, type Embedder, type Found, type Spread } from "./search.js";
 import { KEPT, Rewind, RewindError, rewindDir } from "./rewind.js";
 import { Sessions, type Call, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
@@ -310,13 +311,19 @@ function createMcpServer(
         "Save something in one call. Give the topic, which is the thing itself in a few words as for enlighten, and the content to save. " +
         "firefly adds the content to the memory on that topic, or makes a new memory when there is none, and replies with where it went. " +
         "When you save a reply of your own, save its details in full, not a summary of it: every name, number, title and list item you gave, with what you said about each. " +
-        'For core, the topic is "CORE.md". One topic per call.',
+        'For core, the topic is "CORE.md". One topic per call. ' +
+        "When saved memories are close to it, firefly shows them first and saves nothing until you call again with a choice.",
       inputSchema: {
         topic: z.string().describe("What it is about, in a few words."),
         content: z.string().describe("What to save, in full sentences, with the exact details, the date and who said it."),
+        choice: z
+          .enum(["new", "add", "replace", "repeat"])
+          .optional()
+          .describe('Only after firefly has shown close memories: "new" saves it as a memory of its own, "add" adds it to the memory in "to", "replace" makes the content the whole new text of the memory in "to", "repeat" saves nothing.'),
+        to: z.string().optional().describe('The path of the memory to add to or replace, for "add" and "replace".'),
       },
     },
-    async ({ topic, content }, extra) => {
+    async ({ topic, content, choice, to }, extra) => {
       try {
         const asked = topic.trim().replace(/\s+/g, " ");
         const text = withoutLinksNote(content).trim();
@@ -371,6 +378,66 @@ function createMcpServer(
           return created(asked, withoutLinksNote(content));
         }
 
+        // The agent has seen the close memories and chosen.
+        const where = (p?: string) => {
+          if (!p?.trim()) throw new MemoryInputError(`Give "to", the path of the memory to ${choice}.`);
+          return readMemory(root, p.trim()).path;
+        };
+        const name = (asked.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join("-").slice(0, 60).replace(/-+$/, "") || "memory";
+        const title = asked.charAt(0).toUpperCase() + asked.slice(1);
+        if (choice === "repeat") return reply("Already saved, so nothing was saved.");
+        if (choice === "add") return added(where(to));
+        if (choice === "replace") {
+          const target = where(to);
+          const old = readMemory(root, target).content;
+          const heading = old.split("\n").find((line) => /^#{1,6}\s/.test(line));
+          const body = /^\s*#{1,6}\s/.test(text) || target === CORE || !heading ? `${text}\n` : `${heading}\n\n${text}\n`;
+          const result = rewind.keep(
+            who(extra),
+            () => modifyMemory(root, target, body),
+            (r) => `modify ${r.path} (replaced)`,
+          );
+          watcher.markOwn([result.path]);
+          sessions.modify(sessionOf(extra), result.path, call);
+          return reply(`remembered at ${result.path}, in place of what it said before`);
+        }
+
+        // Before saving: saved memories close to this one, for the agent to judge.
+        const close =
+          choice === "new" || !semantic
+            ? []
+            : (await semantic.query(`${asked}. ${text}`.split(/\s+/).slice(0, 200).join(" "))).filter((h) => h.score >= CLOSE_MEMORY && !isFolderMemory(h.path));
+        if (close.length) {
+          let words = 0;
+          const shownClose = close.map((h) => {
+            const body = readMemory(root, h.path).content.trim();
+            const n = body.split(/\s+/).length;
+            words += n;
+            return words <= 3000 ? `=== ${h.path}\n${body}` : `=== ${h.path} (${describe(h.path, body)}; enlighten it to read it)`;
+          });
+          return reply(
+            [
+              `Not saved yet. ${close.length === 1 ? "Here is a currently saved memory" : `Here are ${close.length} currently saved memories`} that may be relevant:`,
+              ...shownClose,
+              "",
+              "Check whether what you are saving is a different memory from these, not just a different fact. Then call remember again with the same topic and content and a choice:",
+              '- "new": it is a different memory: save it on its own.',
+              '- "add", with "to": it belongs in that memory: add it there.',
+              '- "replace", with "to": it replaces that memory. Give as content the whole memory as it should now read, keeping what is still true.',
+              '- "repeat": it is already saved: save nothing.',
+            ].join("\n"),
+          );
+        }
+
+        if (choice === "new") {
+          const near = (await findByLayers(root, asked, semantic, spread)) as Found | undefined;
+          const home = near && !isWeak(near) ? near.path.split("/").slice(0, -1).join("/") : "peripheral";
+          const files = listFiles(root);
+          let file = `${home}/${name}.md`;
+          for (let n = 2; files.includes(file); n++) file = `${home}/${name}-${n}.md`;
+          return created(file, `# ${title}\n\n${text}\n`);
+        }
+
         const found = await findByLayers(root, asked, semantic, spread);
         call.query = asked;
         call.thinking = thinkingOf(found);
@@ -378,12 +445,10 @@ function createMcpServer(
 
         // Where a new memory would go: the folder the topic belongs to, when the search stopped at one.
         const folder = found && fits && found.folder ? found.path.split("/").slice(0, -1).join("/") : "peripheral";
-        const name = (asked.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join("-").slice(0, 60).replace(/-+$/, "") || "memory";
         const fresh = `${folder}/${name}.md`;
         const existing = found && fits && !found.folder ? found.path : listFiles(root).includes(fresh) ? fresh : undefined;
         if (existing) return added(existing);
 
-        const title = asked.charAt(0).toUpperCase() + asked.slice(1);
         return created(fresh, `# ${title}\n\n${text}\n`);
       } catch (err) {
         return failure(err);
@@ -467,6 +532,7 @@ function createMcpServer(
     z.object({ do: z.literal("group"), folder: z.string(), about: z.string(), paths: z.array(z.string()) }),
     z.object({ do: z.literal("move"), path: z.string(), to: z.string() }),
     z.object({ do: z.literal("describe"), about: z.string() }),
+    z.object({ do: z.literal("merge"), paths: z.array(z.string()), content: z.string(), dropped: z.boolean().optional() }),
   ]);
 
   server.registerTool(
@@ -482,7 +548,7 @@ function createMcpServer(
         actions: z
           .array(action)
           .optional()
-          .describe("What to change in the folder just shown: shorten, split, group, move or describe. An empty list when it is fine. Leave out to start, or to see again where the dream is."),
+          .describe("What to change in the folder just shown: shorten, split, group, move, describe or merge. An empty list when it is fine. Leave out to start, or to see again where the dream is."),
       },
     },
     async ({ actions }, extra) => {

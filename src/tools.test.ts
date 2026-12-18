@@ -849,7 +849,7 @@ describe("MCP server", () => {
     // The agent groups the three that belong together and leaves the rest.
     const done = await call("dream", { actions: [{ do: "group", folder: "Atlas", about: "The Atlas app.", paths: atlas.map((name) => `peripheral/${name}.md`) }] });
     expect(done.text).toContain("Dream finished: 2 folders read.");
-    expect(done.text).toContain("Shortened 0, split 1, grouped 1, moved 0, described 1.");
+    expect(done.text).toContain("Shortened 0, split 1, grouped 1, moved 0, described 1, merged 0.");
     expect(read("peripheral/atlas/atlas.md")).toContain("# Atlas\n\nThe Atlas app.\n");
     expect(read("peripheral/atlas/atlas.md").match(/^- /gm)).toHaveLength(3);
     expect(buildGraph(root).broken).toEqual([]);

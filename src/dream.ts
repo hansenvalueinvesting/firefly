@@ -5,14 +5,17 @@ import {
   LONG_WORDS,
   MemoryInputError,
   createMemory,
+  deleteMemory,
   describe,
   folderMemoryOf,
   foldersOf,
   isFolderMemory,
+  linkResolver,
   listFiles,
   modifyMemory,
   moveMemory,
   readMemory,
+  trashDir,
   wordCount,
 } from "./memory.js";
 import type { Rewind } from "./rewind.js";
@@ -36,7 +39,8 @@ export type Action =
   | { do: "split"; path: string; parts: Array<{ name: string; content: string }>; dropped?: boolean }
   | { do: "group"; folder: string; about: string; paths: string[] }
   | { do: "move"; path: string; to: string }
-  | { do: "describe"; about: string };
+  | { do: "describe"; about: string }
+  | { do: "merge"; paths: string[]; content: string; dropped?: boolean };
 
 /** What an action did, for the activity log and the map. */
 export type Did =
@@ -54,7 +58,7 @@ interface State {
   seen: string[];
   /** Memories shown in the last step: the ones the next answer is about. */
   shown: string[];
-  counts: { shortened: number; split: number; grouped: number; moved: number; described: number };
+  counts: { shortened: number; split: number; grouped: number; moved: number; described: number; merged?: number };
   /** Memories the dream changed or made, checked at the end. */
   changed: string[];
 }
@@ -112,6 +116,7 @@ const HOW =
   '- {"do":"group","folder":"example-folder","about":"one line saying what it holds","paths":["...","..."]}: for three or more memories here about the same thing. They move into that new subfolder.\n' +
   '- {"do":"move","path":"...","to":"peripheral/example_folder"}: for a memory that belongs in another folder.\n' +
   '- {"do":"describe","about":"one line saying what this folder holds"}: for a folder with no line of its own.\n' +
+  '- {"do":"merge","paths":["...","..."],"content":"# Title\\n\\n..."}: for two or more memories, in any folders, that are about the same thing. They become one memory, at the first path. Keep every fact, name, number and date.\n' +
   "Send an empty list when nothing here needs changing. Change only what makes a memory quicker to read or easier to find.";
 
 export interface DreamReply {
@@ -134,6 +139,8 @@ function told(action: Action, folder: string): string {
       return `Grouped ${action.paths.length} memories into a new folder, ${action.folder}.`;
     case "move":
       return `Moved ${action.path} to ${action.to}.`;
+    case "merge":
+      return `Merged ${action.paths.slice(1).join(", ")} into ${action.paths[0]}.`;
     default:
       return `Described ${folder || "the folder"}.`;
   }
@@ -150,7 +157,7 @@ export class Dream {
    * @param rewind  where the finished dream is kept as one change
    */
   constructor(
-    home: string,
+    private readonly home: string,
     private readonly root: string,
     private readonly rewind: Rewind,
   ) {
@@ -201,7 +208,7 @@ export class Dream {
       at: 0,
       seen: [],
       shown: [],
-      counts: { shortened: 0, split: 0, grouped: 0, moved: 0, described: 0 },
+      counts: { shortened: 0, split: 0, grouped: 0, moved: 0, described: 0, merged: 0 },
       changed: [],
     };
     this.save(state);
@@ -447,6 +454,51 @@ export class Dream {
         state.changed.push(moved.to);
         return [{ type: "move", from: moved.from, to: moved.to, touched: moved.touched.filter((p) => p !== moved.to) }];
       }
+      case "merge": {
+        // Memories about the same thing are often filed apart, so they may sit in any folder.
+        const rels = [...new Set(action.paths.map((p) => readMemory(this.root, p).path))];
+        if (rels.length < 2) throw new MemoryInputError("a merge needs two or more different memories.");
+        if (rels.some((rel) => rel === CORE || isFolderMemory(rel))) throw new MemoryInputError("core and folders' own memories are not merged.");
+        const next = `${action.content.trim()}\n`;
+        if (!action.content.trim()) throw new MemoryInputError("give the merged memory's text in content.");
+        lost(rels.map((rel) => readMemory(this.root, rel).content).join("\n"), next, action.dropped);
+        const [kept, ...gone] = rels as [string, ...string[]];
+        const keptName = kept.split("/").pop()!.replace(/\.md$/, "");
+        modifyMemory(this.root, kept, next);
+        // Links to the memories that go now lead to the one kept.
+        const files = listFiles(this.root);
+        const resolve = linkResolver(files);
+        const did: Did[] = [{ type: "modify", path: kept }];
+        for (const file of files) {
+          if (gone.includes(file)) continue;
+          const was = fs.readFileSync(this.abs(file), "utf8");
+          const relink = (line: string) =>
+            line.replace(/\[\[([^\[\]\n]+?)\]\]/g, (whole, inner: string) => {
+              const [target = "", alias] = inner.split("|");
+              const to = resolve(target.split("#")[0]!.trim());
+              return to.ok && gone.includes(to.path) ? `[[${keptName}${alias ? `|${alias}` : ""}]]` : whole;
+            });
+          // A folder's list of what it holds is left for the delete below, which takes the entry out.
+          let now = was
+            .split("\n")
+            .map((line) => (isFolderMemory(file) && /^\s*[-*+]\s*\[\[/.test(line) ? line : relink(line)))
+            .join("\n");
+          // In the memory kept, a line that only pointed to a part now points to itself: it goes.
+          if (file === kept) now = now.split("\n").filter((line) => !/^\s*(More:\s*)?(\[\[[^\]]+\]\][,\s]*)+$/.test(line) || !line.includes(`[[${keptName}`)).join("\n");
+          if (now !== was) {
+            fs.writeFileSync(this.abs(file), now);
+            if (file !== kept) did.push({ type: "modify", path: file });
+          }
+        }
+        for (const rel of gone) {
+          removing(rel);
+          const result = deleteMemory(this.root, rel, trashDir(this.home));
+          did.push(...result.touched.map((p) => ({ type: "modify" as const, path: p })));
+        }
+        state.counts.merged = (state.counts.merged ?? 0) + 1;
+        state.changed.push(kept);
+        return did;
+      }
       case "describe": {
         if (!action.about.trim()) throw new MemoryInputError('say what the folder holds, in "about".');
         this.setOwnLine(folder, action.about);
@@ -479,7 +531,7 @@ export class Dream {
     };
     walk(this.beforeDir, "");
     const c = state.counts;
-    const total = c.shortened + c.split + c.grouped + c.moved + c.described;
+    const total = c.shortened + c.split + c.grouped + c.moved + c.described + (c.merged ?? 0);
     try {
       this.rewind.record(before, state.by, `dream (${total} ${total === 1 ? "change" : "changes"})`);
     } catch {
@@ -500,7 +552,7 @@ export class Dream {
       `Dream finished: ${state.folders.length} ${state.folders.length === 1 ? "folder" : "folders"} read.`,
       total === 0
         ? "Nothing needed changing."
-        : `Shortened ${c.shortened}, split ${c.split}, grouped ${c.grouped}, moved ${c.moved}, described ${c.described}.`,
+        : `Shortened ${c.shortened}, split ${c.split}, grouped ${c.grouped}, moved ${c.moved}, described ${c.described}, merged ${c.merged ?? 0}.`,
     ];
     if (lostWay.length) said.push(`A search for its own title does not reach: ${lostWay.join(", ")}. Tell the user.`);
     return said.join("\n");
