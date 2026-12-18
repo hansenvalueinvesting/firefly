@@ -78,8 +78,14 @@ function nameOfAction(event: FireflyEvent): string {
   return event.type === "write" ? "remember" : event.type === "delete" ? "forget" : event.type === "modify" ? "change" : event.type;
 }
 
+const dreamLines = (event: FireflyEvent) => (event.text ?? "").split("\n").filter(Boolean);
+
+/** True for a dream call that only read a folder and left it as it is. */
+const quietDream = (event: FireflyEvent) => dreamLines(event).every((l) => /^(Read|Left|Next)/.test(l));
+
 function describe(event: FireflyEvent): string {
-  if (event.tool === "dream") return (event.text ?? "").split("\n").join(" ");
+  // Where the dream goes next is not something it did.
+  if (event.tool === "dream") return dreamLines(event).filter((l) => !l.startsWith("Next:")).join(" ");
   if (event.tool === "remember" && event.path) {
     const where = `${event.path}${event.type === "write" && event.created ? " (new)" : " (added to)"}`;
     return event.query ? `"${event.query}" → ${where}` : where;
@@ -139,14 +145,14 @@ const fit = (text: string, width: number) =>
 
 /**
  * One enlighten call by words records a search and then the read of what it found. This keeps
- * the search line and drops that read, so the log shows the call once. Returns false for a read to drop.
+ * the search line and drops that read, so the log shows the call once. Returns false for a line to drop.
  */
 export function createFolder(): (event: FireflyEvent, firefly?: string) => boolean {
   const pending = new Map<string, string>();
   return (event, firefly = "") => {
     if (!event.session) return true;
-    // A dream call is one line: its single changes are in that line already.
-    if (event.tool === "dream" && event.type !== "review") return false;
+    // A dream shows where it starts, what it changes and where it ends: not every folder it only read.
+    if (event.tool === "dream") return event.type === "review" && !quietDream(event);
     const key = `${firefly}|${event.session}`;
     const found = pending.get(key);
     pending.delete(key);

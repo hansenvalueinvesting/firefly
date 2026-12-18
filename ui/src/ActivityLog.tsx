@@ -78,12 +78,27 @@ function nameOfAction(event: FireflyEvent): string {
   return event.type === "write" ? "remember" : event.type === "delete" ? "forget" : event.type === "modify" ? "change" : event.type;
 }
 
-function describe(event: FireflyEvent): string {
-  if (event.tool === "dream") {
-    const lines = (event.text ?? "").split("\n").filter(Boolean);
-    // The row says where the dream is; the changes are in its process.
-    return lines.find((l) => /^(Started|Finished|Read|Picked)/.test(l)) ?? lines[0] ?? "tidied the memory";
-  }
+/** One row of the log. A dream row carries every call of that dream, oldest first, a list of lines each. */
+type Row = FireflyEvent & { calls?: string[][]; key?: string };
+
+const linesOf = (event: FireflyEvent) => (event.text ?? "").split("\n").filter(Boolean);
+
+/** A line of a dream call that says a memory or folder was changed. */
+const isChange = (line: string) => !/^(Started|Picked|Read|Left|Next|Finished|Refused)/.test(line);
+
+/** Where a dream is, or how it ended, for its row. */
+function dreamLine(calls: string[][]): string {
+  const lines = calls.flat();
+  const changes = lines.filter(isChange).length;
+  const changed = changes === 0 ? "nothing changed" : `${changes} change${changes === 1 ? "" : "s"}`;
+  const finished = lines.find((l) => l.startsWith("Finished:"))?.match(/^Finished: (.+?) read\./)?.[1];
+  if (finished) return `${finished} read, ${changed}`;
+  const at = [...lines].reverse().find((l) => l.startsWith("Next:"))?.match(/\((folder \d+ of \d+)\)/)?.[1];
+  return `${at ? `at ${at}` : "under way"}, ${changed} so far`;
+}
+
+function describe(event: Row): string {
+  if (event.tool === "dream") return dreamLine(event.calls ?? [linesOf(event)]);
   if (event.tool === "remember" && event.path) {
     const where = `${event.path}${event.type === "write" && event.created ? " (new)" : " (added to)"}`;
     return event.query ? `"${event.query}" → ${where}` : where;
@@ -211,28 +226,46 @@ function ThinkingSteps({ thinking, onSelect }: { thinking: Thinking; onSelect: (
 /**
  * One enlighten call by words records a search and then the read of what it found.
  * Drop that read, so the call shows as one row. Events are oldest first.
+ *
+ * A dream is many calls, one for each folder. They show as one row, placed at
+ * its latest call, from the call that started the dream to the one that finished it.
  */
-function foldReads(events: FireflyEvent[]): FireflyEvent[] {
+function foldReads(events: FireflyEvent[]): Row[] {
   const pending = new Map<string, string>();
-  return events.filter((event) => {
-    if (!event.session) return true;
-    // A dream call is one row: its single changes are listed in that row's process.
-    if (event.tool === "dream" && event.type !== "review") return false;
+  let open: Row | undefined;
+  const rows: Row[] = [];
+  for (const event of events) {
+    if (!event.session) {
+      rows.push(event);
+      continue;
+    }
+    if (event.tool === "dream") {
+      // The single changes of a dream call are listed in the dream's process.
+      if (event.type !== "review") continue;
+      const lines = linesOf(event);
+      // A firefly has one dream at a time, and another session may pick it up.
+      const before = lines.some((l) => l.startsWith("Started a dream")) ? undefined : open;
+      if (before) rows.splice(rows.lastIndexOf(before), 1);
+      const row: Row = { ...event, calls: [...(before?.calls ?? []), lines], key: before?.key ?? `dream-${event.ts}` };
+      rows.push(row);
+      open = lines.some((l) => l.startsWith("Finished:")) ? undefined : row;
+      continue;
+    }
     const found = pending.get(event.session);
     pending.delete(event.session);
     if (event.type === "search") {
       if (event.thinking?.found) pending.set(event.session, event.thinking.found);
-      return true;
-    }
-    return !(event.type === "enlighten" && event.path === found);
-  });
+      rows.push(event);
+    } else if (!(event.type === "enlighten" && event.path === found)) rows.push(event);
+  }
+  return rows;
 }
 
 /** A search is what an enlighten call does with words, so it is drawn as the enlighten it is. */
 const shownType = (type: FireflyEvent["type"]) => (type === "search" ? "enlighten" : type);
 
 /** What one call did, opened from its row in the log. */
-function CallDetail({ event, onSelect }: { event: FireflyEvent; onSelect: (path: string) => void }) {
+function CallDetail({ event, onSelect }: { event: Row; onSelect: (path: string) => void }) {
   const gone = event.type === "delete";
   const memory = (path: string) => (
     <button type="button" className="thinking-option" onClick={() => onSelect(path)} title={path}>
@@ -243,9 +276,9 @@ function CallDetail({ event, onSelect }: { event: FireflyEvent; onSelect: (path:
     return (
       <div className="thinking">
         <ol className="thinking-steps">
-          {(event.text ?? "").split("\n").filter(Boolean).map((line, i) => (
+          {(event.calls ?? [linesOf(event)]).map((lines, i) => (
             <li key={i}>
-              <span className="thinking-why">{line}</span>
+              <span className="thinking-why">{lines.filter((l) => !l.startsWith("Next:")).join(" ")}</span>
             </li>
           ))}
         </ol>
@@ -359,7 +392,7 @@ export function ActivityLog({ events, sessions, current, following, onChoose, on
                 <span className="log-path">{describe(event)}</span>
               </>
             );
-            const key = `${event.ts}-${newestFirst.length - i}`;
+            const key = event.key ?? `${event.ts}-${newestFirst.length - i}`;
             // Every call an agent makes opens to show its process, the same way.
             if (event.tool || event.type === "search" || (event.type === "enlighten" && event.session)) {
               const expanded = open.has(key);
