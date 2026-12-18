@@ -507,6 +507,8 @@ export class SemanticIndex {
 export const CLOSE_MEMORY = 0.5;
 /** Of those, only the ones this near the best match: a long save is somewhat close to many memories. */
 export const CLOSE_TO_BEST = 0.1;
+/** How many of them remember shows in full; the others by title. */
+export const CLOSE_IN_FULL = 3;
 
 /** A sentence in another memory this close in meaning says the same thing, or the same thing with a different detail. */
 export const SIMILAR = 0.8;
