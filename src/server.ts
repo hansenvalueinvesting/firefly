@@ -59,7 +59,7 @@ import { NO_TAILSCALE, closeLink, findTailscale, forgetSecret, makeSecret, mount
 import { Dream, type Action } from "./dream.js";
 import { findToForget, unitsOf, without } from "./forget.js";
 import { Dates, dayOf } from "./dates.js";
-import { CLOSE_IN_FULL, CLOSE_MEMORY, CLOSE_TO_BEST, SPREAD_SHARE, SemanticIndex, findByLayers, isWeak, localEmbedder, type Embedder, type Found, type Spread } from "./search.js";
+import { CLOSE_IN_FULL, CLOSE_MEMORY, CLOSE_TO_BEST, SPREAD_SHARE, SemanticIndex, findByLayers, isWeak, localEmbedder, missingPhrases, type Embedder, type Found, type Spread } from "./search.js";
 import { KEPT, Rewind, RewindError, rewindDir } from "./rewind.js";
 import { Sessions, type Call, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
@@ -287,6 +287,9 @@ function createMcpServer(
           `Found by: ${[...found.route, ...(found.folder ? [] : [found.path])].join(" → ")}`,
           found.also.length ? `Also close: ${found.also.map((p) => `${shownPath(p)}${newerNote(found.path, p)}`).join(", ")}` : undefined,
           found.unknown.length ? `No memory has the word${found.unknown.length === 1 ? "" : "s"}: ${found.unknown.join(", ")}.` : undefined,
+          ...(looksLikePath ? [] : missingPhrases(root, wanted)).map(
+            (phrase) => `No memory has "${phrase}". If the question rests on it, say it cannot be answered as asked, rather than answer from something close.`,
+          ),
         ].filter(Boolean);
         return {
           content: [head.join("\n"), shown(found.path, content), notesFor(found.path)]

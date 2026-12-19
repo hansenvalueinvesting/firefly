@@ -182,6 +182,42 @@ export function keywordSearch(root: string, query: unknown): { hits: SearchHit[]
   return { hits: scored, unknown, asked: wanted.length };
 }
 
+/**
+ * Names and phrases in the query that no memory holds as written: quoted
+ * phrases, and runs of two or more capitalised words ("Software Engineer
+ * Manager"). Each word may be saved somewhere while the whole is not, and a
+ * question built on a name that was never said cannot be answered from a close one.
+ */
+export function missingPhrases(root: string, query: unknown): string[] {
+  const text = String(query ?? "");
+  const quoted = [...text.matchAll(/["“]([^"”]+)["”]/g)].map((m) => m[1]!.trim());
+  const named: string[] = [];
+  let run: string[] = [];
+  const end = () => {
+    if (run.length >= 2) named.push(run.join(" "));
+    run = [];
+  };
+  for (const token of text.split(/\s+/)) {
+    const word = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    const capital = /^\p{Lu}/u.test(word) && !STOP.has(word.toLowerCase());
+    if (capital) run.push(word);
+    else end();
+    // A comma or full stop ends a name even between capitals.
+    if (capital && /[,.;:!?)]$/.test(token)) end();
+  }
+  end();
+  const phrases = [...new Set([...quoted, ...named])]
+    .map((phrase) => ({ phrase, terms: (phrase.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map(stem) }))
+    .filter((p) => p.terms.length >= 2);
+  if (phrases.length === 0) return [];
+  const docs = readDocs(root).map((doc) => (doc.content.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map(stem));
+  const holds = (terms: string[], doc: string[]) => {
+    for (let i = 0; i + terms.length <= doc.length; i++) if (terms.every((t, j) => doc[i + j] === t)) return true;
+    return false;
+  };
+  return phrases.filter((p) => !docs.some((doc) => holds(p.terms, doc))).map((p) => p.phrase);
+}
+
 // ----------------------------------------------------------------- meaning
 
 /** Turns text into unit-length vectors. Queries and memories may be treated differently. */

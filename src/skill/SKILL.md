@@ -16,6 +16,7 @@ Use it before you answer anything about the user, their work or an earlier conve
 - Call enlighten once for each thing you need. Name the thing, or ask the question: enlighten("launch") or enlighten("when is the launch?").
 - firefly returns the memory that fits best, with its path. To read a memory it links to, call enlighten with that path.
 - If nothing comes back, it is not saved. Say so, and do not guess.
+- If what comes back does not fit the question (a different name, title or thing), or lacks something the answer needs, say first that it cannot be answered as asked, and why; then say what is saved. Do not answer from something close, and do not fill the gap with an estimate.
 
 ## remember: save a memory
 Use it before you reply, whenever the user gives a fact, a preference, a decision or a correction, or you give them something specific they may come back to: a recommendation, a name, a number, a list, steps or code.

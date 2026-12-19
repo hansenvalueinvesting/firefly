@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { initMemory, memoryRoot, writeMemory } from "./memory.js";
-import { SemanticIndex, chunksOf, findByLayers, keywordSearch, stem, withDates, type Embedder } from "./search.js";
+import { SemanticIndex, chunksOf, findByLayers, keywordSearch, missingPhrases, stem, withDates, type Embedder } from "./search.js";
 import { startServer } from "./server.js";
 
 /**
@@ -100,6 +100,18 @@ describe("search by words", () => {
     // A code matches only itself, and one no memory has is not named as unknown.
     expect(keywordSearch(root, "CW-40").hits.map((h) => h.path)).not.toContain("peripheral/notes.md");
     expect(keywordSearch(root, "CW-999 sensor").unknown).toEqual(["999"]);
+  });
+});
+
+describe("names no memory holds", () => {
+  it("reports a name whose words are saved but never together", () => {
+    writeMemory(root, "peripheral/job.md", "# Job\nStarted as Senior Software Engineer in May, leading 4 engineers.\n", "Job");
+    expect(missingPhrases(root, "engineers I lead as Software Engineer Manager")).toEqual(["Software Engineer Manager"]);
+    expect(missingPhrases(root, "team as Senior Software Engineers")).toEqual([]);
+    expect(missingPhrases(root, 'the "Mac mini" memory')).toEqual([]);
+    expect(missingPhrases(root, 'the "Mac studio" memory')).toEqual(["Mac studio"]);
+    expect(missingPhrases(root, "how many engineers do I lead")).toEqual([]);
+    expect(missingPhrases(root, "Emma. Hansen")).toEqual([]);
   });
 });
 
