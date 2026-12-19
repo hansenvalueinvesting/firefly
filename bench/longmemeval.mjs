@@ -76,7 +76,8 @@ if (!fs.existsSync(subsetFile)) {
   log(`picked ${ids.length} questions into ${path.relative(repo, subsetFile)}`);
 }
 let ids = JSON.parse(fs.readFileSync(subsetFile, "utf8"));
-if (opt.questions) ids = ids.filter((id) => opt.questions.split(",").includes(id));
+// --questions names the questions to run, from the subset or from the rest of the 500.
+if (opt.questions) ids = opt.questions.split(",");
 const wanted = new Set(ids);
 const questions = JSON.parse(fs.readFileSync(dataFile, "utf8")).filter((q) => wanted.has(q.question_id));
 questions.sort((a, b) => ids.indexOf(a.question_id) - ids.indexOf(b.question_id));
