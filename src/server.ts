@@ -55,6 +55,7 @@ import {
   emptyTrash,
 } from "./memory.js";
 import { ReviewClock } from "./review.js";
+import { NO_TAILSCALE, closeLink, findTailscale, forgetSecret, makeSecret, mountOf, openLink, readSecret, saveSecret, tailnetName, type RemoteInfo, type Tailscale } from "./remote.js";
 import { Dream, type Action } from "./dream.js";
 import { findToForget, unitsOf, without } from "./forget.js";
 import { Dates, dayOf } from "./dates.js";
@@ -629,6 +630,8 @@ function takeBack(rewind: Rewind, watcher: MemoryWatcher, steps: unknown) {
 /** One firefly: a memory, with its own log, trash, past versions, review count and sessions. */
 interface Space {
   name: string;
+  /** Its own folder, which holds the memory and everything kept about it. */
+  home: string;
   root: string;
   trash: string;
   rewind: Rewind;
@@ -681,6 +684,8 @@ export async function startServer(opts: {
    * the built-in model, kept in <home>/models; tests can pass their own.
    */
   semantic?: boolean | (() => Promise<Embedder>);
+  /** How to find Tailscale's command, for remote access. Tests pass their own. */
+  tailscale?: () => Promise<Tailscale | null>;
 }): Promise<RunningServer> {
   const graceMs = opts.disconnectGraceMs ?? 30_000;
   const port = opts.port ?? DEFAULT_PORT;
@@ -694,6 +699,8 @@ export async function startServer(opts: {
         ? opts.semantic
         : undefined;
   const listeners = new Set<(event: FireflyEvent, space: Space) => void>();
+  /** The fireflies with remote access on, by the secret their link ends in. */
+  const remoteSecrets = new Map<string, Space>();
   const openSpace = async (name: string): Promise<Space> => {
     const home = fireflyHome(opts.home, name);
     // firefly owns its folder: create the starter memory if this is the first run.
@@ -712,6 +719,7 @@ export async function startServer(opts: {
     const rewind = new Rewind(rewindDir(home), root, trashDir(home));
     const space: Space = {
       name,
+      home,
       root,
       dates,
       connections,
@@ -741,6 +749,9 @@ export async function startServer(opts: {
       for (const listener of listeners) listener(event, space);
     });
     spaces.set(name, space);
+    // A firefly whose remote access is on keeps answering at its link.
+    const secret = readSecret(home);
+    if (secret) remoteSecrets.set(secret, space);
     return space;
   };
   for (const name of listFireflies(opts.home)) await openSpace(name);
@@ -833,10 +844,12 @@ export async function startServer(opts: {
   // Every firefly answers at /mcp/<its name>. The default one, named "firefly",
   // also answers at plain /mcp, where it was before there could be several.
   const MCP_PATHS = ["/mcp", "/mcp/:firefly"];
-  app.post(MCP_PATHS, async (req: Request, res: Response) => {
+  // `only` is set for a request that came by a firefly's remote link: it reaches that firefly and no other.
+  const mcpPost = async (req: Request, res: Response, pick: () => Space | undefined, only?: Space) => {
     try {
       const sessionId = req.headers["mcp-session-id"];
-      const existing = typeof sessionId === "string" ? transports.get(sessionId) : undefined;
+      const found = typeof sessionId === "string" ? transports.get(sessionId) : undefined;
+      const existing = found && (!only || owner.get(sessionId as string) === only) ? found : undefined;
       if (existing) {
         stillHere(sessionId as string);
         await existing.handleRequest(req, res, req.body);
@@ -851,10 +864,9 @@ export async function startServer(opts: {
         rpcError(res, 400, "No session. Send an initialize request first.");
         return;
       }
-      const asked = req.params.firefly;
-      const space = asked === undefined ? main : spaces.get(String(asked));
+      const space = pick();
       if (!space) {
-        rpcError(res, 404, `There is no firefly named "${String(asked)}" here.`);
+        rpcError(res, 404, `There is no firefly named "${String(req.params.firefly)}" here.`);
         return;
       }
       const transport = new StreamableHTTPServerTransport({
@@ -889,12 +901,16 @@ export async function startServer(opts: {
       console.error("firefly MCP error:", err);
       if (!res.headersSent) rpcError(res, 500, "Internal error.");
     }
-  });
+  };
+  app.post(MCP_PATHS, (req: Request, res: Response) =>
+    mcpPost(req, res, () => (req.params.firefly === undefined ? main : spaces.get(String(req.params.firefly)))),
+  );
 
   // GET opens the server-to-agent stream; DELETE ends the session.
-  const bySession = async (req: Request, res: Response) => {
+  const bySession = async (req: Request, res: Response, only?: Space) => {
     const sessionId = req.headers["mcp-session-id"];
-    const transport = typeof sessionId === "string" ? transports.get(sessionId) : undefined;
+    const found = typeof sessionId === "string" ? transports.get(sessionId) : undefined;
+    const transport = found && (!only || owner.get(sessionId as string) === only) ? found : undefined;
     if (!transport) {
       rpcError(res, typeof sessionId === "string" ? 404 : 400, "Session not found.");
       return;
@@ -907,8 +923,92 @@ export async function startServer(opts: {
     }
     await transport.handleRequest(req, res);
   };
-  app.get(MCP_PATHS, bySession);
-  app.delete(MCP_PATHS, bySession);
+  app.get(MCP_PATHS, (req: Request, res: Response) => bySession(req, res));
+  app.delete(MCP_PATHS, (req: Request, res: Response) => bySession(req, res));
+
+  // Remote memory access. A firefly's link is made by Tailscale and ends in a
+  // secret. Requests that come by it arrive at a door of their own: a second
+  // listener on this computer that knows only the secrets, so the map and the
+  // other fireflies cannot be reached through a link.
+  const door = express();
+  door.use(express.json({ limit: "8mb" }));
+  door.use((req: Request, res: Response) => {
+    const space = remoteSecrets.get(req.path.split("/").filter(Boolean).pop() ?? "");
+    if (!space) {
+      res.status(404).end();
+      return;
+    }
+    if (req.method === "POST") void mcpPost(req, res, () => space, space);
+    else if (req.method === "GET" || req.method === "DELETE") void bySession(req, res, space).catch(() => res.headersSent || res.status(500).end());
+    else res.status(405).end();
+  });
+  let doorOpen: Promise<HttpServer> | undefined;
+  const doorPort = async (): Promise<number> => {
+    doorOpen ??= new Promise<HttpServer>((resolve, reject) => {
+      const listening = door.listen(0, HOST, (err?: Error) => (err ? reject(err) : resolve(listening)));
+      listening.once("error", reject);
+    });
+    const address = (await doorOpen).address();
+    return typeof address === "object" && address ? address.port : 0;
+  };
+  let tailscaleFound: Tailscale | null = null;
+  const tailscale = async () => (tailscaleFound ??= await (opts.tailscale ?? findTailscale)());
+  /** Why a firefly's link is not up, for those where making it failed. */
+  const linkProblems = new Map<Space, { problem: string; fix?: string }>();
+
+  const remoteInfo = async (space: Space): Promise<RemoteInfo> => {
+    const secret = readSecret(space.home);
+    if (!secret) return { on: false };
+    const run = await tailscale();
+    if (!run) return { on: true, problem: NO_TAILSCALE };
+    const at = await tailnetName(run);
+    if ("problem" in at) return { on: true, problem: at.problem };
+    const problem = linkProblems.get(space);
+    return problem ? { on: true, ...problem } : { on: true, url: `https://${at.name}${mountOf(secret)}` };
+  };
+  /** Make or remake a firefly's link. With no secret yet, it is kept only once the link is up. */
+  const linkUp = async (space: Space): Promise<RemoteInfo> => {
+    const run = await tailscale();
+    if (!run) return { on: false, problem: NO_TAILSCALE };
+    const at = await tailnetName(run);
+    if ("problem" in at) return { on: false, problem: at.problem };
+    const kept = readSecret(space.home);
+    const secret = kept ?? makeSecret();
+    const failed = await openLink(run, secret, await doorPort());
+    if (failed) {
+      if (kept) linkProblems.set(space, failed);
+      return { on: Boolean(kept), ...failed };
+    }
+    linkProblems.delete(space);
+    if (!kept) saveSecret(space.home, secret);
+    remoteSecrets.set(secret, space);
+    return { on: true, url: `https://${at.name}${mountOf(secret)}` };
+  };
+  const linkDown = async (space: Space): Promise<RemoteInfo> => {
+    const secret = readSecret(space.home);
+    if (secret) {
+      remoteSecrets.delete(secret);
+      forgetSecret(space.home);
+      linkProblems.delete(space);
+      const run = await tailscale();
+      if (run) await closeLink(run, secret);
+    }
+    return { on: false };
+  };
+  // The door's port is new each time firefly starts, so links kept from before are pointed at it again.
+  // Tailscale may not be up yet when the computer has just started: try again until it is.
+  let relinking: ReturnType<typeof setTimeout> | undefined;
+  const relink = async () => {
+    let waiting = false;
+    for (const space of new Set(remoteSecrets.values())) {
+      const info = await linkUp(space).catch((): RemoteInfo => ({ on: true, problem: "Tailscale did not answer." }));
+      if (info.problem) waiting = true;
+    }
+    if (waiting && !shuttingDown) {
+      relinking = setTimeout(() => void relink(), 60_000);
+      relinking.unref();
+    }
+  };
 
   const mcpUrlOf = (space: Space) => `${url}/mcp/${space.name}`;
   const describe = (space: Space): FireflySummary => ({
@@ -939,6 +1039,8 @@ export async function startServer(opts: {
   /** Stop serving a firefly and let its agents go, before its folder moves. */
   const release = async (space: Space) => {
     spaces.delete(space.name);
+    for (const [secret, held] of remoteSecrets) if (held === space) remoteSecrets.delete(secret);
+    linkProblems.delete(space);
     await space.semantic?.close();
     await space.watcher.stop();
     const theirs = [...owner].filter(([, s]) => s === space).map(([id]) => id);
@@ -960,6 +1062,8 @@ export async function startServer(opts: {
       if (name === MAIN) throw new FireflyNameError(DEFAULT_STAYS);
       const space = spaces.get(name);
       if (!space) throw new FireflyNameError(`There is no firefly named "${name}" here.`, 404);
+      // A deleted firefly has no link: one brought back from the trash starts with remote access off.
+      await linkDown(space).catch(() => undefined);
       await release(space);
       const trashedTo = trashFirefly(opts.home, name);
       changed("deleted", name, by);
@@ -1272,6 +1376,24 @@ export async function startServer(opts: {
     res.json(connectInfo(mcpUrlOf(spaceOf(res))));
   });
 
+  // Remote memory access for this firefly: whether it is on, and turning it on or off.
+  app.get("/api/remote", async (_req, res) => {
+    res.json(await remoteInfo(spaceOf(res)));
+  });
+  app.post("/api/remote", async (req, res) => {
+    const on = (req.body as { on?: unknown } | undefined)?.on;
+    if (typeof on !== "boolean") {
+      res.status(400).json({ error: "Say whether remote access is on: { \"on\": true } or { \"on\": false }." });
+      return;
+    }
+    const space = spaceOf(res);
+    try {
+      res.json(await inTurn(() => (on ? linkUp(space) : linkDown(space))));
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   // The map: the built UI if it is there, otherwise a plain status page.
   let url = "";
   const uiDir = path.join(packageRoot(), "ui", "dist");
@@ -1313,6 +1435,7 @@ export async function startServer(opts: {
 
   const address = http.address();
   url = `http://localhost:${typeof address === "object" && address ? address.port : port}`;
+  if (remoteSecrets.size > 0) void relink();
 
   return {
     url,
@@ -1337,6 +1460,12 @@ export async function startServer(opts: {
       await stats.stop();
       for (const timer of goodbyes.values()) clearTimeout(timer);
       goodbyes.clear();
+      if (relinking) clearTimeout(relinking);
+      const doorServer = await doorOpen?.catch(() => undefined);
+      if (doorServer) {
+        doorServer.close();
+        doorServer.closeAllConnections();
+      }
       await Promise.all([...spaces.values()].map(async (space) => {
         await space.semantic?.close();
         await space.watcher.stop();

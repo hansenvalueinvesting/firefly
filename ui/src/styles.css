@@ -923,6 +923,65 @@ button.log-row:hover .log-more {
   margin-top: 2px;
 }
 
+/* Remote memory access: a switch with its state beside it. */
+.remote-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.remote-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.remote-track {
+  position: relative;
+  width: 30px;
+  height: 17px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #14141b;
+  transition: background 0.15s;
+}
+
+.remote-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s, background 0.15s;
+}
+
+.remote-switch input:checked + .remote-track {
+  background: rgba(255, 179, 71, 0.25);
+}
+
+.remote-switch input:checked + .remote-track::after {
+  transform: translateX(13px);
+  background: var(--amber);
+}
+
+.remote-switch input:focus-visible + .remote-track {
+  outline: 1px solid rgba(255, 179, 71, 0.6);
+}
+
+.remote-switch input:disabled + .remote-track {
+  opacity: 0.5;
+}
+
+.connect a {
+  color: var(--amber);
+  overflow-wrap: anywhere;
+}
+
 .session-list {
   margin: 0;
   padding: 0;

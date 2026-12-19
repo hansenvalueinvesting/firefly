@@ -177,7 +177,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.21</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.22</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -279,6 +279,16 @@ npx firefly</code><button type="button">Copy</button></div>
 
       <h3>Give an agent its own memory</h3>
       <p>Add another firefly and connect that agent to its address instead. See <a href="#fireflies">Several fireflies</a>.</p>
+
+      <h3 id="remote">Connect an agent that is not on this computer</h3>
+      <p>Agents on another computer, and agents that run in the cloud, cannot reach <code>localhost</code>. To let them use a firefly, open the Connected or Disconnected button on that firefly's map and turn on <strong>Remote memory access</strong>. firefly makes a link for that one firefly and shows it with a Copy button. Add the link to the agent as its MCP address, the same way as the local one.</p>
+      <ul>
+        <li><strong>It needs Tailscale.</strong> The link is made by <a href="https://tailscale.com">Tailscale</a>, which has to be installed and signed in on the computer that runs firefly, with Funnel turned on for your Tailscale account. If something is missing, the map says what.</li>
+        <li><strong>The link is the key.</strong> There is no login: anyone who has the link can read and change that firefly's memory, so give it only to your own agents.</li>
+        <li><strong>Only that firefly is reachable.</strong> The map and your other fireflies cannot be reached through the link.</li>
+        <li><strong>Turning it off removes the link.</strong> Turning it on again makes a new one, so do that if a link got out.</li>
+      </ul>
+      <p>Agents on the same computer keep using the local address. firefly still has to be running for a link to work.</p>
 
       <h3>Move an agent's old memory in</h3>
       <p>If your agent already remembers things somewhere else, ask it to move them: “Move everything you remember about me and my work into firefly, one topic per memory, and tell me what you moved.” Then turn off the agent's old memory, so it remembers from one place.</p>
@@ -423,7 +433,7 @@ npx firefly</code><button type="button">Copy</button></div>
       <h2>Privacy</h2>
       <ul>
         <li>Memory stays on your computer, as plain markdown files in <code>~/.firefly</code>. There are no accounts and no API keys.</li>
-        <li>firefly answers only on your own computer, at <code>localhost</code>.</li>
+        <li>firefly answers only on your own computer, at <code>localhost</code>, unless you turn on <a href="#remote">remote memory access</a> for a firefly.</li>
         <li>The one thing firefly sends out is a count of how many memories were read, which is added to the worldwide counter on the home page. Nothing about what the memories say is sent: no content, names or paths.</li>
         <li>When it is installed, or the first time it starts, firefly downloads its search model, <a href="https://huggingface.co/hansenvalueinvesting/firefly-lumen">firefly lumen</a> (about 23 MB), from Hugging Face. That is a download only. The model then runs on your computer, and memory never leaves it.</li>
       </ul>

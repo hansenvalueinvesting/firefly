@@ -47,6 +47,90 @@ const BrokenChain = () => (
   </svg>
 );
 
+interface RemoteInfo {
+  on: boolean;
+  url?: string;
+  problem?: string;
+  fix?: string;
+}
+
+/** Remote memory access: a switch, and the link Tailscale makes for this firefly when it is on. */
+function Remote() {
+  const [info, setInfo] = useState<RemoteInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetch(api("/api/remote"))
+      .then((res) => res.json())
+      .then((data) => setInfo(data as RemoteInfo))
+      .catch(() => setInfo(null));
+  }, []);
+
+  const turn = async (on: boolean) => {
+    setBusy(true);
+    try {
+      const res = await fetch(api("/api/remote"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ on }),
+      });
+      const data = (await res.json()) as RemoteInfo & { error?: string };
+      setInfo(data.error ? { on: info?.on ?? false, problem: data.error } : data);
+    } catch {
+      setInfo({ on: info?.on ?? false, problem: "firefly did not answer." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const on = info?.on ?? false;
+  return (
+    <>
+      <h3>Remote memory access</h3>
+      <label className="remote-switch">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={on}
+          disabled={busy || !info}
+          onChange={(e) => void turn(e.target.checked)}
+        />
+        <span className="remote-track" aria-hidden="true" />
+        <span>{busy ? (on ? "Turning off…" : "Making the link…") : on ? "On" : "Off"}</span>
+      </label>
+      {info?.url && (
+        <>
+          <p className="small">Agents on other computers and in the cloud connect to this firefly at this address:</p>
+          <Copyable label="remote address" text={info.url} />
+          <p className="small">
+            Anyone who has this address can read and change this firefly's memory, so share it only with your
+            own agents. Turning remote access off and on again makes a new address.
+          </p>
+        </>
+      )}
+      {info?.problem && (
+        <p className="small firefly-error">
+          {info.problem}
+          {info.fix && (
+            <>
+              {" "}
+              <a href={info.fix} target="_blank" rel="noreferrer">
+                {info.fix}
+              </a>
+            </>
+          )}
+        </p>
+      )}
+      {!info?.url && !info?.problem && (
+        <p className="small">
+          Lets agents outside this computer use this firefly, through a link made by Tailscale. Tailscale has
+          to be installed on this computer.
+        </p>
+      )}
+    </>
+  );
+}
+
 interface Props {
   /** Sessions whose agent is connected right now. */
   connected: SessionSummary[];
@@ -96,6 +180,8 @@ export function Connect({ connected, shown }: Props) {
         firefly tells the agent how to use it when it connects, and to use nothing else for memory. firefly
         has to be running for the agent to reach its memory.
       </p>
+
+      <Remote />
 
       <h3>Connected sessions{connected.length > 0 ? ` (${connected.length})` : ""}</h3>
       {connected.length === 0 ? (
