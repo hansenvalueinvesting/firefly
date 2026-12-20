@@ -66,6 +66,8 @@
   .toc p { margin: 0 0 0.7rem; font-size: 0.75rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
   .toc ol { margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--line); }
   .toc a { display: block; padding: 0.3rem 0 0.3rem 0.95rem; margin-left: -1px; border-left: 1px solid transparent; color: var(--muted); text-decoration: none; }
+  .toc ol ol { margin-left: 0.95rem; border-left: 0; font-size: 0.88rem; }
+  .toc ol ol a { padding: 0.2rem 0 0.2rem 0.95rem; }
   .toc a:hover { color: var(--text); }
   .toc a.on { color: var(--amber); border-left-color: var(--amber); }
 
@@ -199,19 +201,24 @@
   <nav class="toc" aria-label="On this page">
     <p>On this page</p>
     <ol>
-      <li><a href="#what">What firefly is</a></li>
-      <li><a href="#install">Install</a></li>
-      <li><a href="#connect">Connect an agent</a></li>
-      <li><a href="#use">Use it</a></li>
-      <li><a href="#how">How it works</a></li>
+      <li><a href="#what">Introduction to firefly</a></li>
+      <li><a href="#install">Install firefly</a></li>
+      <li><a href="#connect">Connecting agents</a></li>
+      <li><a href="#how">How it works</a>
+        <ol>
+          <li><a href="#remember">Remember</a></li>
+          <li><a href="#recall">Recall</a></li>
+          <li><a href="#forget">Forget</a></li>
+          <li><a href="#dream">Dream</a></li>
+        </ol>
+      </li>
+      <li><a href="#map">Navigating the UI</a></li>
+      <li><a href="#fireflies">Running several fireflies</a></li>
+      <li><a href="#undo">Undo and rewind</a></li>
+      <li><a href="#commands">Command list</a></li>
       <li><a href="#lumen">firefly lumen</a></li>
-      <li><a href="#map">The map</a></li>
-      <li><a href="#fireflies">Several fireflies</a></li>
-      <li><a href="#undo">Undo and recover</a></li>
-      <li><a href="#commands">Commands</a></li>
       <li><a href="#privacy">Privacy</a></li>
-      <li><a href="#upgrade">Updating from an older version</a></li>
-      <li><a href="#help">If something is wrong</a></li>
+      <li><a href="#help">Bugs and common issues</a></li>
     </ol>
   </nav>
 
@@ -220,7 +227,7 @@
     <p class="intro">Everything you need to install firefly, connect your agents and use it.</p>
 
     <section id="what">
-      <h2>What firefly is</h2>
+      <h2>Introduction to firefly</h2>
       <p>firefly is a persistent memory infrastructure for AI agents.</p>
       <p><strong>A firefly is an independent memory carrier.</strong> It holds a memory system, and serves it to whichever agents connect to it. It belongs to no agent and no session: it is there before an agent connects and after the agent leaves.</p>
       <ul>
@@ -228,11 +235,11 @@
         <li><strong>One firefly can serve one agent.</strong> Connect a single agent to a firefly of its own and the firefly carries that agent's memory from session to session.</li>
       </ul>
       <p>A firefly's memory is a folder of plain markdown files on your computer. Agents reach it over MCP. For each task an agent reads only the few memories that task needs, however much has been saved. A live map in your browser shows every memory and what each agent is reading and changing.</p>
-      <p>Every install starts with one firefly, named <code>firefly</code>. You can add more: see <a href="#fireflies">Several fireflies</a>.</p>
+      <p>Every install starts with one firefly, named <code>firefly</code>. You can add more: see <a href="#fireflies">Running several fireflies</a>.</p>
     </section>
 
     <section id="install">
-      <h2>Install</h2>
+      <h2>Install firefly</h2>
       <p>You need <a href="https://nodejs.org">Node.js</a> 20 or newer.</p>
       <ol class="steps">
         <li><div>
@@ -253,10 +260,18 @@
       <p><code>npm i firefly-memory</code>, without <code>-g</code>, installs firefly into the folder you run it in. There is then no <code>firefly</code> command: in that folder, start it with <code>npx firefly</code>, use <code>npx firefly</code> in place of <code>firefly</code> in the commands below, and update with <code>npm update firefly-memory</code>.</p>
       <div class="cmd"><code>npm i firefly-memory
 npx firefly</code><button type="button">Copy</button></div>
+      <h3 id="upgrade">Updating from an older version</h3>
+      <p>Update and restart as usual; your memories are kept. Then start a new session in each agent, so it connects again.</p>
+      <ul>
+        <li id="upgrade-0-5"><strong>From before 0.5.0:</strong> nothing else to do.</li>
+        <li id="upgrade-0-4"><strong>From before 0.4.0:</strong> the <code>INDEX.md</code> file in each folder becomes that folder's own memory, named after the folder, with every line kept.</li>
+        <li><strong>From before 0.3.0:</strong> the <code>INDEX.md</code> at the top of the memory is retired and moved to <code>trash/</code>. Your <code>CORE.md</code> is kept as it is.</li>
+      </ul>
+      <p>If you wrote your own program that calls firefly directly, check the <a href="changelog.html">change log</a> for what changed in each version.</p>
     </section>
 
     <section id="connect">
-      <h2>Connect an agent</h2>
+      <h2>Connecting agents</h2>
       <p>firefly works with any agent that speaks MCP. Add it to the agent as an MCP server of type HTTP at this address, then start a new session in the agent.</p>
       <div class="cmd"><code>http://localhost:7077/mcp/firefly</code><button type="button">Copy</button></div>
       <p>Many agents take a config block instead of an address:</p>
@@ -278,7 +293,7 @@ npx firefly</code><button type="button">Copy</button></div>
       <p>Connect each agent to the same address. They are then served by the same firefly: what one saves, the others can find.</p>
 
       <h3>Give an agent its own memory</h3>
-      <p>Add another firefly and connect that agent to its address instead. See <a href="#fireflies">Several fireflies</a>.</p>
+      <p>Add another firefly and connect that agent to its address instead. See <a href="#fireflies">Running several fireflies</a>.</p>
 
       <h3 id="remote">Connect an agent that is not on this computer</h3>
       <p>Agents on another computer, and agents that run in the cloud, cannot reach <code>localhost</code>. To let them use a firefly, open the Connected or Disconnected button on that firefly's map and turn on <strong>Remote memory access</strong>. firefly makes a link for that one firefly and shows it with a Copy button. Add the link to the agent as its MCP address, the same way as the local one.</p>
@@ -294,24 +309,47 @@ npx firefly</code><button type="button">Copy</button></div>
       <p>If your agent already remembers things somewhere else, ask it to move them: “Move everything you remember about me and my work into firefly, one topic per memory, and tell me what you moved.” Then turn off the agent's old memory, so it remembers from one place.</p>
     </section>
 
-    <section id="use">
-      <h2>Use it</h2>
-      <p>Talk to your agent as usual. You never call firefly's tools yourself. The agent has four: <code>enlighten</code> finds a memory, <code>remember</code> saves one, <code>forget</code> takes something out, and <code>dream</code> tidies up.</p>
+    <section id="how">
+      <h2>How it works</h2>
+      <p>When an agent starts a session it connects to firefly, and firefly tells it how to use its memory. From then on you talk to your agent as usual. You never call firefly yourself: the agent does, in four ways.</p>
       <div class="scroll"><table class="wide">
         <thead><tr><th>You say</th><th>The agent does</th></tr></thead>
         <tbody>
-          <tr><td>“Remember that we deploy every Friday”</td><td>Saves a new memory, or changes the one it already has on the topic</td></tr>
-          <tr><td>“What do you know about our deploys?”</td><td>Looks it up and reads the memory that fits</td></tr>
-          <tr><td>“Forget the old deploy schedule”</td><td>Takes it out of the memory, or deletes the whole memory, which goes to the trash</td></tr>
-          <tr><td>“Dream”</td><td>Reads the whole memory one folder at a time and tidies it: shortens, splits and groups</td></tr>
+          <tr><td>“Remember that we deploy every Friday”</td><td><a href="#remember">Remembers</a>: saves a new memory, or changes the one it already has on the topic</td></tr>
+          <tr><td>“What do you know about our deploys?”</td><td><a href="#recall">Recalls</a>: looks it up and reads the memory that fits</td></tr>
+          <tr><td>“Forget the old deploy schedule”</td><td><a href="#forget">Forgets</a>: takes it out of the memory</td></tr>
+          <tr><td>“Dream”</td><td><a href="#dream">Dreams</a>: reads the whole memory and tidies it</td></tr>
         </tbody>
       </table></div>
-      <p>The agent also saves without being told to: when you state a fact about yourself or your work, say how it should work, make a decision, or correct it.</p>
-    </section>
 
-    <section id="how">
-      <h2>How it works</h2>
-      <p>When an agent starts a session it connects to firefly, and firefly tells it how to use its memory. From then on the agent looks things up when a task needs them and saves what you tell it. firefly finds the memory that fits what the agent asks for, by its words and by its meaning, so the agent reads only what the task needs, however much has been saved.</p>
+      <h3 id="remember">Remember</h3>
+      <p>Remembering saves something to memory. Ask for it in plain words, such as “remember that we deploy every Friday”.</p>
+      <ul>
+        <li><strong>The agent also saves without being told to:</strong> when you state a fact about yourself or your work, say how it should work, make a decision, or correct it.</li>
+        <li><strong>One topic per memory.</strong> If there is already a memory on the topic, the new fact is added to it. If not, firefly makes a new memory and puts it in the folder where it belongs.</li>
+        <li><strong>What every session needs goes to core.</strong> Tell the agent something it should always know, such as who you are or how it should work, and it saves that to <a href="#core">core</a>.</li>
+      </ul>
+
+      <h3 id="recall">Recall</h3>
+      <p>Recalling finds a memory and reads it. The agent does this on its own whenever a task needs something saved earlier, and when you ask, such as “what do you know about our deploys?”.</p>
+      <ul>
+        <li><strong>It finds by words and by meaning.</strong> The agent names what it is looking for, or asks a question, and firefly returns the memory that fits, even when the words differ. That part is done by <a href="#lumen">firefly lumen</a>.</li>
+        <li><strong>It reads only what the task needs,</strong> however much has been saved.</li>
+        <li><strong>You can watch it.</strong> On the map, the path to the memory glows amber for a few seconds.</li>
+      </ul>
+
+      <h3 id="forget">Forget</h3>
+      <p>Forgetting takes something out of memory. Say what should go, such as “forget the old deploy schedule”.</p>
+      <ul>
+        <li><strong>Part of a memory or all of it.</strong> The agent takes the fact out of the memory that holds it. When nothing else is left, the whole memory is deleted and goes to the trash.</li>
+        <li><strong>Corrections work the same way.</strong> Tell the agent what changed and it takes out the old fact and saves the new one.</li>
+        <li><strong>It can be taken back.</strong> See <a href="#undo">Undo and rewind</a>.</li>
+      </ul>
+
+      <h3 id="dream">Dream</h3>
+      <p>Dreaming tidies the memory. Tell your agent to dream and it reads the whole memory one folder at a time, shortens memories that run long, splits those about more than one thing, and groups memories that belong together into folders. Links keep working when something moves. A dream is one change in Rewind, so you can take all of it back.</p>
+      <p>The agent does not dream on its own, so it is worth asking regularly. A good habit is to say “dream” at the end of a day's work, or whenever a lot has been saved. A memory that is tidied often stays quick to search and easy to read on the map.</p>
+
       <h3>Where memory is kept</h3>
       <p>A firefly's memory has two parts: core, and a folder named <code>peripheral</code> that holds everything else.</p>
       <pre class="tree" aria-label="The firefly folder">~/.firefly/
@@ -336,19 +374,11 @@ npx firefly</code><button type="button">Copy</button></div>
       <h3 id="core">Core</h3>
       <p>Core holds what the agent should know in every session: who you are, how it should work, and facts needed almost every time. The agent adds to it when you tell it something of that kind. You can read and edit it on the map by opening <code>CORE</code>.</p>
       <p>Core is used in full in every session, so it is best kept short. Detail belongs in <code>peripheral</code>.</p>
-      <h3>Staying tidy</h3>
-      <p>Memory is tidied when you ask for it. Tell your agent to dream: it reads the whole memory one folder at a time, shortens memories that run long, splits those about more than one thing, and groups memories that belong together into folders. Links keep working when something moves. A dream is one change in Rewind, so you can take all of it back.</p>
-    </section>
-
-    <section id="lumen">
-      <h2>firefly lumen</h2>
-      <p>firefly lumen is firefly's own search model. It reads what an agent asks for and finds the memories that mean the same thing, even when the words differ. It is small (about 23 MB), runs on your computer, and is downloaded when firefly is installed.</p>
-      <p><a href="https://huggingface.co/hansenvalueinvesting/firefly-lumen">firefly lumen on Hugging Face</a></p>
     </section>
 
     <section id="map">
-      <h2>The map</h2>
-      <p>The map is the page firefly opens at <code>http://localhost:7077</code>. It shows the memory live, and you can do everything there that the agent can.</p>
+      <h2>Navigating the UI</h2>
+      <p>firefly's UI is the map: the page firefly opens at <code>http://localhost:7077</code>. It shows the memory live, and you can do everything there that the agent can.</p>
       <figure>
         <img src="screenshots/map.png" width="2880" height="1800" loading="lazy" alt="The firefly map in a browser. Memories appear as dots joined by lines. A trail of amber dots shows the path the agent took, with the activity log beside it.">
       </figure>
@@ -380,7 +410,7 @@ npx firefly</code><button type="button">Copy</button></div>
     </section>
 
     <section id="fireflies">
-      <h2>Several fireflies</h2>
+      <h2>Running several fireflies</h2>
       <p>One install can hold several fireflies. Each is an independent memory carrier: its own core, its own <code>peripheral</code>, its own address. Agents connected to the same firefly share its memory; agents on different fireflies share nothing.</p>
       <p>How you divide them is up to you. One firefly can serve every agent you use. Or an agent can have a firefly to itself, which then carries that agent's memory across its sessions.</p>
       <p>The one every install starts with is named <code>firefly</code>. It cannot be renamed or deleted.</p>
@@ -390,7 +420,7 @@ npx firefly</code><button type="button">Copy</button></div>
       <p>You can add, rename and delete fireflies in two ways:</p>
       <ul>
         <li><strong>On the map,</strong> with the button at the top right.</li>
-        <li><strong>With a command.</strong> See <a href="#commands">Commands</a>.</li>
+        <li><strong>With a command.</strong> See <a href="#commands">Command list</a>.</li>
       </ul>
       <p>Agents cannot add, rename or delete fireflies.</p>
       <p>A firefly's address follows its name:</p>
@@ -399,7 +429,7 @@ npx firefly</code><button type="button">Copy</button></div>
     </section>
 
     <section id="undo">
-      <h2>Undo and recover</h2>
+      <h2>Undo and rewind</h2>
       <h3>Rewind</h3>
       <p>Rewind is the quick undo for recent mistakes. Every change made through firefly, by an agent or by you on the map, is kept in <code>rewind/</code> with each file as it was before. The last 5 changes are kept. The Rewind button at the top right of the map lists them; rewinding to one takes back it and every change after it.</p>
       <h3>Trash</h3>
@@ -407,7 +437,7 @@ npx firefly</code><button type="button">Copy</button></div>
     </section>
 
     <section id="commands">
-      <h2>Commands</h2>
+      <h2>Command list</h2>
       <p>For firefly installed with <code>-g</code>. Installed in one folder only, run them in that folder with <code>npx firefly</code> in place of <code>firefly</code>, such as <code>npx firefly list</code>, and update with <code>npm update firefly-memory</code>. firefly's own messages always show the commands for how it was installed.</p>
       <div class="scroll"><table class="wide">
         <thead><tr><th>Command</th><th>What it does</th></tr></thead>
@@ -429,6 +459,12 @@ npx firefly</code><button type="button">Copy</button></div>
       </table></div>
     </section>
 
+    <section id="lumen">
+      <h2>firefly lumen</h2>
+      <p>firefly lumen is firefly's own search model. It reads what an agent asks for and finds the memories that mean the same thing, even when the words differ. It is small (about 23 MB), runs on your computer, and is downloaded when firefly is installed.</p>
+      <p><a href="https://huggingface.co/hansenvalueinvesting/firefly-lumen">firefly lumen on Hugging Face</a></p>
+    </section>
+
     <section id="privacy">
       <h2>Privacy</h2>
       <ul>
@@ -439,19 +475,8 @@ npx firefly</code><button type="button">Copy</button></div>
       </ul>
     </section>
 
-    <section id="upgrade">
-      <h2>Updating from an older version</h2>
-      <p>Update and restart as usual; your memories are kept. Then start a new session in each agent, so it connects again.</p>
-      <ul>
-        <li id="upgrade-0-5"><strong>From before 0.5.0:</strong> nothing else to do.</li>
-        <li id="upgrade-0-4"><strong>From before 0.4.0:</strong> the <code>INDEX.md</code> file in each folder becomes that folder's own memory, named after the folder, with every line kept.</li>
-        <li><strong>From before 0.3.0:</strong> the <code>INDEX.md</code> at the top of the memory is retired and moved to <code>trash/</code>. Your <code>CORE.md</code> is kept as it is.</li>
-      </ul>
-      <p>If you wrote your own program that calls firefly directly, check the <a href="changelog.html">change log</a> for what changed in each version.</p>
-    </section>
-
     <section id="help">
-      <h2>If something is wrong</h2>
+      <h2>Bugs and common issues</h2>
       <div class="scroll"><table class="wide">
         <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
         <tbody>
@@ -461,7 +486,7 @@ npx firefly</code><button type="button">Copy</button></div>
           <tr><td>The agent stopped working after a rename or a new port</td><td>The address changed. Give the agent the new address and start a new session</td></tr>
         </tbody>
       </table></div>
-      <p>For anything else, <a href="https://github.com/hansenvalueinvesting/firefly/issues">open an issue on GitHub</a>. What changed in each version is in the <a href="changelog.html">change log</a>.</p>
+      <p>If you find a bug, or your problem is not listed here, <a href="https://github.com/hansenvalueinvesting/firefly/issues">open an issue on GitHub</a>. What changed in each version is in the <a href="changelog.html">change log</a>.</p>
     </section>
   </article>
 </div>
