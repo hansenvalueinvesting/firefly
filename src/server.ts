@@ -79,6 +79,26 @@ export function coreBlock(): string {
   return skill.replace(/^---\n[\s\S]*?\n---\n+/, "").trim();
 }
 
+/**
+ * firefly's logo, for clients that show one beside a server's name. Sent as a
+ * data URI, so it works wherever the server is reached from. Nothing is sent
+ * if the built UI, which holds the file, is missing.
+ */
+let iconsRead: { icons?: { src: string; mimeType: string; sizes: string[] }[] } | undefined;
+export function serverIcons(): { icons?: { src: string; mimeType: string; sizes: string[] }[] } {
+  if (iconsRead === undefined) {
+    try {
+      const svg = fs.readFileSync(path.join(packageRoot(), "ui", "dist", "favicon.svg"));
+      iconsRead = {
+        icons: [{ src: `data:image/svg+xml;base64,${svg.toString("base64")}`, mimeType: "image/svg+xml", sizes: ["any"] }],
+      };
+    } catch {
+      iconsRead = {};
+    }
+  }
+  return iconsRead;
+}
+
 /** What an agent receives on connect: core, which is firefly's block and then this firefly's own standing rules and facts. */
 export function loadInstructions(root: string): string {
   return serveCore(root, coreBlock());
@@ -159,7 +179,7 @@ function createMcpServer(
   dream: Dream = new Dream(path.dirname(root), root, rewind),
 ): McpServer {
   const server = new McpServer(
-    { name: "firefly", title: "firefly", version: packageVersion() },
+    { name: "firefly", title: "firefly", version: packageVersion(), ...serverIcons() },
     { instructions: loadInstructions(root) },
   );
   // Tool calls arrive with the session they belong to.
