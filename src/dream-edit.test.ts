@@ -1,0 +1,156 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Dream, type Action } from "./dream.js";
+import { initMemory, listFiles, memoryRoot, writeMemory } from "./memory.js";
+import type { Rewind } from "./rewind.js";
+
+let home: string;
+let root: string;
+beforeEach(() => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-edit-"));
+  root = memoryRoot(home);
+  initMemory(home);
+});
+afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+const rewind = { record: () => {} } as unknown as Rewind;
+const reaches = async () => true;
+const read = (rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
+const step = (dream: Dream, actions?: Action[]) => dream.call(actions, "t", () => {}, reaches);
+
+describe("dream: edit", () => {
+  it("merges memories into one at the edited path, across folders, and points links there", async () => {
+    writeMemory(root, "peripheral/jinx/dreamer.md", "# Jinx's dreamer\n\nBuilt on 2026-12-17 in dreaming-agent/.\n", "dreamer");
+    writeMemory(root, "peripheral/agents/dreamer-schedule.md", "# Dreamer schedule\n\nDreams 20 minutes before each 5-hour reset.\n", "schedule");
+    writeMemory(root, "peripheral/notes.md", "# Notes\n\nSee [[dreamer-schedule]] for when it runs.\n", "notes");
+    const dream = new Dream(home, root, rewind);
+    await step(dream);
+    const reply = await step(dream, [
+      { do: "edit", path: "peripheral/jinx/dreamer.md", merge: ["peripheral/agents/dreamer-schedule.md"], content: "# Jinx's dreamer\n\nBuilt on 2026-12-17 in dreaming-agent/. Dreams 20 minutes before each 5-hour reset." },
+    ]);
+    expect(reply.text).not.toContain("Not done");
+    expect(read("peripheral/jinx/dreamer.md")).toContain("Dreams 20 minutes before each 5-hour reset.");
+    expect(listFiles(root)).not.toContain("peripheral/agents/dreamer-schedule.md");
+    expect(read("peripheral/notes.md")).toContain("See [[dreamer]] for when it runs.");
+    expect(read("peripheral/agents/agents.md")).not.toContain("dreamer-schedule");
+    expect(fs.readdirSync(path.join(home, "trash")).some((f) => f.includes("dreamer-schedule"))).toBe(true);
+  });
+
+  it("refuses a merge that loses a detail", async () => {
+    writeMemory(root, "peripheral/a.md", "# A\n\nRuns at 03:30.\n", "a");
+    writeMemory(root, "peripheral/b.md", "# B\n\nUses opus.\n", "b");
+    const dream = new Dream(home, root, rewind);
+    await step(dream);
+    const reply = await step(dream, [{ do: "edit", path: "peripheral/a.md", merge: ["peripheral/b.md"], content: "# A\n\nUses opus." }]);
+    expect(reply.text).toContain("Not done");
+    expect(listFiles(root)).toContain("peripheral/b.md");
+  });
+
+  it("corrects a memory in any folder, and drops a detail only when told it is meant to go", async () => {
+    writeMemory(root, "peripheral/work/launch.md", "# Launch\n\nThe launch is on 2026-05-02.\n", "launch");
+    writeMemory(root, "peripheral/launch-moved.md", "# Launch moved\n\nOn 2026-04-20 the launch moved to 2026-06-10.\n", "moved");
+    const dream = new Dream(home, root, rewind, () => ({ saved: "2026-03-01T12:00:00Z", changed: "2026-04-20T12:00:00Z" }));
+    // Each memory is shown with its dates, so the agent can tell which is newer.
+    expect((await step(dream)).text).toContain("launch.md (7 words, saved 2026-03-01, changed 2026-04-20)");
+    // The folder open is peripheral/work; the edit reaches a memory outside it too.
+    const fixed = "# Launch\n\nThe launch is on 2026-06-10.\n";
+    const refused = await step(dream, [{ do: "edit", path: "peripheral/work/launch.md", content: fixed }]);
+    expect(refused.text).toContain("the new text leaves out 2026-05-02.");
+    await step(dream, [{ do: "edit", path: "peripheral/work/launch.md", content: fixed, dropped: true }]);
+    expect(read("peripheral/work/launch.md")).toBe(fixed);
+  });
+
+  it("changes one part of a memory and leaves the rest as it is", async () => {
+    const was = "# Launch\n\nThe launch is in May.\nGrace Lin runs it.\n";
+    writeMemory(root, "peripheral/launch.md", was, "launch");
+    const dream = new Dream(home, root, rewind);
+    await step(dream);
+    // Words that are not in the memory change nothing.
+    expect((await step(dream, [{ do: "edit", path: "peripheral/launch.md", old_text: "in April", new_text: "in June" }])).text).toContain("Not done");
+    // A part that would leave nothing is refused, and the memory stays as it was.
+    expect((await step(dream, [{ do: "edit", path: "peripheral/launch.md", old_text: was, new_text: "" }])).text).toContain("that would leave nothing");
+    expect(read("peripheral/launch.md")).toBe(was);
+    // One part changed, one line added at the end.
+    await step(dream, [
+      { do: "edit", path: "peripheral/launch.md", old_text: "in May", new_text: "in June" },
+      { do: "edit", path: "peripheral/launch.md", new_text: "Venue: the old mill." },
+    ]);
+    expect(read("peripheral/launch.md")).toBe("# Launch\n\nThe launch is in June.\nGrace Lin runs it.\nVenue: the old mill.\n");
+  });
+
+  it("gives a folder its line, by edit or with the action that sorts it", async () => {
+    writeMemory(root, "peripheral/work/a.md", "# A\n\nOne.\n", "a");
+    writeMemory(root, "peripheral/b.md", "# B\n\nTwo.\n", "b");
+    const dream = new Dream(home, root, rewind);
+    await step(dream);
+    // Core is reviewed once the work folder has been read, then peripheral's turn comes.
+    expect((await step(dream, [{ do: "edit", path: "peripheral/work/work.md", content: "Notes from work." }])).text).toContain("Dream, core: peripheral/work/");
+    expect(read("peripheral/work/work.md")).toBe("# Work\n\nNotes from work.\n\n- [[a]] — a\n");
+    expect((await step(dream, [])).text).toContain("Dream, folder 2 of 2: peripheral/");
+    await step(dream, [{ do: "move", path: "peripheral/b.md", to: "peripheral/work", about: "Everything from work." }]);
+    expect(read("peripheral/work/work.md")).toContain("# Work\n\nEverything from work.\n\n- [[a]] — a\n");
+    expect(read("peripheral/work/work.md")).toContain("[[b]]");
+  });
+});
+
+describe("dream: core", () => {
+  it("is the last step, shown in full, and is rewritten whole", async () => {
+    fs.writeFileSync(path.join(root, "CORE.md"), "Replies are short.\n");
+    writeMemory(root, "peripheral/school.md", "# School\n\nStudies ancient economics.\n", "school");
+    const dream = new Dream(home, root, rewind);
+    await step(dream);
+    const last = await step(dream, []);
+    expect(last.finished).toBe(false);
+    expect(last.text).toContain("Dream, last step: core.");
+    expect(last.text).toContain("=== CORE.md (3 words)\nReplies are short.");
+    // Left unanswered, the dream picks up at core again.
+    expect((await step(dream)).text).toContain("Dream, last step: core.");
+    const done = await step(dream, [{ do: "core", content: "Replies are short.\nThe user studies ancient economics: [[school]]." }]);
+    expect(done.finished).toBe(true);
+    expect(done.text).toContain("edited 0. Core changed.");
+    expect(read("CORE.md")).toBe("Replies are short.\nThe user studies ancient economics: [[school]].\n");
+  });
+
+  it("changes one part of core", async () => {
+    fs.writeFileSync(path.join(root, "CORE.md"), "Replies are short.\nThe user is at school.\n");
+    const dream = new Dream(home, root, rewind);
+    await step(dream);
+    const done = await step(dream, [
+      { do: "core", old_text: "is at school", new_text: "studies ancient economics" },
+      { do: "core", new_text: "Works on firefly." },
+    ]);
+    expect(done.finished).toBe(true);
+    expect(read("CORE.md")).toBe("Replies are short.\nThe user studies ancient economics.\nWorks on firefly.\n");
+  });
+
+  it("ends the dream when core is right as it is", async () => {
+    const dream = new Dream(home, root, rewind);
+    // A memory with nothing in its folders goes straight to core.
+    expect((await step(dream)).text).toContain("Dream, last step: core.");
+    expect((await step(dream, [])).text).toContain("Nothing needed changing.");
+  });
+});
+
+describe("dream: the walk", () => {
+  it("reads one branch after another, deepest first, with core after each main folder", async () => {
+    for (const rel of ["a/deep/x", "a/y", "b/z", "loose"]) writeMemory(root, `peripheral/${rel}.md`, `# ${rel}\n\nText.\n`, rel);
+    const dream = new Dream(home, root, rewind);
+    const seen: string[] = [];
+    let reply = await step(dream);
+    while (!reply.finished) {
+      seen.push(/Dream, (folder \d+ of \d+: [^\n ]+|core: [^ ]+|last step: core)/.exec(reply.text)![1]!);
+      reply = await step(dream, []);
+    }
+    expect(seen).toEqual([
+      "folder 1 of 4: peripheral/a/deep/",
+      "folder 2 of 4: peripheral/a/",
+      "core: peripheral/a/",
+      "folder 3 of 4: peripheral/b/",
+      "core: peripheral/b/",
+      "folder 4 of 4: peripheral/",
+      "last step: core",
+    ]);
+  });
+});

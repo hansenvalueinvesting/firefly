@@ -524,17 +524,31 @@ function createMcpServer(
   );
 
   const action = z.discriminatedUnion("do", [
-    z.object({ do: z.literal("shorten"), path: z.string(), content: z.string(), dropped: z.boolean().optional() }),
     z.object({
       do: z.literal("split"),
       path: z.string(),
       parts: z.array(z.object({ name: z.string(), content: z.string() })),
+      about: z.string().optional(),
       dropped: z.boolean().optional(),
     }),
     z.object({ do: z.literal("group"), folder: z.string(), about: z.string(), paths: z.array(z.string()) }),
-    z.object({ do: z.literal("move"), path: z.string(), to: z.string() }),
-    z.object({ do: z.literal("describe"), about: z.string() }),
-    z.object({ do: z.literal("merge"), paths: z.array(z.string()), content: z.string(), dropped: z.boolean().optional() }),
+    z.object({ do: z.literal("move"), path: z.string(), to: z.string(), about: z.string().optional() }),
+    z.object({
+      do: z.literal("edit"),
+      path: z.string(),
+      old_text: z.string().optional(),
+      new_text: z.string().optional(),
+      content: z.string().optional(),
+      merge: z.array(z.string()).optional(),
+      dropped: z.boolean().optional(),
+    }),
+    z.object({
+      do: z.literal("core"),
+      old_text: z.string().optional(),
+      new_text: z.string().optional(),
+      content: z.string().optional(),
+      dropped: z.boolean().optional(),
+    }),
   ]);
 
   server.registerTool(
@@ -542,15 +556,15 @@ function createMcpServer(
     {
       title: "Dream",
       description:
-        "Tidy the whole memory. Use when instructed. " +
+        "Review and clean up the whole memory. Use when instructed. " +
         "Call dream() to start, or to go on with a dream that was left unfinished. " +
-        "firefly shows one folder at a time, deepest first, and says how to answer. " +
+        "firefly shows one folder at a time, with core for review after each main folder and at the end, and says how to answer. " +
         "Answer each with dream(actions), until firefly says the dream is finished.",
       inputSchema: {
         actions: z
           .array(action)
           .optional()
-          .describe("What to change in the folder just shown: shorten, split, group, move, describe or merge. An empty list when it is fine. Leave out to start, or to see again where the dream is."),
+          .describe("What to change at the step just shown: split, group or move in the folder shown, edit part or all of any memory, or of core. An empty list when it is fine. Leave out to start, or to see again where the dream is."),
       },
     },
     async ({ actions }, extra) => {
@@ -728,7 +742,7 @@ export async function startServer(opts: {
       connections,
       trash: trashDir(home),
       rewind,
-      dream: new Dream(home, root, rewind),
+      dream: new Dream(home, root, rewind, (rel) => dates.of(rel)),
       reviews: new ReviewClock(reviewFile(home)),
       sessions,
       watcher,

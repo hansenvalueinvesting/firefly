@@ -536,7 +536,7 @@ describe("MCP server", () => {
     expect(server.sessions.events().slice(-1).map((e) => `${e.type} ${e.path}`)).toEqual(["write peripheral/topic.md"]);
     // Tidying is the user's to ask for: firefly never asks an agent for it.
     expect(client.getInstructions()).not.toContain("To do");
-    expect(client.getInstructions()).toContain("## dream: tidy the memory\nUse when instructed.");
+    expect(client.getInstructions()).toContain("## dream: review the memory\nUse when instructed.");
   });
 
   it("sends core on connect, and nothing after it but answers", async () => {
@@ -822,7 +822,7 @@ describe("MCP server", () => {
     expect(start.text).toContain("How to dream");
     expect(start.text).toContain("  atlas-app.md — atlas-app");
     expect(start.text).toContain("Dream, folder 1 of 2: peripheral/work/");
-    expect(start.text).toContain("=== peripheral/work/long.md (14 words)\n# Long");
+    expect(start.text).toMatch(/=== peripheral\/work\/long\.md \(14 words, saved \d{4}-\d\d-\d\d\)\n# Long/);
 
     // A split that loses a detail is refused, and the dream stays where it is.
     const parts = (first: string) => [
@@ -837,19 +837,27 @@ describe("MCP server", () => {
 
     const split = await call("dream", {
       actions: [
-        { do: "split", path: "peripheral/work/long.md", parts: parts("First part about Lintek, 14 weeks.") },
-        { do: "describe", about: "Work notes." },
+        { do: "split", path: "peripheral/work/long.md", parts: parts("First part about Lintek, 14 weeks."), about: "Work notes." },
       ],
     });
-    expect(split.text).toContain("Dream, folder 2 of 2: peripheral/");
+    // A main folder has been read: core is reviewed before the dream goes on.
+    expect(split.text).toContain("Dream, core: peripheral/work/ and everything in it has been read.");
     expect(split.text).not.toContain("How to dream");
+    // Sorting belongs to the folders: only core and edit work at a core step.
+    expect((await call("dream", { actions: [{ do: "move", path: "peripheral/team.md", to: "peripheral/work" }] })).text).toContain("this step is core");
+    expect((await call("dream", { actions: [] })).text).toContain("Dream, folder 2 of 2: peripheral/");
     expect(listFiles(root).filter((f) => f.startsWith("peripheral/work/"))).toEqual(["peripheral/work/lintek.md", "peripheral/work/wektor.md", "peripheral/work/work.md"]);
     expect(read("peripheral/work/work.md")).toBe("# Work\n\nWork notes.\n\n- [[lintek]] — Long\n- [[wektor]] — Wektor\n");
 
     // The agent groups the three that belong together and leaves the rest.
-    const done = await call("dream", { actions: [{ do: "group", folder: "Atlas", about: "The Atlas app.", paths: atlas.map((name) => `peripheral/${name}.md`) }] });
+    // With every folder read, the last step is core.
+    const last = await call("dream", { actions: [{ do: "group", folder: "Atlas", about: "The Atlas app.", paths: atlas.map((name) => `peripheral/${name}.md`) }] });
+    expect(last.text).toContain("Dream, last step: core.");
+    expect(last.text).toContain("=== CORE.md (");
+    const done = await call("dream", { actions: [{ do: "core", content: "The user builds the Atlas app. Details: [[atlas-app]]." }] });
     expect(done.text).toContain("Dream finished: 2 folders read.");
-    expect(done.text).toContain("Shortened 0, split 1, grouped 1, moved 0, described 1, merged 0.");
+    expect(done.text).toContain("Split 1, grouped 1, moved 0, edited 0. Core changed.");
+    expect(read("CORE.md")).toBe("The user builds the Atlas app. Details: [[atlas-app]].\n");
     expect(read("peripheral/atlas/atlas.md")).toContain("# Atlas\n\nThe Atlas app.\n");
     expect(read("peripheral/atlas/atlas.md").match(/^- /gm)).toHaveLength(3);
     expect(buildGraph(root).broken).toEqual([]);

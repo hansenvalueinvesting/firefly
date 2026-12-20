@@ -1,6 +1,6 @@
 ---
 name: firefly
-description: firefly is your memory, and your only one. It has four commands: enlighten finds a memory, remember saves one, forget takes something out, dream tidies up.
+description: firefly is your memory, and your only one. It has four commands: enlighten finds a memory, remember saves one, forget takes something out, dream reviews it and cleans it up.
 ---
 
 # firefly
@@ -32,10 +32,10 @@ Use it when the user corrects a fact or wants something gone.
 - Call forget(what) with the old fact in your own words: forget("the launch is in May").
 - firefly takes it out and replies with what it removed. For a correction, then remember the new fact.
 
-## dream: tidy the memory
-Use when instructed.
+## dream: review the memory
+Use when instructed. A dream reads the whole memory and cleans it up: it sorts folders, shortens and corrects memories, and brings core up to date.
 
-- Call dream(). firefly shows one folder at a time and says how to answer.
+- Call dream(). firefly shows one folder at a time, and core for review along the way, and says how to answer.
 - Answer each reply, until firefly says the dream is finished.
 
 Only change memory through firefly's tools, never by editing its files.
