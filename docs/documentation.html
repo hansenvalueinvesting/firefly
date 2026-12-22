@@ -180,7 +180,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.24</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.25</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -217,7 +217,6 @@
       <li><a href="#map">Navigating the UI</a></li>
       <li><a href="#fireflies">Running several fireflies</a></li>
       <li><a href="#undo">Undo and rewind</a></li>
-      <li><a href="#commands">Command list</a></li>
       <li><a href="#lumen">firefly lumen</a></li>
       <li><a href="#privacy">Privacy</a></li>
       <li><a href="#help">Bugs and common issues</a></li>
@@ -236,32 +235,31 @@
         <li><strong>One firefly can serve many agents.</strong> Every agent connected to the same firefly reads and saves the same memory, so what one saves, the others can find.</li>
         <li><strong>One firefly can serve one agent.</strong> Connect a single agent to a firefly of its own and the firefly carries that agent's memory from session to session.</li>
       </ul>
-      <p>A firefly's memory is a folder of plain markdown files on your computer. Agents reach it over MCP. For each task an agent reads only the few memories that task needs, however much has been saved. A live map in your browser shows every memory and what each agent is reading and changing.</p>
+      <p>A firefly's memory is a folder of plain markdown files on your computer. Agents reach it over MCP. For each task an agent reads only the few memories that task needs, however much has been saved. A live map shows every memory and what each agent is reading and changing.</p>
       <p>Every install starts with one firefly, named <code>firefly</code>. You can add more: see <a href="#fireflies">Running several fireflies</a>.</p>
     </section>
 
     <section id="install">
       <h2>Install firefly</h2>
-      <p>You need <a href="https://nodejs.org">Node.js</a> 20 or newer.</p>
+      <p>firefly is an app for Macs with Apple silicon, macOS 13.5 or newer.</p>
       <ol class="steps">
         <li><div>
-          <h3>Get firefly</h3>
-          <p><code>-g</code> installs it for your whole computer, so the <code>firefly</code> command works in any folder.</p>
-          <div class="cmd"><code>npm install -g firefly-memory</code><button type="button">Copy</button></div>
+          <h3>Download it</h3>
+          <p><a href="https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly.dmg">Download firefly for Mac</a>, open the download and drag firefly onto Applications.</p>
         </div></li>
         <li><div>
-          <h3>Start it</h3>
-          <p>firefly creates its memory folder at <code>~/.firefly</code> and opens the map at <code>http://localhost:7077</code>. Leave the terminal window open: firefly has to be running for agents to reach their memory.</p>
-          <div class="cmd"><code>firefly</code><button type="button">Copy</button></div>
+          <h3>Open it</h3>
+          <p>The first time, your Mac says it could not check firefly. Choose Done, open System Settings, then Privacy &amp; Security, and choose Open Anyway beside firefly.</p>
+          <p>firefly creates its memory folder at <code>~/.firefly</code> and shows its map in its own window.</p>
         </div></li>
       </ol>
+      <h3>Keep it running</h3>
+      <p>firefly has to be running for agents to reach their memory. Closing the window leaves it running: click firefly in the menu bar to open the window again. Quitting firefly stops it. To have it start by itself, turn on <strong>Open at login</strong>, under the Connected or Disconnected button.</p>
       <h3>Update</h3>
-      <p>Then restart firefly. Your memories are not touched.</p>
-      <div class="cmd"><code>npm update -g firefly-memory</code><button type="button">Copy</button></div>
-      <h3>In one folder only</h3>
-      <p><code>npm i firefly-memory</code>, without <code>-g</code>, installs firefly into the folder you run it in. There is then no <code>firefly</code> command: in that folder, start it with <code>npx firefly</code>, use <code>npx firefly</code> in place of <code>firefly</code> in the commands below, and update with <code>npm update firefly-memory</code>.</p>
-      <div class="cmd"><code>npm i firefly-memory
-npx firefly</code><button type="button">Copy</button></div>
+      <p>When there is a new version, an Update button appears at the top right of the window. It installs the new version and opens firefly again. You can also choose Check for Updates… in the firefly menu. Your memories are not touched.</p>
+      <h3 id="from-npm">If you installed firefly with npm</h3>
+      <p>New versions come only as the app. Stop firefly, remove the old copy with the command below, then install the app. It uses the same memory folder and the same addresses, so your memories and agents carry over.</p>
+      <div class="cmd"><code>npm uninstall -g firefly-memory</code><button type="button">Copy</button></div>
       <h3 id="upgrade">Updating from an older version</h3>
       <p>Update and restart as usual; your memories are kept. Then start a new session in each agent, so it connects again.</p>
       <ul>
@@ -382,9 +380,9 @@ npx firefly</code><button type="button">Copy</button></div>
 
     <section id="map">
       <h2>Navigating the UI</h2>
-      <p>firefly's UI is the map: the page firefly opens at <code>http://localhost:7077</code>. It shows the memory live, and you can do everything there that the agent can.</p>
+      <p>firefly's UI is the map, in firefly's own window. It shows the memory live, and you can do everything there that the agent can.</p>
       <figure>
-        <img src="screenshots/map.png" width="2880" height="1800" loading="lazy" alt="The firefly map in a browser. Memories appear as dots joined by lines. A trail of amber dots shows the path the agent took, with the activity log beside it.">
+        <img src="screenshots/map.png" width="2880" height="1800" loading="lazy" alt="The firefly map. Memories appear as dots joined by lines. A trail of amber dots shows the path the agent took, with the activity log beside it.">
       </figure>
       <div class="scroll"><table>
         <thead><tr><th>You see</th><th>It means</th></tr></thead>
@@ -421,11 +419,7 @@ npx firefly</code><button type="button">Copy</button></div>
       <figure>
         <img src="screenshots/fireflies.png" loading="lazy" alt="The list of fireflies on the map, each with its memory count, connected agents and address, a pencil to rename it and a bin to delete it.">
       </figure>
-      <p>You can add, rename and delete fireflies in two ways:</p>
-      <ul>
-        <li><strong>On the map,</strong> with the button at the top right.</li>
-        <li><strong>With a command.</strong> See <a href="#commands">Command list</a>.</li>
-      </ul>
+      <p>Add, rename and delete fireflies on the map, with the button at the top right.</p>
       <p>Agents cannot add, rename or delete fireflies.</p>
       <p>A firefly's address follows its name:</p>
       <div class="cmd"><code>http://localhost:7077/mcp/new_firefly_name</code><button type="button">Copy</button></div>
@@ -440,32 +434,9 @@ npx firefly</code><button type="button">Copy</button></div>
       <p>The trash is the long-term safety net for deletes. A deleted memory, folder or firefly is moved to <code>trash/</code> with the date in its name. To bring it back, move it out again. The trash is emptied every month: anything that has been there longer than 30 days is removed for good.</p>
     </section>
 
-    <section id="commands">
-      <h2>Command list</h2>
-      <p>For firefly installed with <code>-g</code>. Installed in one folder only, run them in that folder with <code>npx firefly</code> in place of <code>firefly</code>, such as <code>npx firefly list</code>, and update with <code>npm update firefly-memory</code>. firefly's own messages always show the commands for how it was installed.</p>
-      <div class="scroll"><table class="wide">
-        <thead><tr><th>Command</th><th>What it does</th></tr></thead>
-        <tbody>
-          <tr><td><code>firefly</code></td><td>Start firefly and open the map</td></tr>
-          <tr><td><code>Ctrl+C</code></td><td>Stop firefly</td></tr>
-          <tr><td><code>npm update -g firefly-memory</code></td><td>Update to the latest version. Your memories are not touched. Restart firefly afterwards</td></tr>
-          <tr><td><code>firefly add new_firefly_name</code></td><td>Add a firefly: a separate memory with its own address</td></tr>
-          <tr><td><code>firefly rename firefly_name new_firefly_name</code></td><td>Rename a firefly. Its address changes with its name</td></tr>
-          <tr><td><code>firefly delete firefly_name</code></td><td>Delete a firefly. Its folder goes to the trash</td></tr>
-          <tr><td><code>firefly list</code></td><td>List the fireflies on this device and their addresses</td></tr>
-          <tr><td><code>firefly --port 8080</code></td><td>Start on a different port. Addresses change with the port</td></tr>
-          <tr><td><code>firefly --dir path/to/folder</code></td><td>Start with firefly's folder somewhere other than <code>~/.firefly</code></td></tr>
-          <tr><td><code>firefly --no-open</code></td><td>Start without opening the browser</td></tr>
-          <tr><td><code>firefly init</code></td><td>Create firefly's folder and starter memory without starting it</td></tr>
-          <tr><td><code>firefly --version</code></td><td>Show which version is installed</td></tr>
-          <tr><td><code>firefly --help</code></td><td>Show this list in the terminal</td></tr>
-        </tbody>
-      </table></div>
-    </section>
-
     <section id="lumen">
       <h2>firefly lumen</h2>
-      <p>firefly lumen is firefly's own search model. It reads what an agent asks for and finds the memories that mean the same thing, even when the words differ. It is small (about 23 MB), runs on your computer, and is downloaded when firefly is installed.</p>
+      <p>firefly lumen is firefly's own search model. It reads what an agent asks for and finds the memories that mean the same thing, even when the words differ. It is small (about 23 MB), runs on your computer, and is downloaded the first time firefly starts.</p>
       <p><a href="https://huggingface.co/hansenvalueinvesting/firefly-lumen">firefly lumen on Hugging Face</a></p>
     </section>
 
@@ -474,8 +445,9 @@ npx firefly</code><button type="button">Copy</button></div>
       <ul>
         <li>Memory stays on your computer, as plain markdown files in <code>~/.firefly</code>. There are no accounts and no API keys.</li>
         <li>firefly answers only on your own computer, at <code>localhost</code>, unless you turn on <a href="#remote">remote memory access</a> for a firefly.</li>
+        <li>firefly asks GitHub whether there is a new version, and downloads it only when you choose to update.</li>
         <li>The one thing firefly sends out is a count of how many memories were read, which is added to the worldwide counter on the home page. Nothing about what the memories say is sent: no content, names or paths.</li>
-        <li>When it is installed, or the first time it starts, firefly downloads its search model, <a href="https://huggingface.co/hansenvalueinvesting/firefly-lumen">firefly lumen</a> (about 23 MB), from Hugging Face. That is a download only. The model then runs on your computer, and memory never leaves it.</li>
+        <li>The first time it starts, firefly downloads its search model, <a href="https://huggingface.co/hansenvalueinvesting/firefly-lumen">firefly lumen</a> (about 23 MB), from Hugging Face. That is a download only. The model then runs on your computer, and memory never leaves it.</li>
       </ul>
     </section>
 
@@ -484,10 +456,10 @@ npx firefly</code><button type="button">Copy</button></div>
       <div class="scroll"><table class="wide">
         <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
         <tbody>
-          <tr><td>“Port 7077 is already in use”</td><td>firefly is already running in another window. Use that one, or start this one on another port with <code>--port</code></td></tr>
+          <tr><td>“Another program is using port 7077”</td><td>firefly needs that port. Quit the other program, then open firefly again</td></tr>
           <tr><td>The map says Disconnected while your agent is open</td><td>Check that firefly is running, then start a new session in the agent</td></tr>
           <tr><td>The agent does not remember something</td><td>Look on the map for whether it was saved. If it was, start a new session so the agent connects again</td></tr>
-          <tr><td>The agent stopped working after a rename or a new port</td><td>The address changed. Give the agent the new address and start a new session</td></tr>
+          <tr><td>The agent stopped working after a rename</td><td>The address changed. Give the agent the new address and start a new session</td></tr>
         </tbody>
       </table></div>
       <p>If you find a bug, or your problem is not listed here, <a href="https://github.com/hansenvalueinvesting/firefly/issues">open an issue on GitHub</a>. What changed in each version is in the <a href="changelog.html">change log</a>.</p>

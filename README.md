@@ -12,19 +12,11 @@ visit firefly's documentation:
 
 ## install
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+firefly is an app for Macs with Apple silicon, macOS 13.5 or newer.
 
-1. Get firefly:
+1. [Download firefly](https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly.dmg), open the download and drag firefly onto Applications.
 
-   ```bash
-   npm install -g firefly-memory
-   ```
-
-2. Start it. firefly opens its map at `http://localhost:7077`; leave it running while you work.
-
-   ```bash
-   firefly
-   ```
+2. Open it. The first time, your Mac says it could not check firefly: choose Done, open System Settings, then Privacy & Security, and choose Open Anyway beside firefly.
 
 3. Connect your agent: add firefly as an MCP server of type HTTP at this address, then start a new session in the agent.
 
@@ -32,7 +24,7 @@ You need [Node.js](https://nodejs.org) 20 or newer.
    http://localhost:7077/mcp/firefly
    ```
 
-To update later, run `npm update -g firefly-memory` and restart firefly. Your memories are not touched.
+When there is a new version, an Update button appears in firefly's window. Your memories are not touched.
 
 ## licence
 

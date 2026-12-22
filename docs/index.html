@@ -260,7 +260,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.24</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.25</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -354,19 +354,18 @@
   <section id="install">
     <div class="wrap">
       <h2>Install.</h2>
-      <p>You need <a href="https://nodejs.org">Node.js</a> 20 or newer. Everything runs on your own machine.</p>
+      <p>For Macs with Apple silicon, macOS 13.5 or newer. Everything runs on your own machine.</p>
 
       <ol class="steps">
         <li><div>
-          <h3>Get firefly</h3>
-          <div class="cmd"><code>npm install -g firefly-memory</code><button type="button">Copy</button></div>
-          <p>To install it in one folder only, use <code style="color:#F1D9B4;font-size:.9rem">npm i firefly-memory</code> and start it there with <code style="color:#F1D9B4;font-size:.9rem">npx firefly</code>.</p>
+          <h3>Download firefly</h3>
+          <p>Open the download and drag firefly onto Applications.</p>
+          <p><a class="button" href="https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly.dmg">Download for Mac</a></p>
         </div></li>
         <li><div>
-          <h3>Start it</h3>
-          <p>firefly creates its memory folder and opens the map in your browser. Leave the window open while you work.</p>
-          <div class="cmd"><code>firefly</code><button type="button">Copy</button></div>
-          <p>Everything is controlled from that page, <code style="color:#F1D9B4;font-size:.9rem">http://localhost:7077</code>: read, edit, move and delete memories, watch what each agent does, connect agents, and add or delete fireflies.</p>
+          <h3>Open it</h3>
+          <p>The first time, your Mac says it could not check firefly. Choose Done, open System Settings, then Privacy &amp; Security, and choose Open Anyway beside firefly.</p>
+          <p>Everything is in firefly's own window: read, edit, move and delete memories, watch what each agent does, connect agents, and add or delete fireflies. Close the window and firefly goes on running in the menu bar.</p>
         </div></li>
         <li><div>
           <h3>Connect your agent</h3>
@@ -375,7 +374,7 @@
         </div></li>
         <li><div>
           <h3>Talk to your agent as usual</h3>
-          <p>Tell it something worth keeping, such as “remember that we deploy every Friday”, and watch the map. To update later, run <code style="color:#F1D9B4;font-size:.9rem">npm update -g firefly-memory</code>; your memories are never touched.</p>
+          <p>Tell it something worth keeping, such as “remember that we deploy every Friday”, and watch the map. When there is a new version, an Update button appears in the window; your memories are never touched.</p>
         </div></li>
         <li><div>
           <h3>Learn the rest</h3>
@@ -650,7 +649,8 @@ const BENCH = {
     })
     .catch(() => {});
 
-  // ---- installs from npm, read live. npm serves at most 18 months per request, so ask a year at a time.
+  // ---- installs, read live: downloads of the app from GitHub, and those from npm, where firefly was published before.
+  // npm serves at most 18 months per request, so ask a year at a time.
   (async () => {
     const day = (d) => d.toISOString().slice(0, 10);
     const today = new Date();
@@ -662,8 +662,12 @@ const BENCH = {
       for (const d of (await r.json()).downloads || []) total += Number(d.downloads) || 0;
       from = new Date(to.getTime() + 86400000);
     }
+    const releases = await fetch("https://api.github.com/repos/hansenvalueinvesting/firefly/releases?per_page=100");
+    for (const release of releases.ok ? await releases.json() : []) {
+      for (const file of release.assets) if (file.name === "firefly.dmg") total += file.download_count;
+    }
     if (total < 1) return;
-    document.getElementById("installs").innerHTML = `<b>${total.toLocaleString("en")}</b> ${total === 1 ? "install" : "installs"} from npm.`;
+    document.getElementById("installs").innerHTML = `<b>${total.toLocaleString("en")}</b> ${total === 1 ? "install" : "installs"}.`;
   })().catch(() => {});
 
   // ---- the current version, read live from the repository so the page never falls behind a release
