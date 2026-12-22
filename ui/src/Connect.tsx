@@ -164,7 +164,7 @@ function AtLogin() {
         <span className="remote-track" aria-hidden="true" />
         <span>{on ? "On" : "Off"}</span>
       </label>
-      <p className="small">Starts firefly in the menu bar when you log in, so agents can always reach their memory.</p>
+      <p className="small">Starts firefly without its window when you log in, so agents can always reach their memory.</p>
       {problem && <p className="small firefly-error">{problem}</p>}
     </>
   );

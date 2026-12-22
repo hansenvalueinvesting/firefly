@@ -1,7 +1,8 @@
 //! firefly as an app: its server in the background, its map in a window.
 //!
-//! Closing the window leaves firefly running, so agents keep their memory. The
-//! menu bar icon opens the window again. Quitting stops firefly.
+//! Closing the window leaves firefly running, in the Dock and the menu bar, so
+//! agents keep their memory. Either icon opens the window again. Quitting stops
+//! firefly.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -23,8 +24,6 @@ const UPDATE: &str = "--update";
 
 /// Show the window, making it the first time.
 fn show(app: &AppHandle) {
-    #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -122,9 +121,6 @@ fn main() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
-                // Out of the Dock while there is no window; the menu bar icon stays.
-                #[cfg(target_os = "macos")]
-                let _ = window.app_handle().set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
         })
         .setup(|app| {
@@ -144,10 +140,6 @@ fn main() {
                 .build(app)?;
 
             let hidden = std::env::args().any(|arg| arg == HIDDEN);
-            #[cfg(target_os = "macos")]
-            if hidden {
-                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            }
             let handle = app.handle().clone();
             std::thread::spawn(move || match server::start(&handle) {
                 Ok(()) => {
