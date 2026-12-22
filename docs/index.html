@@ -197,6 +197,7 @@
   .trow { display: grid; grid-template-columns: 14rem 1fr; align-items: center; gap: 1rem; margin-bottom: 0.9rem; }
   .trow .who { color: #CFCBC3; font-size: 1.05rem; display: flex; align-items: center; gap: 0.55rem; }
   .trow .logo { width: 1.4rem; height: 1.4rem; flex: none; object-fit: contain; }
+  .trow .who small { display: block; font-size: 0.8rem; color: var(--muted); }
   .ttrack { position: relative; height: 3rem; border-radius: 8px; background: #1C1C25; }
   .ttrack i { position: absolute; inset: 0 auto 0 0; border-radius: 8px; display: flex; align-items: center; justify-content: flex-end; padding-right: 1rem; font: 600 1.15rem/1 var(--sans); font-style: normal; color: var(--night); font-variant-numeric: tabular-nums; }
   .ticks { display: grid; grid-template-columns: 14rem 1fr; gap: 1rem; font-size: 0.78rem; color: var(--muted); }
@@ -397,20 +398,21 @@
 // Benchmark results: total scores on LongMemEval. To add a system, add an entry to
 // "systems", with "url" for its website, "logo" for its mark, and "source": where the score comes from
 // ("tested" for one we ran ourselves, or the page it is published on). The bars are sorted from highest to lowest.
-// Everything else is on benchmarking.html.
+// "note" is shown under the name. Everything else is on benchmarking.html.
 const BENCH = {
-  benchmark: "LongMemEval", date: "December 2026", firefly: "0.5.16",
+  benchmark: "LongMemEval", date: "December 2026", firefly: "0.5.24",
   systems: [
-    { name: "firefly", score: 93.3, logo: "favicon.svg", source: "tested" },
+    { name: "firefly", score: 91.0, logo: "favicon.svg", source: "tested" },
     { name: "Zep", score: 90.2, url: "https://www.getzep.com/", logo: "logos/zep.png", source: { by: "Zep", url: "https://www.getzep.com/product/agent-memory/" } },
-    { name: "Claude Built-In Memory", score: 85.0, url: "https://claude.com/product/claude-code", logo: "logos/claude.svg", source: "tested" },
+    { name: "Claude Built-In Memory", note: "60 questions", score: 85.0, url: "https://claude.com/product/claude-code", logo: "logos/claude.svg", source: "tested" },
   ],
 };
 (() => {
   "use strict";
   // firefly's bar is amber; every other system's is grey.
   const systems = BENCH.systems.map((s) => ({ ...s, color: `var(--series-${s.name === "firefly" ? 1 : 2})` })).sort((a, b) => b.score - a.score);
-  const named = (s) => (s.logo ? `<img class="logo" src="${s.logo}" alt="" width="22" height="22">` : `<span class="logo"></span>`) + (s.url ? `<a href="${s.url}">${s.name}</a>` : `<span>${s.name}</span>`);
+  const label = (s) => (s.url ? `<a href="${s.url}">${s.name}</a>` : `<span>${s.name}</span>`);
+  const named = (s) => (s.logo ? `<img class="logo" src="${s.logo}" alt="" width="22" height="22">` : `<span class="logo"></span>`) + (s.note ? `<span>${label(s)}<small>${s.note}</small></span>` : label(s));
   document.getElementById("bench-note").innerHTML =
     `firefly ${BENCH.firefly}, ${BENCH.date}. ` +
     `<a href="benchmarking.html">Full benchmarking methodology and results</a>.`;

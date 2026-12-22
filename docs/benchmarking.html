@@ -215,18 +215,17 @@
       <h2>Methodology</h2>
 
       <h3>What is tested</h3>
-      <p>Saving and recall, both done by an agent the way it would in real use. Five things are measured:</p>
+      <p>Saving and recall, both done by an agent the way it would in real use. Four things are measured:</p>
       <ul>
         <li><b>Accuracy:</b> how many questions are answered right.</li>
         <li><b>Saved:</b> how often the memory holds what the answer needs, judged from everything that was saved.</li>
         <li><b>Found when saved:</b> accuracy on the questions whose answer was saved. It separates finding from saving.</li>
         <li><b>Usage and speed:</b> tokens and seconds to save each question's history, and to answer the question.</li>
-        <li><b>Consistency:</b> how often a question comes out the same, right or wrong, in all three runs.</li>
       </ul>
 
       <h3>The benchmark</h3>
       <p><a href="https://github.com/xiaowu0162/LongMemEval">LongMemEval</a> (ICLR 2025) gives each question its own history: about 50 conversations between a user and an assistant, spread over weeks or months and dated, about 115,000 tokens in all. Most of them are ordinary chats that have nothing to do with the question; the facts that matter are scattered in between. We use the cleaned LongMemEval-S set.</p>
-      <p>We test 60 of its 500 questions, 10 of each kind, picked once and the same in every run. Four of them cannot be answered from the history, and the right answer is to say so.</p>
+      <p>firefly is tested on all 500 questions. Thirty of them cannot be answered from the history, and the right answer is to say so. Claude Built-In Memory is tested on 60 of them, 10 of each kind.</p>
       <ul>
         <li><b>Something the user said:</b> a detail the user mentioned once.</li>
         <li><b>Something the assistant said:</b> a detail from the assistant's own reply, such as one of its suggestions.</li>
@@ -246,48 +245,50 @@
       <p>Saving: the agent reads the history oldest first, about ten conversations at a time, each batch in a new Claude Code session on Claude Opus. It is not told the question. It is told:</p>
       <div class="note"><p>Save to your memory what you should remember from them, following your memory's rules.</p></div>
       <p>Answering: a new session on Claude Opus is given the date the question is asked and the question, and told to answer from its memory, briefly. With firefly it can only use <code>enlighten</code>; with Claude it can read, search and list its memory folder.</p>
-      <p>Marking: Claude Sonnet marks each answer with LongMemEval's own marking instructions for its kind, unchanged. It also reads everything that was saved for each question and judges whether the answer is there. Each history is saved once, and each question is answered three times from what was saved.</p>
+      <p>Marking: Claude Sonnet marks each answer with LongMemEval's own marking instructions for its kind, unchanged. It also reads everything that was saved for each question and judges whether the answer is there. Each history is saved once. firefly answers each question once; Claude answered its 60 three times.</p>
     </section>
 
     <section id="results">
       <h2>Results</h2>
-      <p class="date">firefly 0.5.16 (Claude Built-In Memory tested alongside firefly 0.5.7), Claude Opus, December 2026. Averages of three runs.</p>
+      <p class="date">firefly 0.5.24, Claude Opus, December 2026. All 500 questions, each answered once.</p>
 
       <h3>Overall</h3>
+      <p><b>firefly answered 455 of the 500 questions right: 91.0%.</b> The memory held the answer for 95% of the questions that have one, and when it did, firefly answered 94% of them right.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>System</th><th>Accuracy</th><th>Saved</th><th>Found when saved</th><th>Consistency</th></tr></thead>
+          <thead><tr><th>Kind</th><th>Questions</th><th>Accuracy</th><th>Saved</th><th>Found when saved</th></tr></thead>
           <tbody>
-            <tr><td>firefly</td><td>93.3%</td><td>98%</td><td>98%</td><td>97%</td></tr>
-            <tr><td>Claude Built-In Memory</td><td>85.0%</td><td>84%</td><td>100%</td><td>100%</td></tr>
+            <tr><td>Something the user said</td><td>70</td><td>98.6%</td><td>98%</td><td>98%</td></tr>
+            <tr><td>Something that changed</td><td>78</td><td>93.6%</td><td>100%</td><td>93%</td></tr>
+            <tr><td>Work it out from dates</td><td>133</td><td>93.2%</td><td>97%</td><td>95%</td></tr>
+            <tr><td>Using preferences</td><td>30</td><td>90.0%</td><td>97%</td><td>93%</td></tr>
+            <tr><td>Combine conversations</td><td>133</td><td>89.5%</td><td>99%</td><td>91%</td></tr>
+            <tr><td>Something the assistant said</td><td>56</td><td>76.8%</td><td>70%</td><td>97%</td></tr>
+            <tr><td><b>All</b></td><td>500</td><td><b>91.0%</b></td><td>95%</td><td>94%</td></tr>
           </tbody>
         </table>
       </div>
-      <p>Single runs: firefly 91.7%, 93.3% and 95.0%; Claude 85% in all three.</p>
 
-      <h3>By kind of question</h3>
-      <p>Accuracy, then how often the answer was saved, firefly first, then Claude.</p>
+      <h3>Against Claude Built-In Memory</h3>
+      <p>Claude was tested on 60 of the 500 questions, 10 of each kind, so it is compared with firefly on those same 60. They are easier than the full set: firefly scores 93.3% on them.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Kind</th><th>Accuracy</th><th>Saved</th></tr></thead>
+          <thead><tr><th>System, same 60 questions</th><th>Accuracy</th><th>Saved</th><th>Found when saved</th></tr></thead>
           <tbody>
-            <tr><td>Something the user said</td><td>100 / 100</td><td>100 / 100</td></tr>
-            <tr><td>Something the assistant said</td><td>90 / 20</td><td>90 / 10</td></tr>
-            <tr><td>Using preferences</td><td>90 / 100</td><td>100 / 100</td></tr>
-            <tr><td>Combine conversations</td><td>90 / 100</td><td>100 / 100</td></tr>
-            <tr><td>Something that changed</td><td>90 / 90</td><td>100 / 100</td></tr>
-            <tr><td>Work it out from dates</td><td>100 / 100</td><td>100 / 100</td></tr>
+            <tr><td>firefly</td><td>93.3%</td><td>93%</td><td>100%</td></tr>
+            <tr><td>Claude Built-In Memory</td><td>85.0%</td><td>84%</td><td>100%</td></tr>
           </tbody>
         </table>
       </div>
+      <p>firefly did better on 6 questions, Claude on 1, and they were even on the other 53. Nearly all of the gap is what the assistant said: firefly answered 7 of those 10, Claude 2. Claude answered each question three times and scored 85% every time.</p>
 
       <h3>Usage and speed</h3>
       <div class="scroll">
         <table>
           <thead><tr><th>System</th><th>Tokens to save</th><th>Seconds to save</th><th>Words kept</th><th>Tokens to answer</th><th>Seconds to answer</th></tr></thead>
           <tbody>
-            <tr><td>firefly</td><td>634,000</td><td>202</td><td>6,650</td><td>17,100</td><td>7.3</td></tr>
-            <tr><td>Claude Built-In Memory</td><td>875,000</td><td>210</td><td>3,670</td><td>17,400</td><td>7.3</td></tr>
+            <tr><td>firefly, 500 questions</td><td>772,000</td><td>260</td><td>6,350</td><td>17,800</td><td>10.6</td></tr>
+            <tr><td>Claude Built-In Memory, 60 questions</td><td>875,000</td><td>210</td><td>3,670</td><td>17,400</td><td>7.3</td></tr>
           </tbody>
         </table>
       </div>
@@ -295,11 +296,9 @@
 
       <h3>What we found</h3>
       <ul>
-        <li><b>firefly leads on Opus.</b> 93.3% against 85.0%. firefly did better on 7 questions, Claude on 3, and they were even on the other 50.</li>
-        <li><b>Almost everything saved was found.</b> firefly used the answer 98% of the times it had been saved and Claude every time.</li>
-        <li><b>firefly keeps what the assistant itself said.</b> Its rules and its <code>remember</code> tool tell the agent to save the specifics it gave, in full and marked as its own. firefly saved the answer for 9 of these 10 questions, Claude for 1, and answered 90% of them right against Claude's 20%.</li>
-        <li><b>A smaller model widens the gap.</b> An earlier run with Claude Haiku saving and answering scored firefly 67.8% and Claude 56.7%; there firefly found far more of what was saved (77% against 65%).</li>
-        <li><b>firefly keeps more for about the same cost.</b> It keeps about 6,600 words per history against Claude's 3,700. Saving 60 questions cost about US$135 at API prices, against about US$133 for Claude, and answering cost about the same.</li>
+        <li><b>What was saved was usually found.</b> Of the 45 misses, 17 were never saved, 26 were saved but answered wrong, and 2 were questions with no answer in the history.</li>
+        <li><b>What the assistant said is the weak spot.</b> firefly saved it for 70% of those questions. When it was saved, 97% were answered right.</li>
+        <li><b>It says when it does not know.</b> 30 of the 500 questions cannot be answered from the history, and firefly said so for 28.</li>
       </ul>
 
       <h3>Where each score comes from</h3>
@@ -307,23 +306,25 @@
         <table>
           <thead><tr><th>System</th><th>Score</th><th>Source</th></tr></thead>
           <tbody>
-            <tr><td>firefly</td><td>93.3%</td><td>Tested by us, as described on this page.</td></tr>
+            <tr><td>firefly</td><td>91.0%</td><td>Tested by us on all 500 questions, as described on this page.</td></tr>
             <tr><td>Zep</td><td>90.2%</td><td>Published by Zep on its <a href="https://www.getzep.com/product/agent-memory/">agent memory page</a>. Not tested by us.</td></tr>
-            <tr><td>Claude Built-In Memory</td><td>85.0%</td><td>Tested by us, as described on this page.</td></tr>
+            <tr><td>Claude Built-In Memory</td><td>85.0%</td><td>Tested by us on 60 of the 500 questions, as described on this page.</td></tr>
           </tbody>
         </table>
       </div>
-      <p>A published score uses its maker's own models, questions and marking, so it does not compare exactly with the scores we tested.</p>
+      <p>A published score uses its maker's own models, questions and marking, so it does not compare exactly with the scores we tested. A gap as small as the one between firefly and Zep does not show which is better.</p>
 
       <h3>Limits</h3>
       <ul>
-        <li>60 of LongMemEval's 500 questions, each history saved once. The three runs moved by up to 3 points, so a gap of one or two questions is within the noise.</li>
+        <li>Each history was saved once and each question answered once. In earlier tests on the 60 questions, the score moved by up to 3 points between runs.</li>
+        <li>firefly's instructions were improved while testing on the 60 questions, so the score on all 500 is the fairer one.</li>
+        <li>The first 50 questions were first run on firefly 0.5.23 and scored 86%. We ran them again from nothing on 0.5.24, so that all 500 use one version, and they scored 90%. With the first result, the total would be 90.6%.</li>
         <li>Saving and answering used Claude Opus and marking used Claude Sonnet, not the models in LongMemEval's paper, so these scores do not compare directly with other published LongMemEval scores.</li>
-        <li>LongMemEval is personal chat with an assistant, not agents working on projects, and each history is small: Claude's <code>MEMORY.md</code> index never passed 42 lines, well inside the 200 lines Claude Code loads.</li>
+        <li>LongMemEval is personal chat with an assistant, not agents working on projects.</li>
       </ul>
 
       <h3>Every number</h3>
-      <p>Every answer from every run, with its marking, tokens and time, is in the <a href="https://github.com/hansenvalueinvesting/firefly/tree/main/bench/results">results folder</a>: <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-c1.json">lme-c1.json</a>, <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-c2.json">lme-c2.json</a> and <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-c3.json">lme-c3.json</a> for firefly 0.5.16, <code>lme-x1</code> to <code>lme-x3</code> for firefly 0.5.8, <code>lme-o1</code> to <code>lme-o3</code> for firefly 0.5.7, and the <code>lme-o</code> names ending in <code>-claude</code> for Claude. The earlier Claude Haiku run is in the files starting <code>lme-r</code>.</p>
+      <p>Every answer, with its marking, tokens and time, is in the <a href="https://github.com/hansenvalueinvesting/firefly/tree/main/bench/results">results folder</a>: <a href="https://github.com/hansenvalueinvesting/firefly/blob/main/bench/results/lme-f500.json">lme-f500.json</a> for firefly on all 500 questions, and <code>lme-o1-claude</code> to <code>lme-o3-claude</code> for Claude. Earlier tests of firefly on the 60 questions are there too: <code>lme-c1</code> to <code>lme-c3</code> for 0.5.16 (93.3%), <code>lme-x1</code> to <code>lme-x3</code> for 0.5.8 (93.3%), <code>lme-o1</code> to <code>lme-o3</code> for 0.5.7 (87.2%), and the files starting <code>lme-r</code> for an early run on Claude Haiku (firefly 67.8%, Claude 56.7%).</p>
     </section>
   </article>
 </div>
