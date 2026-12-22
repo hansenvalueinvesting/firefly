@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { sessionLabel, tagColor, timeOf } from "./ActivityLog";
 import { api, type SessionSummary } from "./api";
+import { IN_APP, openAtLogin, opensAtLogin } from "./desktop";
 
 interface ConnectInfo {
   mcpUrl: string;
@@ -131,6 +132,44 @@ function Remote() {
   );
 }
 
+/** Whether firefly opens by itself when the computer starts. Only the app can. */
+function AtLogin() {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    opensAtLogin().then(setOn, () => setOn(null));
+  }, []);
+
+  const turn = async (wanted: boolean) => {
+    setProblem(null);
+    try {
+      setOn(await openAtLogin(wanted));
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  return (
+    <>
+      <h3>Open at login</h3>
+      <label className="remote-switch">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={on ?? false}
+          disabled={on === null}
+          onChange={(e) => void turn(e.target.checked)}
+        />
+        <span className="remote-track" aria-hidden="true" />
+        <span>{on ? "On" : "Off"}</span>
+      </label>
+      <p className="small">Starts firefly in the menu bar when you log in, so agents can always reach their memory.</p>
+      {problem && <p className="small firefly-error">{problem}</p>}
+    </>
+  );
+}
+
 interface Props {
   /** Sessions whose agent is connected right now. */
   connected: SessionSummary[];
@@ -178,8 +217,10 @@ export function Connect({ connected, shown }: Props) {
       )}
       <p className="small">
         firefly tells the agent how to use it when it connects, and to use nothing else for memory. firefly
-        has to be running for the agent to reach its memory.
+        has to be running for the agent to reach its memory{IN_APP ? "; closing this window leaves it running" : ""}.
       </p>
+
+      {IN_APP && <AtLogin />}
 
       <Remote />
 

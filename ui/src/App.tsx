@@ -8,6 +8,7 @@ import { Logo } from "./Logo";
 import { MemoryMap } from "./Map";
 import { ReaderTab } from "./Reader";
 import { Rewind, RewindIcon } from "./Rewind";
+import { Update } from "./Update";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -193,6 +194,7 @@ export function App() {
       </p>
 
       <div className="top-right">
+        <Update />
         <button
           type="button"
           className="connection"

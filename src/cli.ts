@@ -21,24 +21,12 @@ import {
 } from "./memory.js";
 import { DEFAULT_PORT, packageVersion, startServer } from "./server.js";
 
-// How firefly was installed decides the commands it shows:
-// - cloned with git: "npm start -- …", updated with "npm run update";
-// - installed into one folder with "npm i firefly-memory" (it sits in that folder's
-//   node_modules, next to its package.json): "npx firefly …", "npm update firefly-memory";
-// - installed with "npm install -g firefly-memory": "firefly …", "npm update -g firefly-memory".
+// The app carries firefly; a copy cloned with git is run with "npm start -- …".
 const root = packageRoot();
 const fromGit = fs.existsSync(path.join(root, ".git"));
-const inFolder =
-  !fromGit &&
-  path.basename(path.dirname(root)) === "node_modules" &&
-  fs.existsSync(path.join(root, "..", "..", "package.json"));
-const command = fromGit ? "npm start --" : inFolder ? "npx firefly" : "firefly";
+const command = fromGit ? "npm start --" : "firefly";
 const run = (args = ""): string => (fromGit && !args ? "npm start" : `${command}${args ? ` ${args}` : ""}`);
-const UPDATE = fromGit
-  ? 'run "npm run update" in its folder'
-  : inFolder
-    ? 'run "npm update firefly-memory" in the folder it was installed in'
-    : 'run "npm update -g firefly-memory"';
+const UPDATE = fromGit ? 'run "npm run update" in its folder' : 'choose "Check for Updates…" in the firefly menu';
 
 const HELP = `firefly — lighting the path onwards
 A memory any AI agent can plug into, with a live map of what it loads.
@@ -81,6 +69,8 @@ async function main(): Promise<number> {
         dir: { type: "string" },
         port: { type: "string" },
         "no-open": { type: "boolean" },
+        // Given by the firefly app, which holds standard input open while it runs.
+        "in-app": { type: "boolean" },
         version: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
       },
@@ -118,7 +108,7 @@ async function main(): Promise<number> {
   if (command === "list") return runList(resolveHome(parsed.values.dir), port);
 
   if (command === "serve") {
-    return runServe(resolveHome(parsed.values.dir), port, !parsed.values["no-open"]);
+    return runServe(resolveHome(parsed.values.dir), port, !parsed.values["no-open"], Boolean(parsed.values["in-app"]));
   }
 
   console.error(`Unknown command: ${command}\n\n${HELP}`);
@@ -142,7 +132,7 @@ function openBrowser(url: string): void {
   }
 }
 
-async function runServe(home: string, port: number, open: boolean): Promise<number> {
+async function runServe(home: string, port: number, open: boolean, inApp: boolean): Promise<number> {
   let server;
   try {
     server = await startServer({ home, port, stats: { enabled: true }, semantic: true });
@@ -199,6 +189,8 @@ async function runServe(home: string, port: number, open: boolean): Promise<numb
     const stop = () => resolve();
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
+    // The app has ended, however it ended: stop too.
+    if (inApp) process.stdin.once("end", stop).once("error", stop).resume();
   });
   await server.close();
   return 0;

@@ -12,7 +12,7 @@ async function answer<T>(res: Response): Promise<T> {
     return (await res.json()) as T;
   } catch {
     throw new Error(
-      "The firefly that is running is older than this page, so it cannot do this yet. Restart it (Ctrl+C in its terminal, then npm start) and try again.",
+      "The firefly that is running is older than this page, so it cannot do this yet. Quit firefly, open it again and try again.",
     );
   }
 }
