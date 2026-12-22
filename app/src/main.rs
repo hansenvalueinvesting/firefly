@@ -17,7 +17,9 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
 /// Given when the app is opened at login: start firefly without its window.
-const HIDDEN: &str = "--hidden";
+pub const HIDDEN: &str = "--hidden";
+/// Opened with this while firefly is running: install the newest version, if there is one.
+const UPDATE: &str = "--update";
 
 /// Show the window, making it the first time.
 fn show(app: &AppHandle) {
@@ -78,7 +80,19 @@ fn open_at_login(app: AppHandle, on: bool) -> Result<bool, String> {
 
 fn main() {
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            // firefly is running already, and was opened again.
+            if args.iter().any(|arg| arg == UPDATE) {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(problem) = update::install_update(app).await {
+                        eprintln!("{problem}");
+                    }
+                });
+            } else if !args.iter().any(|arg| arg == HIDDEN) {
+                show(app);
+            }
+        }))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())

@@ -3,6 +3,8 @@
 //! signature. Memories are kept outside the app and are not touched.
 
 use crate::server;
+use std::os::unix::process::CommandExt;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -46,7 +48,34 @@ async fn install(app: &AppHandle) -> Result<(), String> {
         let _ = server::start(app);
         return Err(format!("The update could not be installed: {e}"));
     }
-    app.restart()
+    open_again(app)
+}
+
+/// Close this firefly and open the new one, with its window if it is showing now.
+///
+/// Not Tauri's own restart: a firefly opened at login belongs to macOS's
+/// launchd, which ends everything in the same process group along with it. A
+/// group of its own keeps the new one out of that.
+fn open_again(app: &AppHandle) -> Result<(), String> {
+    let program = std::env::current_exe().map_err(|e| e.to_string())?;
+    let showing = app
+        .get_webview_window("main")
+        .is_some_and(|window| window.is_visible().unwrap_or(false));
+    let mut next = Command::new("/bin/sh");
+    next.args(["-c", r#"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; shift; exec "$@""#, "firefly"])
+        .arg(std::process::id().to_string())
+        .arg(program)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    if !showing {
+        next.arg(crate::HIDDEN);
+    }
+    next.spawn()
+        .map_err(|e| format!("The update is installed. Quit firefly and open it again to use it: {e}"))?;
+    app.exit(0);
+    Ok(())
 }
 
 /// "Check for Updates…" in the app's menu.
