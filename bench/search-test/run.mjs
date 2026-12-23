@@ -40,12 +40,12 @@ const name = (p) => (p ? path.basename(p, ".md") : "(none)");
 const REPS = 3;
 // The test memory was written as of this day.
 const NOW = new Date(2026, 10, 1);
-await search.findByLayers(root, "warm up", semantic);
+await search.findBest(root, "warm up", semantic);
 
 const rows = [];
 for (const c of enlighten) {
   const times = []; let f;
-  for (let i = 0; i < REPS; i++) { const t = performance.now(); f = await search.findByLayers(root, c.q, semantic, undefined, true, NOW); times.push(performance.now() - t); }
+  for (let i = 0; i < REPS; i++) { const t = performance.now(); f = await search.findBest(root, c.q, semantic, undefined, NOW); times.push(performance.now() - t); }
   times.sort((a, b) => a - b);
   const pick = name(f?.path);
   const inFolder = f?.folder && fs.existsSync(path.join(root, path.dirname(f.path), `${c.gold}.md`));

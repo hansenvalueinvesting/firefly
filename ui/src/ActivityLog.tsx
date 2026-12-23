@@ -137,7 +137,7 @@ function describe(event: Row): string {
     case "link":
       return `${event.path} → ${event.to}`;
     case "rewind":
-      return `took back the last ${event.steps === undefined || event.steps === 1 ? "change" : `${event.steps} changes`}`;
+      return event.steps === undefined || event.steps === 1 ? "undid a change" : `took back the last ${event.steps} changes`;
     case "external-edit":
       return `${event.path} (${event.change === "remove" ? "removed" : "edited"} outside firefly)`;
     default:
@@ -162,6 +162,10 @@ function why(step: ThinkingStep): string {
   const name = picked ? nameOf(picked.path, picked.folder) : "";
   const margin = step.options.length < 2 ? ", the only match" : step.clear ? ", a clear win" : ", ahead of the rest";
   switch (step.outcome) {
+    case "best":
+      // Another memory scored higher only when the folder's own memory was the best match of all.
+      if (picked && step.options.some((o) => o.score > picked.score)) return `Took ${name}: its folder fits best, and it is the best match inside.`;
+      return `Took ${name}${margin}.`;
     case "in":
       return `Went into ${name}${margin}.`;
     case "landed":
@@ -197,7 +201,7 @@ function ThinkingSteps({ thinking, onSelect }: { thinking: Thinking; onSelect: (
       <ol className="thinking-steps">
         {thinking.steps.map((step, i) => (
           <li key={`${step.folder}-${i}`}>
-            <span className="thinking-where">In {step.folder}</span>
+            <span className="thinking-where">{step.outcome === "best" ? "Of every memory" : `In ${step.folder}`}</span>
             {step.options.length > 0 && <span className="thinking-options">{step.options.map((o) => option(o, o.path === step.picked))}</span>}
             <span className="thinking-why">{why(step)}</span>
           </li>
@@ -308,7 +312,7 @@ function CallDetail({ event, onSelect }: { event: Row; onSelect: (path: string) 
           <blockquote className="log-text">{event.text}</blockquote>
         </>
       ) : (
-        event.tool === "forget" && <p className="thinking-why">{gone ? "The whole memory was forgotten. It is in the trash for a month." : event.thinking?.found ? "firefly was not sure which part was meant, so nothing was forgotten." : "Nothing fit, so nothing was forgotten."}</p>
+        event.tool === "forget" && <p className="thinking-why">{gone ? "The whole memory was forgotten. Rewind can bring it back for 14 days." : event.thinking?.found ? "firefly was not sure which part was meant, so nothing was forgotten." : "Nothing fit, so nothing was forgotten."}</p>
       )}
       {event.path && !gone && (
         <p className="thinking-why">

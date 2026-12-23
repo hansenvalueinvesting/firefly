@@ -1233,10 +1233,10 @@ a.firefly-row .firefly-state {
   border-radius: 7px;
 }
 
-/* What a rewind would take back: the change asked about and every one above it. */
-.rewind-list > li.going {
-  border-color: rgba(255, 179, 71, 0.4);
-  background: rgba(255, 179, 71, 0.06);
+/* A change that is undone stays in its place, dimmed, until it is redone. */
+.rewind-list > li.undone .rewind-what {
+  color: var(--muted);
+  text-decoration: line-through;
 }
 
 .rewind-row {
@@ -1282,8 +1282,4 @@ a.firefly-row .firefly-state {
 button.rewind-path:hover {
   color: var(--amber);
   text-decoration: underline;
-}
-
-.rewind .firefly-confirm {
-  padding-left: 10px;
 }

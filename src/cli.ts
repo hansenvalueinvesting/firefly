@@ -17,7 +17,8 @@ import {
   packageRoot,
   renameFirefly,
   resolveHome,
-  trashFirefly,
+  REWIND_DAYS,
+  deleteFirefly,
 } from "./memory.js";
 import { DEFAULT_PORT, packageVersion, startServer } from "./server.js";
 
@@ -39,8 +40,8 @@ Usage:
   firefly rename <name> <new name>
                           Rename a firefly. Its address changes with its name, so
                           reconnect its agents. The default one cannot be renamed
-  firefly delete <name>   Delete a firefly and everything in it. Its folder goes to the
-                          trash. The default one, "firefly", cannot be deleted
+  firefly delete <name>   Delete a firefly and everything in it. It can be brought back
+                          for 14 days. The default one, "firefly", cannot be deleted
   firefly list            List the fireflies on this device and their addresses
   firefly init            Create firefly's folder and starter memory without starting
                           (optional: starting firefly does this too)
@@ -256,7 +257,7 @@ async function runAdd(home: string, port: number, asked: string | undefined): Pr
 
 /**
  * Delete a firefly from the terminal. A running firefly is asked to do it, so
- * it stops serving that one first; otherwise the folder is moved to the trash here.
+ * it stops serving that one first; otherwise its folder is moved into rewind/ here.
  */
 async function runDelete(home: string, port: number, asked: string | undefined): Promise<number> {
   if (!asked) {
@@ -274,8 +275,10 @@ async function runDelete(home: string, port: number, asked: string | undefined):
     console.error(DEFAULT_STAYS);
     return 1;
   }
-  const done = (trashedTo: string) => {
-    console.log(`Deleted "${name}". Its folder is in the trash, in case it was a mistake:\n\n  ${trashedTo}`);
+  const done = (keptIn: string) => {
+    console.log(
+      `Deleted "${name}". For ${REWIND_DAYS} days it can be brought back, from the fireflies tab on the map. Until then it is in:\n\n  ${keptIn}`,
+    );
     return 0;
   };
 
@@ -284,8 +287,8 @@ async function runDelete(home: string, port: number, asked: string | undefined):
       method: "DELETE",
       signal: AbortSignal.timeout(5000),
     });
-    const body = (await res.json().catch(() => null)) as { name?: string; trashedTo?: string; error?: string } | null;
-    if (res.ok && body?.trashedTo) return done(body.trashedTo);
+    const body = (await res.json().catch(() => null)) as { name?: string; keptIn?: string; error?: string } | null;
+    if (res.ok && body?.keptIn) return done(body.keptIn);
     // A firefly answered and said no: it has the last word on what it is serving.
     if (body?.error && (res.status === 400 || res.status === 404)) {
       console.error(body.error);
@@ -304,7 +307,7 @@ async function runDelete(home: string, port: number, asked: string | undefined):
   }
 
   try {
-    return done(trashFirefly(home, name));
+    return done(deleteFirefly(home, name));
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     return 1;

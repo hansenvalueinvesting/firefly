@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
  *   ├── memory/             the memory: CORE.md and peripheral/
  *   ├── activity-log.md     everything that has happened; the app's, not memory
  *   └── fireflies/<name>/   any further fireflies, each with its own memory/,
- *                           activity-log.md, review.json and trash/
+ *                           activity-log.md, review.json and rewind/
  *
  * Every path the tools accept is relative to <home>/memory and uses "/".
  */
@@ -105,21 +105,57 @@ export function renameFirefly(home: string, from: unknown, to: unknown): string 
 }
 
 /**
- * Delete a firefly: its whole folder (memories, activity log, its own trash)
- * is moved into the trash rather than destroyed. Returns where it went.
- * The caller must have stopped serving it first.
+ * Delete a firefly: its whole folder (memories, activity log, its own past
+ * versions) is moved into rewind/, where it can be brought back from for as
+ * long as any other change. Returns where it went. The caller must have
+ * stopped serving it first.
  */
-export function trashFirefly(home: string, input: unknown): string {
+export function deleteFirefly(home: string, input: unknown): string {
   const name = fireflyName(input);
   if (name === MAIN) throw new FireflyNameError(DEFAULT_STAYS);
   const from = fireflyHome(home, name);
   if (!fs.existsSync(from)) throw new FireflyNameError(`There is no firefly named "${name}" here.`, 404);
-  const trash = path.join(trashDir(home), "fireflies");
-  fs.mkdirSync(trash, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const to = path.join(trash, `${stamp}__${name}`);
+  const kept = deletedFirefliesDir(home);
+  fs.mkdirSync(kept, { recursive: true });
+  const to = path.join(kept, `${stampOf()}__${name}`);
   fs.renameSync(from, to);
   return to;
+}
+
+export interface DeletedFirefly {
+  /** The name of its folder in rewind/fireflies/. */
+  id: string;
+  name: string;
+  /** When it was deleted. */
+  ts: string;
+}
+
+/** The deleted fireflies that can still be brought back, the latest first. */
+export function deletedFireflies(home: string, now: number = Date.now()): DeletedFirefly[] {
+  const dir = deletedFirefliesDir(home);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .flatMap((entry) => {
+      const at = stampedAt(entry.name);
+      if (!entry.isDirectory() || at === null || at < rewindCutoff(now)) return [];
+      return [{ id: entry.name, name: entry.name.slice(entry.name.indexOf("__") + 2), ts: new Date(at).toISOString() }];
+    })
+    .sort((a, b) => (a.id < b.id ? 1 : -1));
+}
+
+/** Bring a deleted firefly back under the name it had, with everything it held. Returns the name. */
+export function restoreFirefly(home: string, id: unknown): string {
+  const found = deletedFireflies(home).find((each) => each.id === id);
+  if (!found) throw new FireflyNameError("That firefly can no longer be brought back.", 404);
+  const name = fireflyName(found.name);
+  const to = fireflyHome(home, name);
+  if (name === MAIN || fs.existsSync(to)) {
+    throw new FireflyNameError(`There is a firefly named "${name}" now. Rename that one first, then bring this one back.`, 409);
+  }
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(path.join(deletedFirefliesDir(home), found.id), to);
+  return name;
 }
 
 /**
@@ -440,7 +476,7 @@ export interface InitResult {
  * already exist are never overwritten.
  *
  * Memories made before 0.3.0 had an INDEX.md at the top. Nothing reads it any
- * more, so it is moved to the trash, where it can be looked at or put back.
+ * more, so it is moved into rewind/, where it can be looked at or put back.
  *
  * Before 0.4.0 each folder was described by an INDEX.md. It becomes the
  * folder's own memory, named after the folder, with every line kept.
@@ -456,10 +492,8 @@ export function initMemory(
   let retired: string | undefined;
   const oldIndex = path.join(root, LEGACY_INDEX);
   if (fs.existsSync(oldIndex) && fs.statSync(oldIndex).isFile()) {
-    const trash = trashDir(home);
-    fs.mkdirSync(trash, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    retired = path.join(trash, `${stamp}__${LEGACY_INDEX}`);
+    fs.mkdirSync(rewindDir(home), { recursive: true });
+    retired = path.join(rewindDir(home), `${stampOf()}__${LEGACY_INDEX}`);
     fs.renameSync(oldIndex, retired);
   }
   // Before the starter files are copied, so peripheral keeps its own list.
@@ -818,47 +852,71 @@ export function linkMemory(root: string, fromInput: unknown, toInput: unknown): 
 
 // ------------------------------------------------------ modify and delete
 
-/** Deleted memories are moved here, beside the memory folder, so a mistake can be undone by hand. */
-export function trashDir(home: string): string {
-  return path.join(home, "trash");
+/** How many days a change can be taken back. */
+export const REWIND_DAYS = 14;
+
+/** Past versions live here, beside the memory folder. */
+export function rewindDir(home: string): string {
+  return path.join(home, "rewind");
 }
 
-/** How long something stays in the trash before it is emptied: a month. */
-export const TRASH_DAYS = 30;
+/** Deleted fireflies, each whole: a firefly's own rewind/ goes with it, so it cannot hold its own delete. */
+function deletedFirefliesDir(home: string): string {
+  return path.join(rewindDir(home), "fireflies");
+}
 
-/** When an entry went to the trash, read from the stamp at the start of its name. */
-function trashedAt(name: string): number | null {
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z__/.exec(name);
+/** A time as it opens a name in rewind/. */
+export const stampOf = (at: Date = new Date()): string => at.toISOString().replace(/[:.]/g, "-");
+
+/** The time a name in rewind/ opens with, or null for a name firefly did not give. */
+export function stampedAt(name: string): number | null {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z(_|$)/.exec(name);
   if (!m) return null;
   const t = Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`);
   return Number.isNaN(t) ? null : t;
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Anything kept from before this moment is too old to take back. */
+export const rewindCutoff = (now: number = Date.now()): number => now - REWIND_DAYS * DAY;
+
+/** Remove what a folder holds from before `cutoff`, going by the time in each name. Returns the names. */
+function clearOlder(dir: string, cutoff: number): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const old = fs.readdirSync(dir).filter((name) => (stampedAt(name) ?? Infinity) < cutoff);
+  for (const name of old) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+  return old.sort();
+}
+
+/** Let go of every change, and every deleted firefly, that is too old to take back. Returns the names. */
+export function clearRewind(home: string, now: number = Date.now()): string[] {
+  return [
+    ...clearOlder(rewindDir(home), rewindCutoff(now)),
+    ...clearOlder(deletedFirefliesDir(home), rewindCutoff(now)).map((name) => `fireflies/${name}`),
+  ];
+}
+
 /**
- * Empty the trash of everything that has been there longer than a month.
- * Deleted fireflies (in trash/fireflies) are emptied the same way. Returns
- * the names of what was removed. Rewind keeps its own copies and is not touched.
+ * Before 0.5.28 deleted things went to <home>/trash for 30 days. Nothing goes
+ * there any more, but what an update finds in it keeps the days it was
+ * promised. Once it is empty the folder goes too.
  */
-export function emptyTrash(home: string, now: number = Date.now()): string[] {
-  const cutoff = now - TRASH_DAYS * 24 * 60 * 60 * 1000;
-  const removed: string[] = [];
-  const sweep = (dir: string, prefix: string) => {
-    if (!fs.existsSync(dir)) return;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name.startsWith(".")) continue;
-      if (entry.isDirectory() && entry.name === "fireflies" && !prefix) {
-        sweep(path.join(dir, entry.name), "fireflies/");
-        continue;
-      }
-      const abs = path.join(dir, entry.name);
-      const at = trashedAt(entry.name) ?? fs.statSync(abs).mtimeMs;
-      if (at >= cutoff) continue;
-      fs.rmSync(abs, { recursive: true, force: true });
-      removed.push(prefix + entry.name);
+export function clearOldTrash(home: string, now: number = Date.now()): string[] {
+  const trash = path.join(home, "trash");
+  if (!fs.existsSync(trash)) return [];
+  const cutoff = now - 30 * DAY;
+  const fireflies = path.join(trash, "fireflies");
+  const gone = [...clearOlder(trash, cutoff), ...clearOlder(fireflies, cutoff).map((name) => `fireflies/${name}`)];
+  for (const dir of [fireflies, trash]) {
+    try {
+      fs.rmSync(path.join(dir, ".DS_Store"), { force: true });
+      fs.rmdirSync(dir); // fails while it holds something
+    } catch {
+      // Not empty yet, or not there.
     }
-  };
-  sweep(trashDir(home), "");
-  return removed.sort();
+  }
+  return gone;
 }
 
 export interface ModifyResult {
@@ -1109,8 +1167,6 @@ export function childrenOf(files: string[], folder: string): string[] {
 
 export interface DeleteResult {
   path: string;
-  /** Where the deleted file was moved. */
-  trashedTo: string;
   /** Link lines firefly removed from other files, so nothing lists the deleted memory. */
   removedLines: IndexLine[];
   /** Files whose text still mentions the deleted memory with a [[link]]. */
@@ -1123,12 +1179,12 @@ export interface DeleteResult {
 const LINK_BULLET = /^\s*[-*+]\s*\[\[([^\[\]\n]+?)\]\](\s+[—–-]\s.*)?\s*$/;
 
 /**
- * Delete a memory. The file is moved to the trash folder rather than destroyed.
- * Its entry in its folder's memory goes with it, as do bare "- [[name]]" lines
+ * Delete a memory. The file is gone from here on, so firefly only calls this
+ * where Rewind has kept, or is about to keep, what it held. Its entry in its folder's memory goes with it, as do bare "- [[name]]" lines
  * elsewhere (the kind link() adds). A folder is deleted through its own memory,
  * and only once it holds nothing else.
  */
-export function deleteMemory(root: string, input: unknown, trash: string): DeleteResult {
+export function deleteMemory(root: string, input: unknown): DeleteResult {
   const target = resolvePath(root, input, { allowFolder: true });
   const files = listFiles(root);
   if (!files.includes(target.rel)) {
@@ -1184,11 +1240,7 @@ export function deleteMemory(root: string, input: unknown, trash: string): Delet
     if (extractLinks(kept.join("\n")).some(pointsHere)) stillLinkedFrom.push(file);
   }
 
-  // Move rather than destroy: the trash keeps the file under a name that says when and what.
-  fs.mkdirSync(trash, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const trashedTo = path.join(trash, `${stamp}__${target.rel.split("/").join("__")}`);
-  fs.renameSync(target.abs, trashedTo);
+  fs.rmSync(target.abs);
   if (isFolder) {
     try {
       fs.rmdirSync(absOf(root, folder));
@@ -1197,7 +1249,7 @@ export function deleteMemory(root: string, input: unknown, trash: string): Delet
     }
   }
 
-  return { path: target.rel, trashedTo, removedLines, stillLinkedFrom, touched };
+  return { path: target.rel, removedLines, stillLinkedFrom, touched };
 }
 
 // -------------------------------------------------------------------- move
@@ -1335,20 +1387,19 @@ export interface DeleteFolderResult {
   /** The folder's own memory, as the folder is known on the map. */
   path: string;
   folder: string;
-  /** Every memory file that went to the trash with the folder, its own memory included. */
+  /** Every memory file that went with the folder, its own memory included. */
   removed: string[];
-  trashedTo: string;
   removedLines: IndexLine[];
   stillLinkedFrom: string[];
   touched: string[];
 }
 
 /**
- * Delete a folder and everything in it. The whole folder is moved to the trash
- * as it is. Its entry leaves the parent folder's memory, as do bare "- [[name]]" lines
+ * Delete a folder and everything in it. As with a single memory, Rewind keeps
+ * what it held. Its entry leaves the parent folder's memory, as do bare "- [[name]]" lines
  * elsewhere that pointed at anything inside.
  */
-export function deleteFolder(root: string, input: unknown, trash: string): DeleteFolderResult {
+export function deleteFolder(root: string, input: unknown): DeleteFolderResult {
   const folder = folderOf(root, input, "deleted");
   const files = listFiles(root);
   const inside = new Set(files.filter((file) => file.startsWith(`${folder}/`)));
@@ -1379,12 +1430,21 @@ export function deleteFolder(root: string, input: unknown, trash: string): Delet
     if (extractLinks(kept.join("\n")).some(pointsInside)) stillLinkedFrom.push(file);
   }
 
-  fs.mkdirSync(trash, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const trashedTo = path.join(trash, `${stamp}__${folder.split("/").join("__")}`);
-  fs.renameSync(absOf(root, folder), trashedTo);
+  // Only the memories go. Anything else someone put in the folder is not firefly's, and Rewind has no copy of it.
+  for (const file of inside) fs.rmSync(absOf(root, file));
+  clearEmpty(absOf(root, folder));
 
-  return { path: indexPathOf(folder), folder, removed: [...inside].sort(), trashedTo, removedLines, stillLinkedFrom, touched };
+  return { path: indexPathOf(folder), folder, removed: [...inside].sort(), removedLines, stillLinkedFrom, touched };
+}
+
+/** Remove a folder and the folders in it, as far as they hold nothing. */
+function clearEmpty(dir: string): void {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) clearEmpty(path.join(dir, entry.name));
+  }
+  const left = fs.readdirSync(dir).filter((name) => name !== ".DS_Store");
+  if (left.length === 0) fs.rmSync(dir, { recursive: true, force: true });
 }
 
 export interface MoveFolderResult {

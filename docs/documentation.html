@@ -265,7 +265,7 @@
       <ul>
         <li id="upgrade-0-5"><strong>From before 0.5.0:</strong> nothing else to do.</li>
         <li id="upgrade-0-4"><strong>From before 0.4.0:</strong> the <code>INDEX.md</code> file in each folder becomes that folder's own memory, named after the folder, with every line kept.</li>
-        <li><strong>From before 0.3.0:</strong> the <code>INDEX.md</code> at the top of the memory is retired and moved to <code>trash/</code>. Your <code>CORE.md</code> is kept as it is.</li>
+        <li><strong>From before 0.3.0:</strong> the <code>INDEX.md</code> at the top of the memory is retired and moved to <code>rewind/</code>, where it is kept for 14 days. Your <code>CORE.md</code> is kept as it is.</li>
       </ul>
       <p>If you wrote your own program that calls firefly directly, check the <a href="changelog.html">change log</a> for what changed in each version.</p>
     </section>
@@ -341,7 +341,7 @@
       <h3 id="forget">Forget</h3>
       <p>Forgetting takes something out of memory. Say what should go, such as “forget the old deploy schedule”.</p>
       <ul>
-        <li><strong>Part of a memory or all of it.</strong> The agent takes the fact out of the memory that holds it. When nothing else is left, the whole memory is deleted and goes to the trash.</li>
+        <li><strong>Part of a memory or all of it.</strong> The agent takes the fact out of the memory that holds it. When nothing else is left, the whole memory is deleted.</li>
         <li><strong>Corrections work the same way.</strong> Tell the agent what changed and it takes out the old fact and saves the new one.</li>
         <li><strong>It can be taken back.</strong> See <a href="#undo">Undo and rewind</a>.</li>
       </ul>
@@ -363,8 +363,7 @@
 │       └── example_memory.md
 ├── activity-log.md     <i>everything that has happened</i>
 ├── dates.json          <i>when each memory was saved and last changed</i>
-├── trash/              <i>deleted memories and fireflies, kept for a month</i>
-├── rewind/             <i>the last 5 changes, for undo</i>
+├── rewind/             <i>every change of the last 14 days, for undo</i>
 └── fireflies/          <i>any further fireflies you add</i></pre>
       <ul>
         <li><strong>Core</strong> is what every session starts with. It is for what almost every session needs.</li>
@@ -429,9 +428,11 @@
     <section id="undo">
       <h2>Undo and rewind</h2>
       <h3>Rewind</h3>
-      <p>Rewind is the quick undo for recent mistakes. Every change made through firefly, by an agent or by you on the map, is kept in <code>rewind/</code> with each file as it was before. The last 5 changes are kept. The Rewind button at the top right of the map lists them; rewinding to one takes back it and every change after it.</p>
-      <h3>Trash</h3>
-      <p>The trash is the long-term safety net for deletes. A deleted memory, folder or firefly is moved to <code>trash/</code> with the date in its name. To bring it back, move it out again. The trash is emptied every month: anything that has been there longer than 30 days is removed for good.</p>
+      <p>Every change made through firefly, by an agent or by you on the map, can be undone for 14 days. The Rewind button at the top right of the map lists them, newest first, each with its own Undo. Undo takes back that change alone; everything done since stays. The change is then marked as undone, and Redo puts it back.</p>
+      <p>When a later change rewrote the same lines, firefly undoes nothing and names the later change, so you can undo that one first.</p>
+      <p>Each change is kept in <code>rewind/</code> with each file as it was before and after. After 14 days it is removed for good.</p>
+      <h3>Deleted fireflies</h3>
+      <p>A deleted firefly can be brought back for 14 days as well, with everything it held: open the fireflies tab on the map and choose Bring back.</p>
     </section>
 
     <section id="lumen">

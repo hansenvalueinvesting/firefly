@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
-const rewind = { record: () => {} } as unknown as Rewind;
+const rewind = { record: () => {}, catchUp: () => {} } as unknown as Rewind;
 const reaches = async () => true;
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
 const step = (dream: Dream, actions?: Action[]) => dream.call(actions, "t", () => {}, reaches);
@@ -35,7 +35,8 @@ describe("dream: edit", () => {
     expect(listFiles(root)).not.toContain("peripheral/agents/dreamer-schedule.md");
     expect(read("peripheral/notes.md")).toContain("See [[dreamer]] for when it runs.");
     expect(read("peripheral/agents/agents.md")).not.toContain("dreamer-schedule");
-    expect(fs.readdirSync(path.join(home, "trash")).some((f) => f.includes("dreamer-schedule"))).toBe(true);
+    // Until the dream ends, the copy from before it began holds what was merged away.
+    expect(fs.existsSync(path.join(home, "dream", "before", "peripheral", "agents", "dreamer-schedule.md"))).toBe(true);
   });
 
   it("refuses a merge that loses a detail", async () => {

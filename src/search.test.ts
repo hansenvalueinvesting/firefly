@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { initMemory, memoryRoot, writeMemory } from "./memory.js";
-import { SemanticIndex, chunksOf, findByLayers, keywordSearch, missingPhrases, stem, withDates, type Embedder } from "./search.js";
+import { SemanticIndex, chunksOf, findBest, findByLayers, keywordSearch, missingPhrases, stem, withDates, type Embedder } from "./search.js";
 import { startServer } from "./server.js";
 
 /**
@@ -125,14 +125,13 @@ describe("search by meaning", () => {
     expect(chunksOf("peripheral/empty.md", "")).toEqual(["empty"]);
   });
 
-  it("finds a memory by meaning when it shares no word with the question, walking down to it", async () => {
+  it("finds a memory by meaning when it shares no word with the question", async () => {
     const embedder = fakeEmbedder();
     const index = new SemanticIndex(root, path.join(home, "search.json"), async () => embedder);
     const found = await findByLayers(root, "who is his spouse", index);
     expect(found).toMatchObject({
       path: "peripheral/people/emma.md",
       folder: false,
-      route: ["peripheral/", "peripheral/people/"],
       semantic: true,
       unknown: ["spouse"],
     });
@@ -183,24 +182,24 @@ describe("search by meaning", () => {
   });
 });
 
-describe("searching in layers", () => {
-  const seedTopics = () => {
-    writeMemory(root, "peripheral/family/family.md", "# Family\nHansen's parents and brother.\n");
-    writeMemory(root, "peripheral/family/mom.md", "# Mom\nLives in Toronto. Birthday in March.\n");
-    writeMemory(root, "peripheral/family/dad.md", "# Dad\nLives in Toronto. Likes fishing.\n");
-    writeMemory(root, "peripheral/family/brother.md", "# Brother\nStudies in Toronto.\n");
-  };
+const seedTopics = () => {
+  writeMemory(root, "peripheral/family/family.md", "# Family\nHansen's parents and brother.\n");
+  writeMemory(root, "peripheral/family/mom.md", "# Mom\nLives in Toronto. Birthday in March.\n");
+  writeMemory(root, "peripheral/family/dad.md", "# Dad\nLives in Toronto. Likes fishing.\n");
+  writeMemory(root, "peripheral/family/brother.md", "# Brother\nStudies in Toronto.\n");
+};
 
+describe("searching in layers", () => {
   it("goes into a folder when one thing inside clearly fits, and lands on it", async () => {
     seedTopics();
     const found = await findByLayers(root, "fishing");
-    expect(found).toMatchObject({ path: "peripheral/family/dad.md", folder: false, route: ["peripheral/", "peripheral/family/"] });
+    expect(found).toMatchObject({ path: "peripheral/family/dad.md", folder: false });
   });
 
   it("stops at the folder when several things inside fit about equally: the topic is the folder", async () => {
     seedTopics();
     const found = await findByLayers(root, "Toronto");
-    expect(found).toMatchObject({ path: "peripheral/family/family.md", folder: true, route: ["peripheral/", "peripheral/family/"] });
+    expect(found).toMatchObject({ path: "peripheral/family/family.md", folder: true });
   });
 
   it("stops at a folder whose own memory is what fits", async () => {
@@ -230,14 +229,31 @@ describe("searching in layers", () => {
     expect([found!.path, found!.runnerUp].sort()).toEqual(["peripheral/home/notes.md", "peripheral/work/notes.md"]);
   });
 
-  it("a deep search goes through a tie to one memory, and names the others as also close", async () => {
+  it("finds nothing when nothing fits, and never lands on core", async () => {
+    expect(await findByLayers(root, "zebra")).toBeUndefined();
+    writeMemory(root, "CORE.md", "The wifi password is on the router.\n");
+    expect(await findByLayers(root, "wifi password")).toBeUndefined();
+  });
+});
+
+describe("the best match of all", () => {
+  it("takes the one memory with the highest score, where the walk would stop at the folder, and names the others", async () => {
     seedTopics();
-    const toronto = await findByLayers(root, "Toronto", undefined, undefined, true);
+    const toronto = await findBest(root, "Toronto");
     expect(toronto).toMatchObject({ folder: false });
-    expect(toronto!.steps.at(-1)).toMatchObject({ folder: "peripheral/family/", outcome: "landed" });
+    expect(toronto!.steps).toHaveLength(1);
+    expect(toronto!.steps[0]).toMatchObject({ outcome: "best", picked: toronto!.path });
+    expect(toronto!.steps[0]!.options[0]!.path).toBe(toronto!.path);
     expect(toronto!.also.length).toBeGreaterThan(0);
     expect(toronto!.also).not.toContain(toronto!.path);
     expect(toronto!.also.every((p) => !p.endsWith("/family.md"))).toBe(true);
+  });
+
+  it("takes the best memory inside a folder whose own memory scores highest, and the folder when nothing inside fits", async () => {
+    seedTopics();
+    expect(await findBest(root, "parents")).toMatchObject({ path: "peripheral/family/family.md", folder: true });
+    writeMemory(root, "peripheral/family/visit.md", `# Visit\nThe parents come in June. ${"They stay a week and see the town. ".repeat(6)}\n`);
+    expect(await findBest(root, "parents")).toMatchObject({ path: "peripheral/family/visit.md", folder: false });
   });
 
   it("makes relative times exact before searching", async () => {
@@ -247,24 +263,24 @@ describe("searching in layers", () => {
     expect(withDates("what happened yesterday", now)).toBe("what happened 2026-12-16");
     writeMemory(root, "peripheral/show-2026.md", "# Show 2026\nWe had a stand at the show.\n");
     writeMemory(root, "peripheral/show-2027.md", "# Show 2027\nWe will have a stand at the show.\n");
-    expect((await findByLayers(root, "the show next year", undefined, undefined, true, now))?.path).toBe("peripheral/show-2027.md");
+    expect((await findBest(root, "the show next year", undefined, undefined, now))?.path).toBe("peripheral/show-2027.md");
   });
 
   it("lands on the memory named exactly what was asked", async () => {
     writeMemory(root, "peripheral/pump.md", "# Pump\nIt is in the shed.\n");
     writeMemory(root, "peripheral/pump-orders.md", "# Pump orders\nPump, pump and pump: three pump orders for the pump.\n");
-    expect((await findByLayers(root, "pump", undefined, undefined, true))?.path).toBe("peripheral/pump.md");
+    expect((await findBest(root, "pump"))?.path).toBe("peripheral/pump.md");
   });
 
   it("finds nothing when nothing fits, and never lands on core", async () => {
-    expect(await findByLayers(root, "zebra")).toBeUndefined();
+    expect(await findBest(root, "zebra")).toBeUndefined();
     writeMemory(root, "CORE.md", "The wifi password is on the router.\n");
-    expect(await findByLayers(root, "wifi password")).toBeUndefined();
+    expect(await findBest(root, "wifi password")).toBeUndefined();
   });
 });
 
 describe("enlighten by what is asked", () => {
-  it("answers by meaning through the server, with the path, the route and the memory", async () => {
+  it("answers by meaning through the server, with the path and the memory", async () => {
     const server = await startServer({ home, port: 0, semantic: async () => fakeEmbedder() });
     const client = new Client({ name: "t", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
@@ -275,7 +291,7 @@ describe("enlighten by what is asked", () => {
           .join("\n");
       const found = await text("his spouse");
       expect(found).toContain("Memory: peripheral/people/emma.md");
-      expect(found).toContain("Found by: peripheral/ → peripheral/people/ → peripheral/people/emma.md");
+      expect(found).not.toContain("Found by");
       expect(found).toContain("No memory has the word: spouse.");
       expect(found).toContain("Hansen's girlfriend. They met in college.");
       expect(await text("zebra")).toBe('Nothing is saved on "zebra". Say so, and do not guess. If it could be public knowledge and you have a search tool, look it up there.');

@@ -6,9 +6,11 @@ import { buildGraph } from "./graph.js";
 import {
   MemoryInputError,
   MemoryPathError,
+  clearOldTrash,
+  clearRewind,
   deleteFolder,
   deleteMemory,
-  emptyTrash,
+  deletedFireflies,
   extractLinks,
   initMemory,
   listFiles,
@@ -17,7 +19,7 @@ import {
   normalizePath,
   resolveLink,
   resolvePath,
-  trashDir,
+  rewindDir,
   writeMemory,
 } from "./memory.js";
 
@@ -101,14 +103,14 @@ describe("init", () => {
     expect(initMemory(home).converted).toBeUndefined();
   });
 
-  it("retires the top-level INDEX.md of an older memory to the trash, losing nothing", () => {
+  it("retires the top-level INDEX.md of an older memory into rewind, losing nothing", () => {
     put("INDEX.md", "# Index\n\n- [[peripheral]] — everything else\n");
     const again = initMemory(home);
     expect(again.retired).toBeTruthy();
     expect(listFiles(root)).toEqual(["CORE.md", "peripheral/peripheral.md"]);
-    const kept = fs.readdirSync(path.join(home, "trash")).filter((f) => f.endsWith("__INDEX.md"));
+    const kept = fs.readdirSync(rewindDir(home)).filter((f) => f.endsWith("__INDEX.md"));
     expect(kept).toHaveLength(1);
-    expect(fs.readFileSync(path.join(home, "trash", kept[0]!), "utf8")).toContain("[[peripheral]]");
+    expect(fs.readFileSync(path.join(rewindDir(home), kept[0]!), "utf8")).toContain("[[peripheral]]");
   });
 });
 
@@ -295,9 +297,9 @@ describe("whole folders", () => {
     writeMemory(root, "peripheral/target_folder/placeholder.md", "x", "a place to move into");
   };
 
-  it("deletes a folder with everything in it, to the trash", () => {
+  it("deletes a folder with everything in it", () => {
     seed();
-    const result = deleteFolder(root, "peripheral/example_folder", trashDir(home));
+    const result = deleteFolder(root, "peripheral/example_folder");
     expect(result.removed).toEqual([
       "peripheral/example_folder/example_folder.md",
       "peripheral/example_folder/example_memory.md",
@@ -305,30 +307,38 @@ describe("whole folders", () => {
       "peripheral/example_folder/inner/inner.md",
     ]);
     expect(listFiles(root).some((file) => file.startsWith("peripheral/example_folder/"))).toBe(false);
-    // Nothing is destroyed: the folder sits in the trash as it was.
-    expect(fs.readFileSync(path.join(result.trashedTo, "inner", "deep_memory.md"), "utf8")).toContain("two");
+    expect(fs.existsSync(path.join(root, "peripheral", "example_folder"))).toBe(false);
     // The parent index no longer lists it, a bare link line elsewhere is gone, a link in prose is reported.
     expect(read("peripheral/peripheral.md")).not.toContain("example_folder");
     expect(read("peripheral/other_memory.md")).not.toContain("- [[example_memory]]");
     expect(result.stillLinkedFrom).toEqual(["peripheral/other_memory.md"]);
   });
 
+  it("leaves a file in the folder that is not a memory, since rewind has no copy of it", () => {
+    seed();
+    const picture = path.join(root, "peripheral", "example_folder", "inner", "picture.png");
+    fs.writeFileSync(picture, "x");
+    deleteFolder(root, "peripheral/example_folder");
+    expect(fs.existsSync(picture)).toBe(true);
+    expect(listFiles(root).some((file) => file.startsWith("peripheral/example_folder/"))).toBe(false);
+  });
+
   it("accepts the folder named by its own memory", () => {
     seed();
-    expect(deleteFolder(root, "peripheral/example_folder/example_folder.md", trashDir(home)).folder).toBe("peripheral/example_folder");
+    expect(deleteFolder(root, "peripheral/example_folder/example_folder.md").folder).toBe("peripheral/example_folder");
   });
 
   it("will not delete the folders every memory hangs from, or a plain memory", () => {
     seed();
-    expect(() => deleteFolder(root, "peripheral", trashDir(home))).toThrow(MemoryInputError);
-    expect(() => deleteFolder(root, "", trashDir(home))).toThrow(MemoryInputError);
-    expect(() => deleteFolder(root, "peripheral/other_memory.md", trashDir(home))).toThrow(MemoryInputError);
+    expect(() => deleteFolder(root, "peripheral")).toThrow(MemoryInputError);
+    expect(() => deleteFolder(root, "")).toThrow(MemoryInputError);
+    expect(() => deleteFolder(root, "peripheral/other_memory.md")).toThrow(MemoryInputError);
     expect(listFiles(root)).toContain("peripheral/example_folder/example_memory.md");
   });
 
   it("an agent's delete still refuses a folder that holds something", () => {
     seed();
-    expect(() => deleteMemory(root, "peripheral/example_folder", trashDir(home))).toThrow(/still holds/);
+    expect(() => deleteMemory(root, "peripheral/example_folder")).toThrow(/still holds/);
   });
 
   it("moves a folder with everything in it and keeps it findable", () => {
@@ -379,31 +389,38 @@ describe("whole folders", () => {
   });
 });
 
-describe("emptyTrash", () => {
+describe("what is kept, and for how long", () => {
   let home: string;
   beforeEach(() => {
-    home = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-trash-"));
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-kept-"));
   });
   afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+  const now = Date.parse("2026-12-03T00:00:00Z");
+  const make = (...parts: string[]) => fs.mkdirSync(path.join(home, ...parts), { recursive: true });
 
-  it("removes what has been in the trash longer than a month and keeps the rest", () => {
-    const trash = trashDir(home);
-    fs.mkdirSync(path.join(trash, "fireflies", "2026-10-01T00-00-00-000Z__old-one"), { recursive: true });
-    fs.mkdirSync(path.join(trash, "fireflies", "2026-11-20T00-00-00-000Z__new-one"), { recursive: true });
-    fs.writeFileSync(path.join(trash, "2026-10-15T12-00-00-000Z__peripheral__a.md"), "old");
-    fs.writeFileSync(path.join(trash, "2026-10-20T12-00-00-000Z__rewound__peripheral__b.md"), "old");
-    fs.writeFileSync(path.join(trash, "2026-11-25T12-00-00-000Z__peripheral__c.md"), "new");
-    const now = Date.parse("2026-12-03T00:00:00Z");
-    expect(emptyTrash(home, now)).toEqual([
-      "2026-10-15T12-00-00-000Z__peripheral__a.md",
-      "2026-10-20T12-00-00-000Z__rewound__peripheral__b.md",
-      "fireflies/2026-10-01T00-00-00-000Z__old-one",
-    ]);
-    expect(fs.readdirSync(trash).sort()).toEqual(["2026-11-25T12-00-00-000Z__peripheral__c.md", "fireflies"]);
-    expect(fs.readdirSync(path.join(trash, "fireflies"))).toEqual(["2026-11-20T00-00-00-000Z__new-one"]);
+  it("lets go of changes and deleted fireflies after 14 days, and of nothing it did not name", () => {
+    make("rewind", "2026-11-18T23-59-59-000Z");
+    make("rewind", "2026-11-19T00-00-01-000Z_2");
+    make("rewind", "notes");
+    make("rewind", "fireflies", "2026-11-01T00-00-00-000Z__old-one");
+    make("rewind", "fireflies", "2026-11-30T00-00-00-000Z__new-one");
+    expect(clearRewind(home, now)).toEqual(["2026-11-18T23-59-59-000Z", "fireflies/2026-11-01T00-00-00-000Z__old-one"]);
+    expect(fs.readdirSync(path.join(home, "rewind")).sort()).toEqual(["2026-11-19T00-00-01-000Z_2", "fireflies", "notes"]);
+    expect(deletedFireflies(home, now).map((d) => d.name)).toEqual(["new-one"]);
   });
 
-  it("does nothing when there is no trash", () => {
-    expect(emptyTrash(home)).toEqual([]);
+  it("lets an older version's trash run out its 30 days, then removes the folder", () => {
+    make("trash", "fireflies", "2026-10-01T00-00-00-000Z__old-one");
+    fs.writeFileSync(path.join(home, "trash", "2026-10-15T12-00-00-000Z__peripheral__a.md"), "old");
+    fs.writeFileSync(path.join(home, "trash", "2026-11-10T12-00-00-000Z__peripheral__c.md"), "new");
+    expect(clearOldTrash(home, now)).toEqual(["2026-10-15T12-00-00-000Z__peripheral__a.md", "fireflies/2026-10-01T00-00-00-000Z__old-one"]);
+    expect(fs.readdirSync(path.join(home, "trash"))).toEqual(["2026-11-10T12-00-00-000Z__peripheral__c.md"]);
+    clearOldTrash(home, now + 14 * 24 * 60 * 60 * 1000);
+    expect(fs.existsSync(path.join(home, "trash"))).toBe(false);
+  });
+
+  it("does nothing when there is nothing kept", () => {
+    expect(clearRewind(home)).toEqual([]);
+    expect(clearOldTrash(home)).toEqual([]);
   });
 });

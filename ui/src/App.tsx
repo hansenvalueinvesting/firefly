@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityLog } from "./ActivityLog";
-import { FIREFLIES_CHANGED, FIREFLY, MAIN, mapUrl, useFirefly, type FireflySummary } from "./api";
+import { FIREFLIES_CHANGED, FIREFLY, MAIN, mapUrl, useFirefly, type DeletedFirefly, type FireflySummary } from "./api";
 import { Connect } from "./Connect";
 import { Fireflies } from "./Fireflies";
 import { FloatingTab } from "./FloatingTab";
@@ -37,15 +37,17 @@ export function App() {
 
   /** The fireflies on this device, for the switcher. */
   const [fireflies, setFireflies] = useState<FireflySummary[]>([]);
+  const [deleted, setDeleted] = useState<DeletedFirefly[]>([]);
   const [firefliesOpen, setFirefliesOpen] = useState(false);
   const loadFireflies = useCallback(() => {
     fetch("/api/fireflies")
       .then((res) => res.json())
-      .then((data: { fireflies?: FireflySummary[] }) => {
+      .then((data: { fireflies?: FireflySummary[]; deleted?: DeletedFirefly[] }) => {
         const found = data.fireflies ?? [];
         // An address naming a firefly that is not here: show the main one instead.
         if (FIREFLY !== MAIN && found.length > 0 && !found.some((f) => f.name === FIREFLY)) location.replace("/");
         setFireflies(found);
+        setDeleted(data.deleted ?? []);
       })
       .catch(() => {});
   }, []);
@@ -289,7 +291,7 @@ export function App() {
           collapsible={false}
           onClose={() => setFirefliesOpen(false)}
         >
-          <Fireflies fireflies={fireflies} onChanged={loadFireflies} />
+          <Fireflies fireflies={fireflies} deleted={deleted} onChanged={loadFireflies} />
         </FloatingTab>
       )}
 

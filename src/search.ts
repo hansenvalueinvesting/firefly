@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CORE, MemoryInputError, childrenOf, folderMemoryOf, isFolderMemory, listFiles } from "./memory.js";
+import { CORE, MemoryInputError, PERIPHERAL_INDEX, childrenOf, folderMemoryOf, isFolderMemory, listFiles } from "./memory.js";
 
 /**
  * How enlighten finds what an agent asks about. Two ways of scoring a memory,
@@ -13,8 +13,10 @@ import { CORE, MemoryInputError, childrenOf, folderMemoryOf, isFolderMemory, lis
  *  - by meaning: each memory is turned into vectors by a small model that runs
  *    inside firefly, so "girlfriend" can find a memory that only says "partner".
  *
- * Then findByLayers walks the folders from "peripheral" down, the way an agent
- * would, and stops at the memory or folder that best fits.
+ * Every memory is scored at once. findBest then takes the one with the highest
+ * score: enlighten and forget are after one memory. findByLayers walks the
+ * folders from "peripheral" down instead, and can stop at a folder: remember
+ * needs to know where a topic belongs.
  */
 
 export interface SearchHit {
@@ -565,15 +567,13 @@ export function sentencesOf(content: string): string[] {
 /** How much of a connected memory's score a memory gains in a search. Chosen by test: see bench/search-models. */
 export const SPREAD_SHARE = 0.3;
 
-// ------------------------------------------------------------------ layers
+// ---------------------------------------------------------- the best match
 
 export interface Found {
-  /** The memory, or the folder's own memory, the walk stopped at. */
+  /** The memory, or the folder's own memory, that was found. */
   path: string;
-  /** True when the walk stopped at a folder: the topic is wider than one memory. */
+  /** True when a folder was found: the topic is wider than one memory. */
   folder: boolean;
-  /** The folders walked through, from "peripheral/" down, each ending in "/". */
-  route: string[];
   /** The part that matched best, as a pointer to why. */
   line: string;
   /** A close second at the last turn, worth opening if the first is not it. */
@@ -588,10 +588,17 @@ export interface Found {
    * in meaning (0 when meaning search found nothing or was not available).
    */
   fit: Fit;
-  /** Each folder looked into on the way, for showing how the answer was found. */
+  /** How the answer was found, for showing: one step for findBest, one for each folder looked into for findByLayers. */
   steps: Step[];
   /** Up to two more memories that came close, best first: the runner-up, then the next best anywhere. */
   also: string[];
+  /** Other memories close in meaning, closest first, each with the piece that matched: enlighten shows these beside the one found. Only findBest gives any. */
+  near: Near[];
+}
+
+export interface Near {
+  path: string;
+  piece: string;
 }
 
 export interface Fit {
@@ -605,7 +612,7 @@ export const FITS_BY_MEANING = 0.45;
 /**
  * True when the best match is only the nearest thing there is: it lacks some
  * of the words asked and is not close in meaning either. Every score in the
- * walk is a share of the best match, so the best always looks strong there.
+ * search is a share of the best match, so the best always looks strong there.
  */
 export function isWeak(found: Pick<Found, "fit" | "semantic">): boolean {
   if (found.fit.words >= 1) return false;
@@ -628,7 +635,8 @@ export interface Option {
 }
 
 /**
- * One turn of the walk. outcome: "in" went into a folder, "landed" ended on a
+ * One step of a search. outcome: "best" took the highest score of every
+ * memory (findBest). The rest are turns of the walk: "in" went into a folder, "landed" ended on a
  * memory, "tie" / "broad" / "itself" / "empty" stopped at this folder because
  * the top matches were about equal, there was no clear winner and the folder's
  * own memory fit about as well, the folder's own memory fit best, or nothing
@@ -641,8 +649,8 @@ export interface Step {
   /** How well the folder's own memory fit. */
   own: number;
   picked?: string;
-  outcome: "in" | "landed" | "tie" | "broad" | "itself" | "empty";
-  /** in / landed: the pick beat the next one by a clear margin (or had no rival). */
+  outcome: "best" | "in" | "landed" | "tie" | "broad" | "itself" | "empty";
+  /** best / in / landed: the pick beat the next one by a clear margin (or had no rival). */
   clear?: boolean;
 }
 
@@ -660,6 +668,28 @@ export const CLOSE = 0.7;
 export const ALSO = 0.5;
 /** How many memories are named as also close. */
 const ALSO_SHOWN = 2;
+
+/** A memory at least this share as close in meaning as the closest one is shown beside the one found. A share, since how close the closest is differs from search to search. Chosen on the LongMemEval saves. */
+export const NEAR_BEST = 0.5;
+/** The most memories one search shows, the one found included: in a large firefly, many are half as close as the closest. */
+export const MOST_SHOWN = 5;
+
+/** The memories to show beside the one found, from those close in meaning (closest first). */
+export function nearOf(hits: Array<{ path: string; score: number; piece: string }>, found: string): Near[] {
+  const memories = hits.filter((h) => h.path.startsWith("peripheral/") && !isFolderMemory(h.path));
+  const floor = (memories[0]?.score ?? 0) * NEAR_BEST;
+  return memories
+    .filter((h) => h.path !== found && h.score >= floor)
+    .slice(0, MOST_SHOWN - 1)
+    // A piece starts with its memory's name, which the path already says.
+    .map((h) => ({ path: h.path, piece: h.piece.split("\n").slice(1).join("\n").trim() }));
+}
+
+/** How a memory opens: its first sentence, headings left out. */
+export function openingOf(content: string): string {
+  const line = content.split("\n").find((l) => l.trim() && !l.trim().startsWith("#")) ?? "";
+  return snippet(line.trim().replace(/^[-*]\s+/, "").split(/(?<=[.!?])\s+/)[0]!);
+}
 
 /** A memory named exactly what was asked gains this much: "CW-200" means the memory on it, not one that mentions it. */
 export const NAMED = 0.5;
@@ -691,25 +721,24 @@ export function withDates(query: string, now: Date = new Date()): string {
     .replace(/\btoday\b/gi, dayBy(0));
 }
 
+/** Every memory's score for one query, and what is needed to describe the one chosen. */
+interface Scored {
+  /** Each memory that matched, folders' own memories included, with its score. */
+  own: Map<string, number>;
+  /** The same, best first. */
+  best: Array<[string, number]>;
+  byMeaning: Array<{ path: string; score: number; piece: string }>;
+  lineOf: (p: string) => string;
+  fitOf: (p: string) => Fit;
+  result: Pick<Found, "unknown" | "semantic">;
+}
+
 /**
- * Find what a query is about by walking the folders the way an agent would.
- *
- *  1. Every memory gets one score: how well it matches by words, plus how well
- *     by meaning, each as a share of the best match in the firefly.
- *  2. A folder is as strong as the best thing in it, its own memory included,
- *     so a short folder description cannot hide a strong match below it.
- *  3. From "peripheral", pick the best thing inside. A memory ends the walk.
- *     For a folder, look inside. When two things inside match about equally
- *     (TIE), or nearly so (CLEAR_WIN) while the folder's own memory fits as
- *     well, the topic is the folder itself, so stop there. So is a folder
- *     whose own memory clearly beats everything in it (CLEAR_WIN), or where
- *     nothing inside fits. Otherwise go into the best thing inside.
- *     A deep search (enlighten) goes on through a tie to the best memory,
- *     and names the others as also close.
- *
- * Returns undefined when nothing matches.
+ * Score every memory for a query: how well it matches by words, plus how well
+ * by meaning, each as a share of the best match in the firefly, plus a little
+ * for its name and for the memories connected to it. Undefined when nothing matches.
  */
-export async function findByLayers(root: string, asked: unknown, semantic?: SemanticIndex, spread?: Spread, deep = false, now: Date = new Date()): Promise<Found | undefined> {
+async function scoreAll(root: string, asked: unknown, semantic: SemanticIndex | undefined, spread: Spread | undefined, now: Date): Promise<Scored | undefined> {
   const query = typeof asked === "string" ? withDates(asked, now) : asked;
   const byWords = keywordSearch(root, query);
   let byMeaning: Array<{ path: string; score: number; piece: string }> = [];
@@ -775,6 +804,90 @@ export async function findByLayers(root: string, asked: unknown, semantic?: Sema
     for (const [p, v] of gains) own.set(p, v);
   }
 
+  const wordLine = new Map(wordHits.map((h) => [h.path, h.line]));
+  const meaningLine = new Map(meaningHits.map((h) => [h.path, h.piece.split("\n").slice(1).join(" ")]));
+  const lineOf = (p: string) => wordLine.get(p) || snippet(meaningLine.get(p) ?? "");
+  const wordShare = new Map(byWords.hits.map((h) => [h.path, share(h)]));
+  const closeness = new Map(byMeaning.map((h) => [h.path, h.score]));
+  const fitOf = (p: string): Fit => ({ words: round(wordShare.get(p) ?? 0), meaning: round(closeness.get(p) ?? 0) });
+
+  const best = [...own].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return { own, best, byMeaning, lineOf, fitOf, result };
+}
+
+const folderOf = (memory: string) => memory.split("/").slice(0, -1).join("/");
+
+/** The memories that came close to the one found, wherever they are: an agent can read them when the first is not it. */
+function alsoFor(best: Array<[string, number]>, found: string, runnerUp?: string): string[] {
+  const floor = (best[0]?.[1] ?? 0) * ALSO;
+  const rest = best.filter(([p, v]) => v >= floor && !isFolderMemory(p)).map(([p]) => p);
+  return [...new Set([...(runnerUp ? [runnerUp] : []), ...rest])].filter((p) => p !== found).slice(0, ALSO_SHOWN);
+}
+
+/**
+ * The memory that best fits a query: the highest score of all, wherever it is.
+ *
+ * When a folder's own memory scores highest, the best memory inside that
+ * folder is taken: the search is after one memory, and the folder says where
+ * to look. The folder itself is the answer only when nothing inside matched.
+ *
+ * Returns undefined when nothing matches.
+ */
+export async function findBest(root: string, asked: unknown, semantic?: SemanticIndex, spread?: Spread, now: Date = new Date()): Promise<Found | undefined> {
+  const scored = await scoreAll(root, asked, semantic, spread, now);
+  if (!scored) return undefined;
+  const { own, best, byMeaning, lineOf, fitOf, result } = scored;
+  let found = best[0]![0];
+  while (isFolderMemory(found)) {
+    const inside = best.find(([p]) => p !== found && p.startsWith(`${folderOf(found)}/`));
+    if (!inside) break;
+    found = inside[0];
+  }
+  const score = own.get(found)!;
+  const others = best.filter(([p]) => p !== found && !isFolderMemory(p));
+  const second = others[0];
+  const runnerUp = second && second[1] >= score * CLOSE ? second[0] : undefined;
+  const option = ([p, v]: [string, number]): Option => ({ path: p, folder: isFolderMemory(p), score: round(v) });
+  const step: Step = {
+    folder: "peripheral/",
+    options: [option([found, score]), ...others.slice(0, SHOWN - 1).map(option)],
+    own: round(own.get(PERIPHERAL_INDEX) ?? 0),
+    outcome: "best",
+    picked: found,
+    clear: !second || score >= second[1] * CLEAR_WIN,
+  };
+  return {
+    path: found,
+    folder: isFolderMemory(found),
+    line: lineOf(found),
+    ...(runnerUp ? { runnerUp } : {}),
+    ...result,
+    fit: fitOf(found),
+    steps: [step],
+    also: alsoFor(best, found, runnerUp),
+    near: nearOf(byMeaning, found),
+  };
+}
+
+/**
+ * Find where a topic belongs by walking the folders.
+ *
+ *  1. Every memory gets one score (scoreAll).
+ *  2. A folder is as strong as the best thing in it, its own memory included,
+ *     so a short folder description cannot hide a strong match below it.
+ *  3. From "peripheral", pick the best thing inside. A memory ends the walk.
+ *     For a folder, look inside. When two things inside match about equally
+ *     (TIE), or nearly so (CLEAR_WIN) while the folder's own memory fits as
+ *     well, the topic is the folder itself, so stop there. So is a folder
+ *     whose own memory clearly beats everything in it (CLEAR_WIN), or where
+ *     nothing inside fits. Otherwise go into the best thing inside.
+ *
+ * Returns undefined when nothing matches.
+ */
+export async function findByLayers(root: string, asked: unknown, semantic?: SemanticIndex, spread?: Spread, now: Date = new Date()): Promise<Found | undefined> {
+  const scored = await scoreAll(root, asked, semantic, spread, now);
+  if (!scored) return undefined;
+  const { own, best, lineOf, fitOf, result } = scored;
   const files = listFiles(root);
   // A folder's strength: the best of its own memory and everything below it.
   const strength = new Map<string, number>();
@@ -793,14 +906,6 @@ export async function findByLayers(root: string, asked: unknown, semantic?: Sema
       .filter((c) => c.score > 0)
       .sort((a, b) => b.score - a.score || a.child.localeCompare(b.child));
 
-  const wordLine = new Map(wordHits.map((h) => [h.path, h.line]));
-  const meaningLine = new Map(meaningHits.map((h) => [h.path, h.piece.split("\n").slice(1).join(" ")]));
-  const lineOf = (p: string) => wordLine.get(p) || snippet(meaningLine.get(p) ?? "");
-  const folderOf = (memory: string) => memory.split("/").slice(0, -1).join("/");
-  const wordShare = new Map(byWords.hits.map((h) => [h.path, share(h)]));
-  const closeness = new Map(byMeaning.map((h) => [h.path, h.score]));
-  const fitOf = (p: string): Fit => ({ words: round(wordShare.get(p) ?? 0), meaning: round(closeness.get(p) ?? 0) });
-
   // A folder named as the runner-up is shown as the best memory in it.
   const bestIn = (child: string | undefined) => {
     if (!child || !isFolderMemory(child)) return child;
@@ -808,14 +913,6 @@ export async function findByLayers(root: string, asked: unknown, semantic?: Sema
     const top = [...own].filter(([p]) => p === child || p.startsWith(`${inside}/`)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
     return top?.[0] ?? child;
   };
-  // The memories that came close to the one found, wherever they are: an agent can read them when the first is not it.
-  const best = [...own].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const alsoFor = (found: string, runnerUp?: string): string[] => {
-    const floor = (best[0]?.[1] ?? 0) * ALSO;
-    const rest = best.filter(([p, v]) => v >= floor && !isFolderMemory(p)).map(([p]) => p);
-    return [...new Set([...(runnerUp ? [runnerUp] : []), ...rest])].filter((p) => p !== found).slice(0, ALSO_SHOWN);
-  };
-  const route: string[] = ["peripheral/"];
   const steps: Step[] = [];
   let folder = "peripheral";
   let runnerUp: string | undefined;
@@ -837,8 +934,7 @@ export async function findByLayers(root: string, asked: unknown, semantic?: Sema
     const tie = second && top.score < second.score * TIE;
     const broad = second && top.score < second.score * CLEAR_WIN && ownScore >= top.score * CLOSE;
     const itself = ownScore >= top.score * CLEAR_WIN;
-    // A deep search stops only where the folder's own memory is the best match: it is after one memory, not a topic.
-    if (!first && !deep && (tie || broad || itself)) {
+    if (!first && (tie || broad || itself)) {
       step.outcome = tie ? "tie" : broad ? "broad" : "itself";
       break;
     }
@@ -850,11 +946,10 @@ export async function findByLayers(root: string, asked: unknown, semantic?: Sema
     if (!isFolderMemory(top.child)) {
       step.outcome = "landed";
       runnerUp = bestIn(runnerUp);
-      return { path: top.child, folder: false, route, line: lineOf(top.child), ...(runnerUp ? { runnerUp } : {}), ...result, fit: fitOf(top.child), steps, also: alsoFor(top.child, runnerUp) };
+      return { path: top.child, folder: false, line: lineOf(top.child), ...(runnerUp ? { runnerUp } : {}), ...result, fit: fitOf(top.child), steps, also: alsoFor(best, top.child, runnerUp), near: [] };
     }
     step.outcome = "in";
     folder = folderOf(top.child);
-    route.push(`${folder}/`);
   }
   const landed = folderMemoryOf(folder);
   // A folder found through what is inside it shows the best line from there.
@@ -864,5 +959,5 @@ export async function findByLayers(root: string, asked: unknown, semantic?: Sema
   if (!line && inside) line = lineOf(inside[0]);
   const fit = fitOf(inside && inside[1] > (own.get(landed) ?? 0) ? inside[0] : landed);
   runnerUp = bestIn(runnerUp);
-  return { path: landed, folder: true, route, line, ...(runnerUp ? { runnerUp } : {}), ...result, fit, steps, also: alsoFor(landed, runnerUp) };
+  return { path: landed, folder: true, line, ...(runnerUp ? { runnerUp } : {}), ...result, fit, steps, also: alsoFor(best, landed, runnerUp), near: [] };
 }

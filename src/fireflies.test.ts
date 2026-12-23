@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { WebSocket } from "ws";
-import { FireflyNameError, fireflyHome, fireflyName, listFireflies, memoryRoot, renameFirefly, trashFirefly } from "./memory.js";
+import { FireflyNameError, fireflyHome, fireflyName, listFireflies, memoryRoot, renameFirefly, deleteFirefly } from "./memory.js";
 import { startServer, type RunningServer } from "./server.js";
 
 let home: string;
@@ -182,7 +182,7 @@ describe("several fireflies in one firefly", () => {
 
   const remove = (name: string) => fetch(`${server.url}/api/fireflies/${name}`, { method: "DELETE" });
 
-  it("deletes a firefly into the trash, and lets its agents go", async () => {
+  it("deletes a firefly, lets its agents go, and can bring it back", async () => {
     await create("claude");
     const claude = await connect(`${server.url}/mcp/claude`, "claude-code");
     await call(claude, "remember", { topic: "peripheral/kept.md", content: "kept\n", summary: "Kept" });
@@ -191,13 +191,13 @@ describe("several fireflies in one firefly", () => {
 
     const res = await remove("claude");
     expect(res.status).toBe(200);
-    const { trashedTo } = (await res.json()) as any;
+    const { keptIn } = (await res.json()) as any;
 
     expect(changes).toEqual(["deleted claude by the terminal"]);
     expect(fs.existsSync(path.join(home, "fireflies", "claude"))).toBe(false);
-    // Nothing is destroyed: the whole folder is in the trash.
-    expect(trashedTo.startsWith(path.join(home, "trash", "fireflies"))).toBe(true);
-    expect(fs.readFileSync(path.join(trashedTo, "memory", "peripheral", "kept.md"), "utf8")).toBe("kept\n");
+    // Nothing is destroyed yet: the whole folder is kept in rewind.
+    expect(keptIn.startsWith(path.join(home, "rewind", "fireflies"))).toBe(true);
+    expect(fs.readFileSync(path.join(keptIn, "memory", "peripheral", "kept.md"), "utf8")).toBe("kept\n");
     expect((await get("/api/fireflies")).fireflies.map((f: any) => f.name)).toEqual(["firefly"]);
     expect((await fetch(`${server.url}/api/graph?firefly=claude`)).status).toBe(404);
     // Its agent can no longer reach it.
@@ -205,6 +205,24 @@ describe("several fireflies in one firefly", () => {
     // The name is free again, and the new one starts empty.
     expect((await create("claude")).status).toBe(201);
     expect(fs.existsSync(path.join(home, "fireflies", "claude", "memory", "peripheral", "kept.md"))).toBe(false);
+
+    const { deleted } = await get("/api/fireflies");
+    expect(deleted.map((d: any) => d.name)).toEqual(["claude"]);
+    const restore = (id: string) =>
+      fetch(`${server.url}/api/fireflies/restore`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+    // Not over the one that has its name now, and not from anywhere but the list.
+    expect((await restore(deleted[0].id)).status).toBe(409);
+    expect((await restore("../../memory")).status).toBe(404);
+    expect((await rename("claude", "other")).status).toBe(200);
+    expect((await restore(deleted[0].id)).status).toBe(200);
+    expect(fs.readFileSync(path.join(home, "fireflies", "claude", "memory", "peripheral", "kept.md"), "utf8")).toBe("kept\n");
+    const again = await connect(`${server.url}/mcp/claude`, "claude-code");
+    expect((await call(again, "enlighten", { path: "peripheral/kept.md" }))).toBeTruthy();
+    expect((await get("/api/fireflies")).deleted).toEqual([]);
   });
 
   const rename = (from: string, to: unknown) =>
@@ -262,7 +280,7 @@ describe("several fireflies in one firefly", () => {
     const res = await remove("firefly");
     expect(res.status).toBe(400);
     expect(((await res.json()) as any).error).toContain("cannot be deleted");
-    expect(() => trashFirefly(home, "firefly")).toThrow(FireflyNameError);
+    expect(() => deleteFirefly(home, "firefly")).toThrow(FireflyNameError);
 
     expect((await call(agent, "enlighten", { path: "peripheral/safe.md" })).text).toContain("safe");
     expect((await remove("nobody")).status).toBe(404);

@@ -18,7 +18,6 @@ import {
   moveMemory,
   ownCore,
   readMemory,
-  trashDir,
   wordCount,
 } from "./memory.js";
 import type { Rewind } from "./rewind.js";
@@ -188,7 +187,7 @@ export class Dream {
    * @param when    says when a memory was saved and last changed, shown beside it
    */
   constructor(
-    private readonly home: string,
+    home: string,
     private readonly root: string,
     private readonly rewind: Rewind,
     private readonly when?: When,
@@ -649,7 +648,7 @@ export class Dream {
       }
       for (const rel of gone) {
         removing(rel);
-        const result = deleteMemory(this.root, rel, trashDir(this.home));
+        const result = deleteMemory(this.root, rel);
         did.push(...result.touched.map((p) => ({ type: "modify" as const, path: p })));
       }
     }
@@ -683,11 +682,10 @@ export class Dream {
     const c = state.counts;
     const n = (what: string) => c[what] ?? 0;
     const total = Object.values(c).reduce((sum, each) => sum + each, 0);
-    try {
-      this.rewind.record(before, state.by, `dream (${total} ${total === 1 ? "change" : "changes"})`);
-    } catch {
-      // The dream itself went through. Not being able to rewind it must not fail it.
-    }
+    // The copy from before the dream is the only one of what it merged away. If Rewind cannot
+    // take it over, this throws, the copy stays, and the next call of dream tries again.
+    this.rewind.catchUp(before, state.started);
+    this.rewind.record(before, state.by, `dream (${total} ${total === 1 ? "change" : "changes"})`);
     const files = listFiles(this.root);
     const lostWay: string[] = [];
     for (const rel of [...new Set(state.changed)].filter((p) => files.includes(p))) {

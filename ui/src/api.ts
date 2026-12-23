@@ -37,7 +37,7 @@ export interface ThinkingStep {
   options: ThinkingOption[];
   own: number;
   picked?: string;
-  outcome: "in" | "landed" | "tie" | "broad" | "itself" | "empty";
+  outcome: "best" | "in" | "landed" | "tie" | "broad" | "itself" | "empty";
   clear?: boolean;
 }
 
@@ -137,6 +137,13 @@ export interface FireflySummary {
   memories: number;
   /** How many agent sessions are connected to it right now. */
   connected: number;
+}
+
+/** A firefly that was deleted and can still be brought back. */
+export interface DeletedFirefly {
+  id: string;
+  name: string;
+  ts: string;
 }
 
 const getJson = async <T,>(path: string): Promise<T> => {

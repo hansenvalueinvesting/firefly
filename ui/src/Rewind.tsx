@@ -10,6 +10,8 @@ interface Change {
   /** In a few words, e.g. "modify peripheral/example_memory.md". */
   what: string;
   files: Array<{ path: string; was: "created" | "changed" | "removed" }>;
+  /** Set while the change is undone: the undo to undo to have it back. */
+  undoneBy?: string;
 }
 
 /**
@@ -25,12 +27,6 @@ async function answer<T>(res: Response): Promise<T> {
     );
   }
 }
-
-const AFTER: Record<Change["files"][number]["was"], string> = {
-  changed: "goes back to how it was",
-  removed: "comes back",
-  created: "is taken away again",
-};
 
 export const RewindIcon = () => (
   <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
@@ -54,127 +50,120 @@ interface Props {
   onCount?: (count: number) => void;
 }
 
-/** The last few changes made to this memory, newest first, each with a way back to before it. */
+/** How many changes are listed at first, and how many more each time older ones are asked for. */
+const PAGE = 50;
+
+/** The changes made to this memory in the last two weeks, newest first, each with its own undo. */
 export function Rewind({ version, onOpen, onCount }: Props) {
   const [changes, setChanges] = useState<Change[] | null>(null);
-  const [kept, setKept] = useState(5);
-  /** The change being asked about before it is taken back. */
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [days, setDays] = useState(14);
+  /** How many changes there are in all, and how many are asked for. */
+  const [total, setTotal] = useState(0);
+  const [limit, setLimit] = useState(PAGE);
+  /** The change being undone or put back. */
+  const [busy, setBusy] = useState<string | null>(null);
+  /** What went wrong, and at which change (none when the list itself could not be read). */
+  const [problem, setProblem] = useState<{ at?: string; text: string } | null>(null);
 
   useEffect(() => {
     let current = true;
-    fetch(api("/api/rewind"))
-      .then((res) => answer<{ kept?: number; changes?: Change[] }>(res))
+    fetch(api(`/api/rewind?limit=${limit}`))
+      .then((res) => answer<{ days?: number; total?: number; changes?: Change[] }>(res))
       .then((data) => {
         if (!current) return;
         setChanges(data.changes ?? []);
-        if (data.kept) setKept(data.kept);
-        onCount?.(data.changes?.length ?? 0);
-        // The list moved under an open question: ask again rather than guess.
-        setConfirming((id) => (id && data.changes?.some((c) => c.id === id) ? id : null));
+        if (data.days) setDays(data.days);
+        const all = data.total ?? data.changes?.length ?? 0;
+        setTotal(all);
+        onCount?.(all);
       })
       .catch((err: unknown) => {
-        if (current) setProblem(err instanceof Error ? err.message : String(err));
+        if (current) setProblem({ text: err instanceof Error ? err.message : String(err) });
       });
     return () => {
       current = false;
     };
-  }, [version, onCount]);
+  }, [version, limit, onCount]);
 
-  const rewind = async (id: string) => {
-    setBusy(true);
+  /** Undo this change alone, or put it back when it is undone. */
+  const toggle = async (change: Change) => {
+    setBusy(change.id);
     setProblem(null);
     try {
       const res = await fetch(api("/api/rewind"), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id: change.undoneBy ?? change.id }),
       });
       const data = await answer<{ error?: string }>(res);
-      if (!res.ok) throw new Error(data.error ?? "firefly could not rewind.");
-      setConfirming(null);
-      // The list reloads by itself: the rewind is a change to the memory like any other.
+      if (!res.ok) throw new Error(data.error ?? "firefly could not undo it.");
+      // The list reloads by itself: an undo is a change to the memory like any other.
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : String(err));
+      setProblem({ at: change.id, text: err instanceof Error ? err.message : String(err) });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   return (
     <div className="connect rewind">
       <p className="small">
-        firefly keeps the last {kept} changes made to this memory, by an agent or by you, with each file as it was
-        before. Rewinding to a change takes back it and every change after it.
+        Every change made to this memory in the last {days} days, by an agent or by you. Undo takes back that change
+        alone and leaves the others as they are.
       </p>
 
-      {changes !== null && changes.length === 0 && <p className="empty">Nothing to rewind yet.</p>}
+      {changes !== null && changes.length === 0 && <p className="empty">Nothing to undo yet.</p>}
 
       <ol className="rewind-list">
-        {(changes ?? []).map((change, i) => {
-          const steps = i + 1;
-          return (
-            <li key={change.id} className={confirming !== null && i <= (changes ?? []).findIndex((c) => c.id === confirming) ? "going" : undefined}>
-              <div className="rewind-row">
-                <span className="rewind-what">{change.what}</span>
-                <button
-                  type="button"
-                  className="mini"
-                  onClick={() => {
-                    setProblem(null);
-                    setConfirming((current) => (current === change.id ? null : change.id));
-                  }}
-                  aria-expanded={confirming === change.id}
-                >
-                  Rewind
-                </button>
-                <span className="rewind-meta">
-                  {timeOf(change.ts)} · {change.by}
+        {(changes ?? []).map((change) => (
+          <li key={change.id} className={change.undoneBy ? "undone" : undefined}>
+            <div className="rewind-row">
+              <span className="rewind-what">{change.what}</span>
+              <button
+                type="button"
+                className="mini"
+                onClick={() => toggle(change)}
+                disabled={busy !== null}
+                aria-label={`${change.undoneBy ? "Redo" : "Undo"}: ${change.what}`}
+              >
+                {change.undoneBy ? "Redo" : "Undo"}
+              </button>
+              <span className="rewind-meta">
+                {timeOf(change.ts)} · {change.by}
+                {change.undoneBy ? " · undone" : ""}
+              </span>
+              <ul className="rewind-files">
+                {change.files.map((file) => (
+                  <li key={file.path}>
+                    {(file.was === "removed") !== Boolean(change.undoneBy) && file.was !== "changed" ? (
+                      <span className="rewind-path">{file.path}</span>
+                    ) : (
+                      <button type="button" className="rewind-path" onClick={() => onOpen(file.path)}>
+                        {file.path}
+                      </button>
+                    )}{" "}
+                    {file.was}
+                  </li>
+                ))}
+              </ul>
+              {problem?.at === change.id && (
+                <span className="rewind-meta firefly-error" role="alert">
+                  {problem.text}
                 </span>
-                <ul className="rewind-files">
-                  {change.files.map((file) => (
-                    <li key={file.path}>
-                      {file.was === "removed" ? (
-                        <span className="rewind-path">{file.path}</span>
-                      ) : (
-                        <button type="button" className="rewind-path" onClick={() => onOpen(file.path)}>
-                          {file.path}
-                        </button>
-                      )}{" "}
-                      {file.was}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {confirming === change.id && (
-                <div className="firefly-confirm">
-                  <span className="reader-ask">
-                    {steps === 1
-                      ? "Take back this change?"
-                      : `Take back this change and the ${steps - 1 === 1 ? "one" : steps - 1} after it?`}{" "}
-                    {steps === 1 && change.files.length === 1
-                      ? `${change.files[0]!.path} ${AFTER[change.files[0]!.was]}.`
-                      : "Every file they touched goes back to how it was."}{" "}
-                    A rewind cannot be undone.
-                  </span>
-                  <button type="button" className="mini primary" onClick={() => rewind(change.id)} disabled={busy}>
-                    {busy ? "Rewinding…" : steps === 1 ? "Rewind" : `Rewind ${steps} changes`}
-                  </button>
-                  <button type="button" className="mini" onClick={() => setConfirming(null)} disabled={busy}>
-                    Keep
-                  </button>
-                </div>
               )}
-            </li>
-          );
-        })}
+            </div>
+          </li>
+        ))}
       </ol>
+      {changes !== null && total > changes.length && (
+        <button type="button" className="mini" onClick={() => setLimit((n) => n + PAGE)}>
+          Show older ({total - changes.length})
+        </button>
+      )}
 
-      {problem && (
+      {problem && !problem.at && (
         <p className="small firefly-error" role="alert">
-          {problem}
+          {problem.text}
         </p>
       )}
       <p className="small">Changes made to the files outside firefly are not kept here.</p>

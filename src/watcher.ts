@@ -26,7 +26,9 @@ export class MemoryWatcher {
   markOwn(paths: string[]): void {
     for (const rel of paths) {
       const digest = this.digest(rel);
-      if (digest) this.own.set(rel, digest);
+      if (!digest) continue;
+      this.own.set(rel, digest);
+      this.removing.delete(rel); // it is back, so a later disappearance is not the one expected
     }
   }
 
@@ -70,6 +72,9 @@ export class MemoryWatcher {
     watcher.on("unlink", (abs) => {
       const rel = this.rel(abs);
       if (!rel) return;
+      // Word of a delete can come after firefly has put the file back, as when a rewind follows it at once.
+      const digest = this.digest(rel);
+      if (digest !== undefined && this.own.get(rel) === digest) return;
       this.own.delete(rel);
       if (this.removing.delete(rel)) return; // firefly's own delete
       this.onExternalEdit(rel, "remove");

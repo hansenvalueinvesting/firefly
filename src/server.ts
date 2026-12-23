@@ -50,17 +50,21 @@ import {
   reviewFile,
   serveCore,
   statsFile,
-  trashDir,
-  trashFirefly,
-  emptyTrash,
+  REWIND_DAYS,
+  clearOldTrash,
+  clearRewind,
+  deleteFirefly,
+  deletedFireflies,
+  restoreFirefly,
+  rewindDir,
 } from "./memory.js";
 import { ReviewClock } from "./review.js";
 import { NO_TAILSCALE, closeLink, findTailscale, forgetSecret, makeSecret, mountOf, openLink, readSecret, saveSecret, tailnetName, type RemoteInfo, type Tailscale } from "./remote.js";
 import { Dream, type Action } from "./dream.js";
 import { findToForget, unitsOf, without } from "./forget.js";
 import { Dates, dayOf } from "./dates.js";
-import { CLOSE_IN_FULL, CLOSE_MEMORY, CLOSE_TO_BEST, SPREAD_SHARE, SemanticIndex, findByLayers, isWeak, localEmbedder, missingPhrases, type Embedder, type Found, type Spread } from "./search.js";
-import { KEPT, Rewind, RewindError, rewindDir } from "./rewind.js";
+import { CLOSE_IN_FULL, CLOSE_MEMORY, CLOSE_TO_BEST, SPREAD_SHARE, SemanticIndex, findBest, findByLayers, isWeak, localEmbedder, missingPhrases, openingOf, type Embedder, type Found, type Spread } from "./search.js";
+import { Rewind, RewindError } from "./rewind.js";
 import { Sessions, type Call, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
 import { MemoryWatcher } from "./watcher.js";
@@ -168,7 +172,6 @@ export interface FireflySummary {
  */
 function createMcpServer(
   root: string,
-  trash: string,
   sessions: Sessions,
   watcher: MemoryWatcher,
   reviews: ReviewClock,
@@ -205,21 +208,27 @@ function createMcpServer(
       const changed = dayOf(stamp.changed);
       lines.push(changed > saved ? `Saved: ${saved}. Last changed: ${changed}.` : `Saved: ${saved}.`);
     }
-    if (to.length) lines.push(`Links to: ${to.join(", ")}`);
-    if (from.length) lines.push(`Linked from: ${from.join(", ")}`);
+    if (to.length) lines.push(`Links to: ${strongest(file, to)}`);
+    if (from.length) lines.push(`Linked from: ${strongest(file, from)}`);
     if (related) lines.push(related);
     return lines.join("\n");
   };
   /**
-   * The memories firefly itself found to be connected to this one, strongest
-   * first, each with why. An agent pays for every path it is shown, so the
-   * reply names the strongest few and counts the rest; the map draws them all.
+   * An agent pays for every path it is shown, so each list of links names the
+   * strongest few and counts the rest; the map draws them all.
    */
-  const RELATED_SHOWN = 5;
+  const LINKS_SHOWN = 5;
+  function strongest(file: string, paths: string[]): string {
+    if (paths.length <= LINKS_SHOWN) return paths.join(", ");
+    const weights = new Map((connections?.of(file) ?? []).map((c) => [c.path, c.weight]));
+    const shown = [...paths].sort((a, b) => (weights.get(b) ?? 0) - (weights.get(a) ?? 0)).slice(0, LINKS_SHOWN);
+    return `${shown.join(", ")}, and ${paths.length - shown.length} more`;
+  }
+  /** The memories firefly itself found to be connected to this one, strongest first, each with why. */
   function relatedLine(file: string): string | undefined {
     const found = connections?.foundFor(file) ?? [];
     if (found.length === 0) return undefined;
-    const shown = found.slice(0, RELATED_SHOWN).map((c) => `${c.path} (${whyOf(c)})`);
+    const shown = found.slice(0, LINKS_SHOWN).map((c) => `${c.path} (${whyOf(c)})`);
     const more = found.length - shown.length;
     return `Related: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
   }
@@ -230,6 +239,21 @@ function createMcpServer(
     const b = dates?.of(other);
     return a && b && dayOf(b.changed) > dayOf(a.changed) ? ` (changed more recently, on ${dayOf(b.changed)})` : "";
   };
+  /** Parts of the other memories close to what was asked: how each opens, and the piece that matched. */
+  const nearNote = (found: Found): string | undefined => {
+    const parts = found.near.flatMap(({ path: file, piece }) => {
+      try {
+        const opening = openingOf(readMemory(root, file).content);
+        const text = [piece.replace(/\s+/g, " ").includes(opening.replace(/…$/, "")) ? "" : opening, piece].filter(Boolean).join("\n[...]\n");
+        const stamp = dates?.of(file);
+        return text ? [`${file}${stamp ? ` (${dayOf(stamp.changed)})` : ""}\n${text}`] : [];
+      } catch {
+        return [];
+      }
+    });
+    if (parts.length === 0) return undefined;
+    return ["Also close, in part. To read one whole, call enlighten with its path:", ...parts].join("\n\n");
+  };
   /** How a search reached its answer, for the activity log. */
   const thinkingOf = (found: Found | undefined) =>
     found
@@ -239,6 +263,7 @@ function createMcpServer(
           folder: found.folder,
           ...(found.runnerUp ? { runnerUp: found.runnerUp } : {}),
           ...(found.also.length ? { also: found.also } : {}),
+          ...(found.near.length ? { near: found.near.map((n) => n.path) } : {}),
           ...(found.unknown.length ? { unknown: found.unknown } : {}),
         }
       : { steps: [] };
@@ -254,7 +279,7 @@ function createMcpServer(
       title: "Enlighten",
       description:
         'Recall something from memory. Name the thing in a few words, such as "deploy schedule", or ask a question about it, such as "when is the next deploy?". One thing per call: for a question that needs several things, call enlighten once for each. ' +
-        "firefly finds the memory or folder that best fits and returns it with its path. " +
+        "firefly finds the memory or folder that best fits and returns it with its path, and parts of others that came close. " +
         'Or give a path to read that memory, such as "peripheral/example_folder/example_memory.md". ' +
         "A folder comes back as its own memory, which links to what is inside it. " +
         'If you have not seen firefly\'s core in this session, call enlighten("CORE.md") first.',
@@ -290,13 +315,16 @@ function createMcpServer(
       try {
         // A path that leads nowhere is looked for by its name: the folders in it would match everything.
         const wanted = looksLikePath ? (asked.split("/").filter(Boolean).pop() ?? "").replace(/\.md$/i, "").replace(/[-_]+/g, " ") : asked;
-        const found = wanted.trim() ? await findByLayers(root, wanted, semantic, spread, true) : undefined;
+        const found = wanted.trim() ? await findBest(root, wanted, semantic, spread) : undefined;
         // A path that led nowhere and matched nothing is a failed call, and leaves no trace.
         if (!found && looksLikePath) return failure(missed);
         sessions.search(sessionOf(extra), asked, thinkingOf(found));
         if (!found) return reply(`Nothing is saved on "${asked}". Say so, and do not guess. If it could be public knowledge and you have a search tool, look it up there.`);
         const { content } = readMemory(root, found.path);
         sessions.enlighten(sessionOf(extra), found.path);
+        const near = nearNote(found);
+        // Those shown in part need no second mention.
+        const also = found.also.filter((p) => !near || !found.near.some((n) => n.path === p));
         const head = [
           looksLikePath
             ? `There is no memory at "${asked}". This is the closest.`
@@ -304,15 +332,14 @@ function createMcpServer(
               ? `Nothing saved fits "${asked}" well. This is only the closest: check that it is about the same thing before you use it.`
               : undefined,
           `${found.folder ? "Folder" : "Memory"}: ${found.folder ? `${found.path.split("/").slice(0, -1).join("/")}/ (${found.path})` : found.path}`,
-          `Found by: ${[...found.route, ...(found.folder ? [] : [found.path])].join(" → ")}`,
-          found.also.length ? `Also close: ${found.also.map((p) => `${shownPath(p)}${newerNote(found.path, p)}`).join(", ")}` : undefined,
+          also.length ? `Also close: ${also.map((p) => `${shownPath(p)}${newerNote(found.path, p)}`).join(", ")}` : undefined,
           found.unknown.length ? `No memory has the word${found.unknown.length === 1 ? "" : "s"}: ${found.unknown.join(", ")}.` : undefined,
           ...(looksLikePath ? [] : missingPhrases(root, wanted)).map(
             (phrase) => `No memory has "${phrase}". If the question rests on it, say it cannot be answered as asked, rather than answer from something close.`,
           ),
         ].filter(Boolean);
         return {
-          content: [head.join("\n"), shown(found.path, content), notesFor(found.path)]
+          content: [head.join("\n"), shown(found.path, content), notesFor(found.path), near]
             .filter((t): t is string => Boolean(t))
             .map((text) => ({ type: "text" as const, text })),
         };
@@ -500,7 +527,7 @@ function createMcpServer(
         const call: Call = { tool: "forget" };
         const whole = (target: string) => {
           const title = describe(target, readMemory(root, target).content);
-          const result = removeMemory(root, trash, watcher, rewind, who(extra), target);
+          const result = removeMemory(root, watcher, rewind, who(extra), target);
           sessions.remove(sessionOf(extra), result.path, result.touched, call);
           return reply(`forgot "${title}", the whole memory, at ${result.path}`);
         };
@@ -525,7 +552,7 @@ function createMcpServer(
         const next = without(hit.content, hit.unit);
         // A memory left with nothing but its title says nothing: it goes too.
         if (hit.path !== CORE && unitsOf(next).length === 0) {
-          const result = removeMemory(root, trash, watcher, rewind, who(extra), hit.path);
+          const result = removeMemory(root, watcher, rewind, who(extra), hit.path);
           sessions.remove(sessionOf(extra), result.path, result.touched, call);
           return reply(`forgot "${gone}" at ${result.path}`);
         }
@@ -633,7 +660,6 @@ function createMcpServer(
 /** Delete a memory and keep the file watcher from reporting firefly's own changes. */
 function removeMemory(
   root: string,
-  trash: string,
   watcher: MemoryWatcher,
   rewind: Rewind,
   by: string,
@@ -648,7 +674,7 @@ function removeMemory(
     // deleteMemory reports what is wrong with the path.
   }
   try {
-    const result = rewind.keep(by, () => deleteMemory(root, target, trash), (r) => `delete ${r.path}`);
+    const result = rewind.keep(by, () => deleteMemory(root, target), (r) => `delete ${r.path}`);
     watcher.markOwn(result.touched);
     return result;
   } catch (err) {
@@ -657,20 +683,19 @@ function removeMemory(
   }
 }
 
-/** Take back recent changes and keep the file watcher from reporting them as outside edits. */
-function takeBack(rewind: Rewind, watcher: MemoryWatcher, steps: unknown) {
-  const result = rewind.undo(steps, (rel) => watcher.expectRemoval(rel));
+/** Undo one change and keep the file watcher from reporting them as outside edits. */
+function takeBack(rewind: Rewind, watcher: MemoryWatcher, id: unknown) {
+  const result = rewind.undo(id, USER, (rel) => watcher.expectRemoval(rel));
   watcher.markOwn(result.restored);
   return result;
 }
 
-/** One firefly: a memory, with its own log, trash, past versions, review count and sessions. */
+/** One firefly: a memory, with its own log, past versions, review count and sessions. */
 interface Space {
   name: string;
   /** Its own folder, which holds the memory and everything kept about it. */
   home: string;
   root: string;
-  trash: string;
   rewind: Rewind;
   reviews: ReviewClock;
   sessions: Sessions;
@@ -753,14 +778,13 @@ export async function startServer(opts: {
     sessions.on("event", (event: FireflyEvent) => {
       if (CHANGES.has(event.type)) connections.changed();
     });
-    const rewind = new Rewind(rewindDir(home), root, trashDir(home));
+    const rewind = new Rewind(rewindDir(home), root);
     const space: Space = {
       name,
       home,
       root,
       dates,
       connections,
-      trash: trashDir(home),
       rewind,
       dream: new Dream(home, root, rewind, (rel) => dates.of(rel)),
       reviews: new ReviewClock(reviewFile(home)),
@@ -794,20 +818,21 @@ export async function startServer(opts: {
   for (const name of listFireflies(opts.home)) await openSpace(name);
   const main = spaces.get(MAIN)!;
 
-  // The trash is a safety net for deletes, kept for a month. It is emptied of
-  // anything older on start and checked again once a day.
-  const sweepTrash = () => {
-    for (const space of spaces.values()) {
-      try {
-        emptyTrash(path.dirname(space.trash));
-      } catch {
-        // A trash that cannot be emptied now is tried again tomorrow.
+  // Changes can be taken back for REWIND_DAYS days. Older ones are let go of on start and once a day.
+  const sweep = () => {
+    for (const { home } of spaces.values()) {
+      for (const clear of [clearRewind, clearOldTrash]) {
+        try {
+          clear(home);
+        } catch {
+          // What cannot be removed now is tried again tomorrow.
+        }
       }
     }
   };
-  sweepTrash();
-  const trashTimer = setInterval(sweepTrash, 24 * 60 * 60 * 1000);
-  trashTimer.unref();
+  sweep();
+  const sweepTimer = setInterval(sweep, 24 * 60 * 60 * 1000);
+  sweepTimer.unref();
   const sessions = main.sessions;
 
   const stats = new GlobalStats({ file: statsFile(opts.home), ...(opts.stats ?? { enabled: false }) });
@@ -925,7 +950,7 @@ export async function startServer(opts: {
         if (!away.delete(id) && !shuttingDown) space.sessions.end(id);
         owner.delete(id);
       };
-      const mcp = createMcpServer(space.root, space.trash, space.sessions, space.watcher, space.reviews, space.rewind, space.semantic, space.dates, space.connections, space.dream);
+      const mcp = createMcpServer(space.root, space.sessions, space.watcher, space.reviews, space.rewind, space.semantic, space.dates, space.connections, space.dream);
       // Once the agent has introduced itself, the session exists (all dim).
       mcp.server.oninitialized = () => {
         if (transport.sessionId) {
@@ -1058,7 +1083,7 @@ export async function startServer(opts: {
 
   // The fireflies on this device, for the map's switcher.
   app.get("/api/fireflies", (_req, res) => {
-    res.json({ fireflies: [...spaces.values()].map(describe) });
+    res.json({ fireflies: [...spaces.values()].map(describe), deleted: deletedFireflies(opts.home) });
   });
 
   // Adding and deleting happen one at a time, so two requests about the same name cannot cross.
@@ -1099,12 +1124,20 @@ export async function startServer(opts: {
       if (name === MAIN) throw new FireflyNameError(DEFAULT_STAYS);
       const space = spaces.get(name);
       if (!space) throw new FireflyNameError(`There is no firefly named "${name}" here.`, 404);
-      // A deleted firefly has no link: one brought back from the trash starts with remote access off.
+      // A deleted firefly has no link: one that is brought back starts with remote access off.
       await linkDown(space).catch(() => undefined);
       await release(space);
-      const trashedTo = trashFirefly(opts.home, name);
+      const keptIn = deleteFirefly(opts.home, name);
       changed("deleted", name, by);
-      return { name, trashedTo };
+      return { name, keptIn, days: REWIND_DAYS };
+    });
+
+  /** Bring back a firefly deleted in the last REWIND_DAYS days, as it was, at the address it had. */
+  const bringBack = (id: unknown, by: string) =>
+    inTurn(async () => {
+      const back = describe(await openSpace(restoreFirefly(opts.home, id)));
+      changed("added", back.name, by);
+      return back;
     });
 
   // A firefly's address ends in its name, so renaming it changes its address:
@@ -1141,6 +1174,13 @@ export async function startServer(opts: {
   app.post("/api/fireflies", async (req, res) => {
     try {
       res.status(201).json(await addFirefly((req.body as { name?: unknown } | undefined)?.name, asker(req)));
+    } catch (err) {
+      fireflyProblem(res, err);
+    }
+  });
+  app.post("/api/fireflies/restore", async (req, res) => {
+    try {
+      res.json(await bringBack((req.body as { id?: unknown } | undefined)?.id, asker(req)));
     } catch (err) {
       fireflyProblem(res, err);
     }
@@ -1288,8 +1328,8 @@ export async function startServer(opts: {
 
   app.delete("/api/file", (req, res) => {
     try {
-      const { root, trash, watcher, sessions, rewind } = spaceOf(res);
-      const result = removeMemory(root, trash, watcher, rewind, USER, String(req.query.path ?? ""));
+      const { root, watcher, sessions, rewind } = spaceOf(res);
+      const result = removeMemory(root, watcher, rewind, USER, String(req.query.path ?? ""));
       sessions.remove(null, result.path, result.touched);
       res.json({ path: result.path, removedLines: result.removedLines, stillLinkedFrom: result.stillLinkedFrom });
     } catch (err) {
@@ -1306,10 +1346,10 @@ export async function startServer(opts: {
     }
   };
 
-  // A folder and everything in it, to the trash.
+  // A folder and everything in it.
   app.delete("/api/folder", (req, res) => {
     try {
-      const { root, trash, watcher, sessions, rewind } = spaceOf(res);
+      const { root, watcher, sessions, rewind } = spaceOf(res);
       const target = String(req.query.path ?? "");
       const inside = listFiles(root);
       let going: string[] = [];
@@ -1321,7 +1361,7 @@ export async function startServer(opts: {
         // deleteFolder reports what is wrong with the path.
       }
       try {
-        const result = rewind.keep(USER, () => deleteFolder(root, target, trash), (r) => `delete folder ${r.folder}`);
+        const result = rewind.keep(USER, () => deleteFolder(root, target), (r) => `delete folder ${r.folder}`);
         watcher.markOwn(result.touched);
         sessions.remove(null, result.path, result.touched);
         res.json({ path: result.path, removed: result.removed, stillLinkedFrom: result.stillLinkedFrom });
@@ -1380,18 +1420,19 @@ export async function startServer(opts: {
     }
   });
 
-  // The last few changes, and taking them back.
-  app.get("/api/rewind", (_req, res) => {
-    res.json({ kept: KEPT, changes: spaceOf(res).rewind.list() });
+  // The changes of the last REWIND_DAYS days, newest first (the most recent `limit`), and undoing any one of them.
+  app.get("/api/rewind", (req, res) => {
+    const changes = spaceOf(res).rewind.list();
+    const asked = Number(req.query.limit);
+    const limit = Number.isInteger(asked) && asked > 0 ? asked : 50;
+    res.json({ days: REWIND_DAYS, total: changes.length, changes: changes.slice(0, limit) });
   });
   app.post("/api/rewind", (req, res) => {
     try {
       const { rewind, watcher, sessions } = spaceOf(res);
-      // The map names the change to go back to, so a change made since the list was shown cannot shift it.
-      const { id, steps } = (req.body ?? {}) as { id?: unknown; steps?: unknown };
-      const result = takeBack(rewind, watcher, id === undefined ? steps : rewind.stepsTo(id));
-      sessions.rewind(null, result.undone.length, [...result.restored, ...result.removed]);
-      res.json({ undone: result.undone.length, restored: result.restored, removed: result.removed });
+      const result = takeBack(rewind, watcher, (req.body as { id?: unknown } | undefined)?.id);
+      sessions.rewind(null, 1, [...result.restored, ...result.removed]);
+      res.json({ undone: result.undone.id, restored: result.restored, removed: result.removed });
     } catch (err) {
       res
         .status(err instanceof RewindError ? err.status : 400)
@@ -1491,7 +1532,7 @@ export async function startServer(opts: {
     },
     close: async () => {
       shuttingDown = true;
-      clearInterval(trashTimer);
+      clearInterval(sweepTimer);
       listeners.clear();
       changeListeners.clear();
       await stats.stop();

@@ -14,7 +14,7 @@ firefly has four commands.
 Use it before you answer anything about the user, their work or an earlier conversation.
 
 - Call enlighten once for each thing you need. Name the thing, or ask the question: enlighten("launch") or enlighten("when is the launch?").
-- firefly returns the memory that fits best, with its path. To read a memory it links to, call enlighten with that path.
+- firefly returns the memory that fits best, with its path, and parts of others that came close. To read one of those whole, or a memory it links to, call enlighten with its path.
 - If nothing comes back, it is not saved. Say so, and do not guess.
 - If what comes back does not fit the question (a different name, title or thing), or lacks something the answer needs, say first that it cannot be answered as asked, and why; then say what is saved. Do not answer from something close, and do not fill the gap with an estimate.
 
@@ -23,6 +23,7 @@ Use it before you reply, whenever the user gives a fact, a preference, a decisio
 
 - Call remember(topic, content). The topic is the thing in a few words. The content is the fact in full sentences, with the exact names and numbers, the date and who said it.
 - Keep the specifics, not a summary: the actual names, numbers and list items, in order. Say whose it is: something you gave is yours ("I suggested ...").
+- If what you save contradicts core, correct core in the same turn: forget the old fact, then remember the right one with the topic "CORE.md". If you cannot tell which is right, ask the user.
 - firefly puts it where it belongs and replies with the path.
 - For something needed in almost every session, the topic is "CORE.md".
 

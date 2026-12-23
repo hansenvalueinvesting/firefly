@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { FIREFLY, mapUrl, type FireflySummary } from "./api";
+import { timeOf } from "./ActivityLog";
+import { FIREFLY, mapUrl, type DeletedFirefly, type FireflySummary } from "./api";
 import { BinIcon, PencilIcon, TabButton } from "./FloatingTab";
 
 /**
@@ -22,12 +23,14 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 interface Props {
   /** Every firefly on this device, the default one first. */
   fireflies: FireflySummary[];
+  /** The deleted ones that can still be brought back, the latest first. */
+  deleted: DeletedFirefly[];
   /** Ask for the list again, after something changed. */
   onChanged: () => void;
 }
 
-/** The fireflies on this device: go into one, start a new one, rename one or delete one. */
-export function Fireflies({ fireflies, onChanged }: Props) {
+/** The fireflies on this device: go into one, start a new one, rename one, delete one or bring one back. */
+export function Fireflies({ fireflies, deleted, onChanged }: Props) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +104,29 @@ export function Fireflies({ fireflies, onChanged }: Props) {
       setProblem(err instanceof Error ? err.message : String(err));
     } finally {
       setDeleting(false);
+    }
+  };
+
+  /** The deleted firefly being brought back, and what went wrong if it could not be. */
+  const [returning, setReturning] = useState<string | null>(null);
+  const [unreturned, setUnreturned] = useState<string | null>(null);
+
+  const bringBack = async (id: string) => {
+    setReturning(id);
+    setUnreturned(null);
+    try {
+      const res = await fetch("/api/fireflies/restore", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const data = await answer<{ error?: string }>(res);
+      if (!res.ok) throw new Error(data.error ?? "firefly could not bring it back.");
+      onChanged();
+    } catch (err) {
+      setUnreturned(err instanceof Error ? err.message : String(err));
+    } finally {
+      setReturning(null);
     }
   };
 
@@ -207,7 +233,8 @@ export function Fireflies({ fireflies, onChanged }: Props) {
                 <div className="firefly-confirm">
                   <span className="reader-ask">
                     Delete {f.name} and its {count(f.memories, "memory", "memories")}?
-                    {f.connected > 0 ? ` ${count(f.connected, "agent is", "agents are")} connected to it.` : ""}
+                    {f.connected > 0 ? ` ${count(f.connected, "agent is", "agents are")} connected to it.` : ""} You
+                    can bring it back for 14 days.
                   </span>
                   <button type="button" className="mini danger" onClick={() => remove(f.name)} disabled={deleting}>
                     {deleting ? "Deleting…" : "Delete"}
@@ -226,6 +253,30 @@ export function Fireflies({ fireflies, onChanged }: Props) {
           );
         })}
       </ul>
+
+      {deleted.length > 0 && (
+        <>
+          <h3>Deleted in the last 14 days</h3>
+          <ul className="rewind-list">
+            {deleted.map((d) => (
+              <li key={d.id}>
+                <div className="rewind-row">
+                  <span className="rewind-what">{d.name}</span>
+                  <button type="button" className="mini" onClick={() => bringBack(d.id)} disabled={returning !== null}>
+                    {returning === d.id ? "Bringing back…" : "Bring back"}
+                  </button>
+                  <span className="rewind-meta">{timeOf(d.ts)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {unreturned && (
+            <p className="small firefly-error" role="alert">
+              {unreturned}
+            </p>
+          )}
+        </>
+      )}
 
       <h3>Start a new firefly</h3>
       <form className="firefly-new" onSubmit={create}>

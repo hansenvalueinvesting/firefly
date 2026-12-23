@@ -1,5 +1,5 @@
 import { CORE, CORE_EMPTY, isFolderMemory, readMemory } from "./memory.js";
-import { findByLayers, isWeak, keywordSearch, words, type Found, type SemanticIndex, type Spread } from "./search.js";
+import { findBest, isWeak, keywordSearch, words, type Found, type SemanticIndex, type Spread } from "./search.js";
 
 /**
  * How forget finds what an agent means. The agent says what to forget in its
@@ -84,7 +84,7 @@ export interface ToForget {
  */
 export async function findToForget(root: string, said: string, semantic?: SemanticIndex, spread?: Spread): Promise<ToForget | undefined> {
   const what = said.trim().replace(/\s+/g, " ").replace(LEAD, "").trim() || said.trim();
-  const searched = await findByLayers(root, what, semantic, spread, true);
+  const searched = await findBest(root, what, semantic, spread);
   const found = searched && !isWeak(searched) ? searched : undefined;
 
   // The memory the search landed on, and the few that came close: the sentence meant may be in any of them.

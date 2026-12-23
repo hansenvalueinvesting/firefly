@@ -26,7 +26,6 @@ import {
   readMemory,
   renderIndex,
   serveCore,
-  trashDir,
   wordCount,
   writeMemory,
 } from "./memory.js";
@@ -343,7 +342,6 @@ describe("core", () => {
 });
 
 describe("delete", () => {
-  const trash = () => trashDir(home);
   beforeEach(() => {
     writeMemory(root, "peripheral/old-plan.md", "# Old plan\n", "A plan we dropped");
     writeMemory(root, "peripheral/project.md", "# Project\n\nReplaced the [[old-plan]] in May.\n", "The project");
@@ -352,7 +350,7 @@ describe("delete", () => {
   });
 
   it("removes the file, its folder's link line and bare link lines, and reports remaining mentions", () => {
-    const result = deleteMemory(root, "peripheral/old-plan.md", trash());
+    const result = deleteMemory(root, "peripheral/old-plan.md");
 
     expect(listFiles(root)).not.toContain("peripheral/old-plan.md");
     expect(read("peripheral/peripheral.md")).not.toContain("old-plan");
@@ -370,34 +368,26 @@ describe("delete", () => {
     expect(result.touched.sort()).toEqual(["peripheral/events/launch.md", "peripheral/peripheral.md"]);
   });
 
-  it("moves the file to the trash, outside the memory, instead of destroying it", () => {
-    const result = deleteMemory(root, "peripheral/old-plan.md", trash());
-    expect(result.trashedTo.startsWith(trash())).toBe(true);
-    expect(path.basename(result.trashedTo)).toMatch(/__peripheral__old-plan\.md$/);
-    expect(fs.readFileSync(result.trashedTo, "utf8")).toBe("# Old plan\n");
-    expect(trash().startsWith(root)).toBe(false);
-  });
-
   it("never deletes CORE.md or the peripheral folder", () => {
     // Even when the peripheral folder is empty, it stays.
     for (const file of listFiles(root)) {
       if (file.startsWith("peripheral/") && !/(^|\/)([^/]+)\/\2\.md$/.test(file)) {
-        deleteMemory(root, file, trash());
+        deleteMemory(root, file);
       }
     }
-    deleteMemory(root, "peripheral/events", trash());
-    expect(() => deleteMemory(root, "peripheral", trash())).toThrow(/cannot be deleted/);
-    expect(() => deleteMemory(root, "peripheral/peripheral.md", trash())).toThrow(/cannot be deleted/);
+    deleteMemory(root, "peripheral/events");
+    expect(() => deleteMemory(root, "peripheral")).toThrow(/cannot be deleted/);
+    expect(() => deleteMemory(root, "peripheral/peripheral.md")).toThrow(/cannot be deleted/);
     expect(listFiles(root)).toEqual(["CORE.md", "peripheral/peripheral.md"]);
-    expect(() => deleteMemory(root, "CORE.md", trash())).toThrow(/cannot be deleted/);
-    expect(() => deleteMemory(root, "", trash())).toThrow(/cannot be deleted/);
+    expect(() => deleteMemory(root, "CORE.md")).toThrow(/cannot be deleted/);
+    expect(() => deleteMemory(root, "")).toThrow(/cannot be deleted/);
     expect(listFiles(root)).toContain("CORE.md");
   });
 
   it("deletes a folder only once it is empty", () => {
-    expect(() => deleteMemory(root, "peripheral/events", trash())).toThrow(/still holds 1 item/);
-    deleteMemory(root, "peripheral/events/launch.md", trash());
-    const result = deleteMemory(root, "peripheral/events", trash());
+    expect(() => deleteMemory(root, "peripheral/events")).toThrow(/still holds 1 item/);
+    deleteMemory(root, "peripheral/events/launch.md");
+    const result = deleteMemory(root, "peripheral/events");
     expect(result.path).toBe("peripheral/events/events.md");
     expect(fs.existsSync(path.join(root, "peripheral", "events"))).toBe(false);
     expect(read("peripheral/peripheral.md")).not.toContain("[[events]]");
@@ -405,8 +395,8 @@ describe("delete", () => {
   });
 
   it("refuses missing files and unsafe paths", () => {
-    expect(() => deleteMemory(root, "peripheral/nope.md", trash())).toThrow(MemoryNotFoundError);
-    expect(() => deleteMemory(root, "../../etc/hosts.md", trash())).toThrow(MemoryPathError);
+    expect(() => deleteMemory(root, "peripheral/nope.md")).toThrow(MemoryNotFoundError);
+    expect(() => deleteMemory(root, "../../etc/hosts.md")).toThrow(MemoryPathError);
   });
 });
 
@@ -787,17 +777,16 @@ describe("MCP server", () => {
     await call("remember", { topic: "peripheral/example_memory.md", content: "# Release\nWe deploy every Friday at noon.\n" });
     await call("remember", { topic: "peripheral/example_folder/other.md", content: "# Team\nThe deploy is run by two people.\n" });
 
-    // The memory comes back whole, with its path and the way it was found.
+    // The memory comes back whole, with its path.
     const found = await call("enlighten", { path: "Friday deploy" });
     expect(found.isError).toBe(false);
     expect(found.text).toContain("Memory: peripheral/example_memory.md");
-    expect(found.text).toContain("Found by: peripheral/ → peripheral/example_memory.md");
     expect(found.text).toContain("We deploy every Friday at noon.");
     expect(found.text).not.toContain("To do");
 
-    // Inside a folder, the route goes through it.
+    // Inside a folder, the path says which.
     const team = await call("enlighten", { path: "two people" });
-    expect(team.text).toContain("Found by: peripheral/ → peripheral/example_folder/ → peripheral/example_folder/other.md");
+    expect(team.text).toContain("Memory: peripheral/example_folder/other.md");
     expect(team.text).toContain("The deploy is run by two people.");
 
     expect((await call("enlighten", { path: "zebra" })).text).toContain('Nothing is saved on "zebra"');
@@ -869,6 +858,16 @@ describe("MCP server", () => {
     expect((await call("dream", {})).text).toContain("Dream, folder 1 of 3: peripheral/atlas/");
     await new Promise((r) => setTimeout(r, 400));
     expect(server.sessions.events().some((e) => e.type === "external-edit")).toBe(false);
+  });
+
+  it("names the five strongest links and counts the rest", async () => {
+    for (let i = 1; i <= 8; i++) await call("remember", { topic: `peripheral/from${i}.md`, content: `Number ${i} points at [[hub]].`, summary: `from ${i}` });
+    await call("remember", { topic: "peripheral/hub.md", content: "# Hub\n\nSee [[from1]] and [[from2]].", summary: "hub" });
+    const { text } = await call("enlighten", { path: "peripheral/hub.md" });
+    expect(text).toContain("Links to: peripheral/from1.md, peripheral/from2.md\n");
+    const line = text.split("\n").find((l) => l.startsWith("Linked from: "))!;
+    expect(line).toMatch(/, and 3 more$/);
+    expect(line.match(/peripheral\/from\d\.md/g)).toHaveLength(5);
   });
 
   it("returns tool errors, not crashes, for bad input", async () => {
