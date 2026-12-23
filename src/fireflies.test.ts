@@ -88,34 +88,34 @@ describe("several fireflies in one firefly", () => {
 
   it("keeps each firefly's memory, log and sessions apart", async () => {
     await create("claude");
-    const jinx = await connect(server.mcpUrl, "jinx");
+    const scout = await connect(server.mcpUrl, "scout");
     const claude = await connect(`${server.url}/mcp/claude`, "claude-code");
 
-    await call(jinx, "remember", { topic: "peripheral/jinx-only.md", content: "# Jinx\n", summary: "Only Jinx knows" });
+    await call(scout, "remember", { topic: "peripheral/scout-only.md", content: "# Scout\n", summary: "Only Scout knows" });
     await call(claude, "remember", { topic: "peripheral/claude-only.md", content: "# Claude\n", summary: "Only Claude knows" });
 
     // Neither can read what the other saved.
-    expect((await call(claude, "enlighten", { path: "peripheral/jinx-only.md" })).text).not.toContain("# Jinx");
-    expect((await call(jinx, "enlighten", { path: "what only Claude knows" })).text).not.toContain("# Claude");
-    expect((await call(claude, "enlighten", { path: "only Jinx" })).text).not.toContain("# Jinx");
-    expect((await call(claude, "enlighten", { path: "peripheral" })).text).not.toContain("jinx-only");
-    expect((await call(claude, "review", {})).text).not.toContain("jinx-only");
+    expect((await call(claude, "enlighten", { path: "peripheral/scout-only.md" })).text).not.toContain("# Scout");
+    expect((await call(scout, "enlighten", { path: "what only Claude knows" })).text).not.toContain("# Claude");
+    expect((await call(claude, "enlighten", { path: "only Scout" })).text).not.toContain("# Scout");
+    expect((await call(claude, "enlighten", { path: "peripheral" })).text).not.toContain("scout-only");
+    expect((await call(claude, "review", {})).text).not.toContain("scout-only");
 
     // On disk, each is in its own folder.
-    expect(fs.existsSync(path.join(memoryRoot(home), "peripheral", "jinx-only.md"))).toBe(true);
+    expect(fs.existsSync(path.join(memoryRoot(home), "peripheral", "scout-only.md"))).toBe(true);
     expect(fs.existsSync(path.join(memoryRoot(home), "peripheral", "claude-only.md"))).toBe(false);
     expect(fs.existsSync(path.join(home, "fireflies", "claude", "memory", "peripheral", "claude-only.md"))).toBe(true);
 
     // The map's data is per firefly too.
     const ids = (g: any) => g.nodes.map((n: any) => n.id);
-    expect(ids(await get("/api/graph"))).toContain("peripheral/jinx-only.md");
+    expect(ids(await get("/api/graph"))).toContain("peripheral/scout-only.md");
     expect(ids(await get("/api/graph"))).not.toContain("peripheral/claude-only.md");
     expect(ids(await get("/api/graph?firefly=claude"))).toContain("peripheral/claude-only.md");
-    expect((await get("/api/sessions")).sessions.map((s: any) => s.client)).toEqual(["jinx"]);
+    expect((await get("/api/sessions")).sessions.map((s: any) => s.client)).toEqual(["scout"]);
     expect((await get("/api/sessions?firefly=claude")).sessions.map((s: any) => s.client)).toEqual(["claude-code"]);
     const paths = (e: any) => e.events.map((x: any) => x.path).filter(Boolean);
     expect(paths(await get("/api/events"))).not.toContain("peripheral/claude-only.md");
-    expect(paths(await get("/api/events?firefly=claude"))).not.toContain("peripheral/jinx-only.md");
+    expect(paths(await get("/api/events?firefly=claude"))).not.toContain("peripheral/scout-only.md");
     expect(fs.readFileSync(path.join(home, "activity-log.md"), "utf8")).not.toContain("claude-only");
     expect(fs.readFileSync(path.join(home, "fireflies", "claude", "activity-log.md"), "utf8")).toContain("claude-only");
 
@@ -308,7 +308,7 @@ describe("several fireflies in one firefly", () => {
   });
 
   it("gives an agent no tools for managing fireflies: those belong to the person, on the map", async () => {
-    const agent = await connect(server.mcpUrl, "jinx");
+    const agent = await connect(server.mcpUrl, "scout");
     const names = (await agent.listTools()).tools.map((t) => t.name);
     expect(names.some((n) => n.includes("firefly") || n.includes("fireflies"))).toBe(false);
   });

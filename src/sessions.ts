@@ -55,7 +55,7 @@ export interface FireflyEvent {
   client?: string;
   /** The call the agent made, when it was remember or forget: what the log shows in place of write, modify or delete. */
   tool?: "remember" | "forget" | "dream";
-  /** remember: what was saved. forget: the text taken out (none when the whole memory went, or nothing did). */
+  /** remember: what was saved. forget: the text taken out (none when the whole memory went, or nothing did). rewind: the change undone or redone. */
   text?: string;
 }
 
@@ -201,7 +201,7 @@ export function toRow(event: FireflyEvent, agent: string | null): string {
         ? "new"
         : "updated"
       : event.type === "rewind"
-        ? `${event.steps ?? 1} ${event.steps === 1 || event.steps === undefined ? "change" : "changes"}`
+        ? `${event.steps ?? 1} ${event.steps === 1 || event.steps === undefined ? "change" : "changes"}${event.text ? `, ${event.text}` : ""}`
         : event.type === "search"
           ? event.query
           : event.change
@@ -270,7 +270,11 @@ export function fromRow(line: string): FireflyEvent | undefined {
       // A damaged details cell loses only the steps, never the row.
     }
   }
-  if (type === "rewind") event.steps = Number.parseInt(note ?? "", 10) || 1;
+  if (type === "rewind") {
+    event.steps = Number.parseInt(note ?? "", 10) || 1;
+    const what = /^\d+ changes?, (.+)$/.exec(note ?? "")?.[1];
+    if (what) event.text = what;
+  }
   if (indexes) event.indexes = indexes.split(", ");
   if (type === "session-start" && agent) event.client = agent;
   return event;
@@ -383,12 +387,13 @@ export class Sessions extends EventEmitter<{ event: [FireflyEvent] }> {
   }
 
   /** Recent changes were taken back. `session` is null when a person did it from the map. */
-  rewind(session: string | null, steps: number, putBack: string[]): FireflyEvent {
+  rewind(session: string | null, steps: number, putBack: string[], what?: string): FireflyEvent {
     return this.record({
       session,
       ...(session ? {} : { actor: "user" as const }),
       type: "rewind",
       steps,
+      ...(what ? { text: what } : {}),
       ...(putBack.length ? { indexes: putBack } : {}),
     });
   }

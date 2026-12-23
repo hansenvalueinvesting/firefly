@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const S = path.dirname(new URL(import.meta.url).pathname);
-const REPO = "/Users/hansenjinx/Claude Code/firefly-dev";
+const REPO = new URL("../..", import.meta.url).pathname.replace(/\/$/, "").replaceAll("%20", " ");
 const search = await import(pathToFileURL(path.join(REPO, "dist/search.js")).href);
 const req = createRequire(path.join(REPO, "package.json"));
 const tf = await import(pathToFileURL(req.resolve("@huggingface/transformers")).href);

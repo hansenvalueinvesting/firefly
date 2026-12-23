@@ -118,16 +118,16 @@ describe("session state", () => {
         {
           folder: "peripheral/people/",
           options: [
-            { path: "peripheral/people/emma.md", folder: false, score: 1.5 },
+            { path: "peripheral/people/ellis.md", folder: false, score: 1.5 },
             { path: "peripheral/people/sam.md", folder: false, score: 0.4 },
           ],
           own: 0.2,
-          picked: "peripheral/people/emma.md",
+          picked: "peripheral/people/ellis.md",
           outcome: "landed" as const,
           clear: true,
         },
       ],
-      found: "peripheral/people/emma.md",
+      found: "peripheral/people/ellis.md",
       folder: false,
       unknown: ["dating|now"],
     };

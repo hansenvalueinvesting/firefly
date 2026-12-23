@@ -77,23 +77,23 @@ describe("init", () => {
   });
 
   it("turns each folder's INDEX.md into the folder's own memory, losing nothing", () => {
-    put("peripheral/INDEX.md", "# Peripheral\n\n- [[people]] — family and friends (folder)\n- [[jinx]] — the assistant (folder)\n");
-    put("peripheral/people/INDEX.md", "# People\n\n- [[emma]] — Hansen's girlfriend\n");
-    put("peripheral/people/emma.md", "# Emma\n");
+    put("peripheral/INDEX.md", "# Peripheral\n\n- [[people]] — family and friends (folder)\n- [[scout]] — the assistant (folder)\n");
+    put("peripheral/people/INDEX.md", "# People\n\n- [[ellis]] — Alex's girlfriend\n");
+    put("peripheral/people/ellis.md", "# Ellis\n");
     // A memory already named for its folder becomes the folder's memory, with the list added at its end.
-    put("peripheral/jinx/INDEX.md", "# Jinx\n\n- [[bridge]] — how messages reach it\n");
-    put("peripheral/jinx/jinx.md", "# Jinx\nThe assistant.\n");
-    put("peripheral/jinx/bridge.md", "See [[people/INDEX]] and [[jinx/INDEX.md|the folder]].\n");
+    put("peripheral/scout/INDEX.md", "# Scout\n\n- [[bridge]] — how messages reach it\n");
+    put("peripheral/scout/scout.md", "# Scout\nThe assistant.\n");
+    put("peripheral/scout/bridge.md", "See [[people/INDEX]] and [[scout/INDEX.md|the folder]].\n");
     const result = initMemory(home);
     expect(result.converted).toHaveLength(3);
     const files = listFiles(root);
     expect(files.some((f) => f.endsWith("INDEX.md"))).toBe(false);
-    expect(fs.readFileSync(path.join(root, "peripheral", "people", "people.md"), "utf8")).toBe("# People\n\n- [[emma]] — Hansen's girlfriend\n");
-    expect(fs.readFileSync(path.join(root, "peripheral", "jinx", "jinx.md"), "utf8")).toBe(
-      "# Jinx\nThe assistant.\n\n## In this folder\n\n- [[bridge]] — how messages reach it\n",
+    expect(fs.readFileSync(path.join(root, "peripheral", "people", "people.md"), "utf8")).toBe("# People\n\n- [[ellis]] — Alex's girlfriend\n");
+    expect(fs.readFileSync(path.join(root, "peripheral", "scout", "scout.md"), "utf8")).toBe(
+      "# Scout\nThe assistant.\n\n## In this folder\n\n- [[bridge]] — how messages reach it\n",
     );
     expect(fs.readFileSync(path.join(root, "peripheral", "peripheral.md"), "utf8")).toContain("[[people]] — family and friends");
-    expect(fs.readFileSync(path.join(root, "peripheral", "jinx", "bridge.md"), "utf8")).toBe("See [[people]] and [[jinx|the folder]].\n");
+    expect(fs.readFileSync(path.join(root, "peripheral", "scout", "bridge.md"), "utf8")).toBe("See [[people]] and [[scout|the folder]].\n");
     for (const file of files) {
       for (const link of extractLinks(fs.readFileSync(path.join(root, ...file.split("/")), "utf8"))) {
         expect(resolveLink(link, files).ok, `${file}: [[${link}]]`).toBe(true);

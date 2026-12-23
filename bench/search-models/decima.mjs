@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const D = path.dirname(new URL(import.meta.url).pathname);
-const req = createRequire("/Users/hansenjinx/Claude Code/firefly-dev/package.json");
+const req = createRequire(new URL("../../package.json", import.meta.url));
 const ort = req("onnxruntime-node");
 const tf = await import(pathToFileURL(req.resolve("@huggingface/transformers")).href);
 const cfg = JSON.parse(fs.readFileSync(path.join(D, "decima.json"), "utf8"));

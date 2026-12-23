@@ -13,7 +13,7 @@ const time = timeOf;
 /** How a session is named everywhere: the agent's name plus a short id, since two sessions can share a name. */
 export const sessionLabel = (agent: string | null | undefined, id: string) => `${agent ?? "Agent"} ${id.slice(0, 4)}`;
 
-const ICONS: Record<FireflyEvent["type"], string> = {
+export const ICONS: Record<FireflyEvent["type"], string> = {
   "session-start": "◌",
   "session-end": "○",
   enlighten: "✦",
@@ -33,7 +33,7 @@ const ICONS: Record<FireflyEvent["type"], string> = {
  * The three calls that change memory, drawn as what they do to the map:
  * remember adds a node, forget strikes one out, dream is the night's tidy-up.
  */
-function ToolIcon({ tool }: { tool: "remember" | "forget" | "dream" }) {
+export function ToolIcon({ tool }: { tool: "remember" | "forget" | "dream" }) {
   const svg = { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   if (tool === "remember")
     return (
@@ -137,6 +137,7 @@ function describe(event: Row): string {
     case "link":
       return `${event.path} → ${event.to}`;
     case "rewind":
+      if (event.text) return event.text.replace(/^undo: /, "undid: ").replace(/^redo: /, "redid: ");
       return event.steps === undefined || event.steps === 1 ? "undid a change" : `took back the last ${event.steps} changes`;
     case "external-edit":
       return `${event.path} (${event.change === "remove" ? "removed" : "edited"} outside firefly)`;

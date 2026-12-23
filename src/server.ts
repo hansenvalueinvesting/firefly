@@ -399,7 +399,8 @@ function createMcpServer(
               }
               return editMemory(root, existing, "", text);
             },
-            (r) => `modify ${r.path}`,
+            (r) => `remember ${r.path} (added to)`,
+            text,
           );
           watcher.markOwn([result.path]);
           sessions.modify(sessionOf(extra), result.path, call);
@@ -409,7 +410,8 @@ function createMcpServer(
           const result = rewind.keep(
             who(extra),
             () => createMemory(root, file, body),
-            (r) => `write ${r.path} (new)`,
+            (r) => `remember ${r.path} (new)`,
+            text,
           );
           watcher.markOwn(result.touched);
           sessions.write(sessionOf(extra), result.path, result.created, result.touched.filter((p) => p !== result.path), call);
@@ -446,7 +448,8 @@ function createMcpServer(
           const result = rewind.keep(
             who(extra),
             () => modifyMemory(root, target, body),
-            (r) => `modify ${r.path} (replaced)`,
+            (r) => `remember ${r.path} (replaced)`,
+            text,
           );
           watcher.markOwn([result.path]);
           sessions.modify(sessionOf(extra), result.path, call);
@@ -527,7 +530,7 @@ function createMcpServer(
         const call: Call = { tool: "forget" };
         const whole = (target: string) => {
           const title = describe(target, readMemory(root, target).content);
-          const result = removeMemory(root, watcher, rewind, who(extra), target);
+          const result = removeMemory(root, watcher, rewind, who(extra), target, `"${title}"`);
           sessions.remove(sessionOf(extra), result.path, result.touched, call);
           return reply(`forgot "${title}", the whole memory, at ${result.path}`);
         };
@@ -552,14 +555,15 @@ function createMcpServer(
         const next = without(hit.content, hit.unit);
         // A memory left with nothing but its title says nothing: it goes too.
         if (hit.path !== CORE && unitsOf(next).length === 0) {
-          const result = removeMemory(root, watcher, rewind, who(extra), hit.path);
+          const result = removeMemory(root, watcher, rewind, who(extra), hit.path, gone);
           sessions.remove(sessionOf(extra), result.path, result.touched, call);
           return reply(`forgot "${gone}" at ${result.path}`);
         }
         const result = rewind.keep(
           who(extra),
           () => modifyMemory(root, hit.path, next),
-          (r) => `modify ${r.path}`,
+          (r) => `forget ${r.path} (one part)`,
+          gone,
         );
         watcher.markOwn([result.path]);
         sessions.modify(sessionOf(extra), result.path, call);
@@ -664,6 +668,8 @@ function removeMemory(
   rewind: Rewind,
   by: string,
   target: unknown,
+  /** For a forget: what it took out. */
+  forgot?: string,
 ) {
   // Tell the watcher first: the file is gone the moment deleteMemory returns.
   let expected: string | undefined;
@@ -674,7 +680,12 @@ function removeMemory(
     // deleteMemory reports what is wrong with the path.
   }
   try {
-    const result = rewind.keep(by, () => deleteMemory(root, target), (r) => `delete ${r.path}`);
+    const result = rewind.keep(
+      by,
+      () => deleteMemory(root, target),
+      (r) => (forgot === undefined ? `delete ${r.path}` : `forget ${r.path} (whole memory)`),
+      forgot,
+    );
     watcher.markOwn(result.touched);
     return result;
   } catch (err) {
@@ -1299,7 +1310,7 @@ export async function startServer(opts: {
         res.json({ path: existing.path, content: existing.content });
         return;
       }
-      const result = rewind.keep(USER, () => modifyMemory(root, existing.path, content), (r) => `modify ${r.path}`);
+      const result = rewind.keep(USER, () => modifyMemory(root, existing.path, content), (r) => `edit ${r.path}`);
       watcher.markOwn([result.path]);
       sessions.modify(null, result.path);
       res.json({ path: result.path, content: result.content });
@@ -1316,7 +1327,7 @@ export async function startServer(opts: {
       const result = rewind.keep(
         USER,
         () => createMemory(root, target, content),
-        (r) => `write ${r.path} (new)`,
+        (r) => `new ${r.path}`,
       );
       watcher.markOwn(result.touched);
       sessions.write(null, result.path, result.created, result.touched.filter((p) => p !== result.path));
@@ -1431,7 +1442,7 @@ export async function startServer(opts: {
     try {
       const { rewind, watcher, sessions } = spaceOf(res);
       const result = takeBack(rewind, watcher, (req.body as { id?: unknown } | undefined)?.id);
-      sessions.rewind(null, 1, [...result.restored, ...result.removed]);
+      sessions.rewind(null, 1, [...result.restored, ...result.removed], `${result.undone.undoOf ? "redo" : "undo"}: ${result.undone.what.replace(/^(undo|redo): /, "")}`);
       res.json({ undone: result.undone.id, restored: result.restored, removed: result.removed });
     } catch (err) {
       res

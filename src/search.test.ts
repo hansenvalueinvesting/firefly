@@ -46,7 +46,7 @@ beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-search-"));
   initMemory(home);
   root = memoryRoot(home);
-  writeMemory(root, "peripheral/people/emma.md", "# Emma\nHansen's girlfriend. They met in college.\n", "Emma");
+  writeMemory(root, "peripheral/people/ellis.md", "# Ellis\nAlex's girlfriend. They met in college.\n", "Ellis");
   writeMemory(root, "peripheral/release-steps.md", "# Releases\nBump the version, then ship it to npm.\n", "How releases go");
   writeMemory(root, "peripheral/mac.md", "# The Mac mini\nThe machine has 24 GB of memory and runs the server.\n", "The Mac");
   writeMemory(root, "peripheral/notes.md", "# Notes\nMemory memory memory. Nothing about anything else.\n", "Notes");
@@ -58,7 +58,7 @@ describe("search by words", () => {
     for (const name of ["one", "two", "three", "four"]) writeMemory(root, `peripheral/${name}.md`, `About memory, ${name}.\n`, name);
     const result = keywordSearch(root, "college memory");
     // "college" is in one memory, "memory" in most: the rare word wins even against three mentions of the common one.
-    expect(result.hits[0]!.path).toBe("peripheral/people/emma.md");
+    expect(result.hits[0]!.path).toBe("peripheral/people/ellis.md");
     expect(result.unknown).toEqual([]);
     expect(keywordSearch(root, "obsidian memory").unknown).toEqual(["obsidian"]);
   });
@@ -70,24 +70,24 @@ describe("search by words", () => {
     expect(keywordSearch(root, "releasing").hits).toEqual([]);
     expect(keywordSearch(root, "releases").hits[0]!.path).toBe("peripheral/release-steps.md");
     expect(keywordSearch(root, "ser").hits).toEqual([]); // too short to stand for longer words
-    expect(keywordSearch(root, "girl").hits[0]!.path).toBe("peripheral/people/emma.md");
+    expect(keywordSearch(root, "girl").hits[0]!.path).toBe("peripheral/people/ellis.md");
   });
 
   it("looks past words that say nothing about which memory is meant", () => {
     // Little words are left out, unless they are all there is.
-    expect(keywordSearch(root, "what is the college").hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
+    expect(keywordSearch(root, "what is the college").hits.map((h) => h.path)).toEqual(["peripheral/people/ellis.md"]);
     expect(keywordSearch(root, "the").hits.length).toBeGreaterThan(0);
     // A word in most memories is left out when there are other words to go on.
     for (let i = 0; i < 8; i++) writeMemory(root, `peripheral/sam-${i}.md`, `Sam note ${i}.\n`, `Sam ${i}`);
-    expect(keywordSearch(root, "sam college").hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
+    expect(keywordSearch(root, "sam college").hits.map((h) => h.path)).toEqual(["peripheral/people/ellis.md"]);
     expect(keywordSearch(root, "sam dating").hits).toEqual([]);
     // The eight notes, and peripheral's own memory, which describes them.
     expect(keywordSearch(root, "sam").hits.length).toBe(9);
   });
 
   it("counts only the words beside a folder memory's links, not the names they link to", () => {
-    fs.writeFileSync(path.join(root, "peripheral", "people", "people.md"), "# People\n\n- [[emma]] — Hansen's partner\n");
-    expect(keywordSearch(root, "emma").hits.map((h) => h.path)).toEqual(["peripheral/people/emma.md"]);
+    fs.writeFileSync(path.join(root, "peripheral", "people", "people.md"), "# People\n\n- [[ellis]] — Alex's partner\n");
+    expect(keywordSearch(root, "ellis").hits.map((h) => h.path)).toEqual(["peripheral/people/ellis.md"]);
     expect(keywordSearch(root, "partner").hits.map((h) => h.path)).toEqual(["peripheral/people/people.md"]);
   });
 
@@ -111,7 +111,7 @@ describe("names no memory holds", () => {
     expect(missingPhrases(root, 'the "Mac mini" memory')).toEqual([]);
     expect(missingPhrases(root, 'the "Mac studio" memory')).toEqual(["Mac studio"]);
     expect(missingPhrases(root, "how many engineers do I lead")).toEqual([]);
-    expect(missingPhrases(root, "Emma. Hansen")).toEqual([]);
+    expect(missingPhrases(root, "Ellis. Alex")).toEqual([]);
   });
 });
 
@@ -130,7 +130,7 @@ describe("search by meaning", () => {
     const index = new SemanticIndex(root, path.join(home, "search.json"), async () => embedder);
     const found = await findByLayers(root, "who is his spouse", index);
     expect(found).toMatchObject({
-      path: "peripheral/people/emma.md",
+      path: "peripheral/people/ellis.md",
       folder: false,
       semantic: true,
       unknown: ["spouse"],
@@ -158,7 +158,7 @@ describe("search by meaning", () => {
     expect(Object.keys(kept.docs).sort()).toEqual([
       "CORE.md",
       "peripheral/mac.md",
-      "peripheral/people/emma.md",
+      "peripheral/people/ellis.md",
       "peripheral/people/people.md",
       "peripheral/peripheral.md",
       "peripheral/release-steps.md",
@@ -170,7 +170,7 @@ describe("search by meaning", () => {
       throw new Error("no model");
     });
     const found = await findByLayers(root, "college", index);
-    expect(found).toMatchObject({ path: "peripheral/people/emma.md", semantic: false });
+    expect(found).toMatchObject({ path: "peripheral/people/ellis.md", semantic: false });
   });
 
   it("writes nothing once closed", async () => {
@@ -183,7 +183,7 @@ describe("search by meaning", () => {
 });
 
 const seedTopics = () => {
-  writeMemory(root, "peripheral/family/family.md", "# Family\nHansen's parents and brother.\n");
+  writeMemory(root, "peripheral/family/family.md", "# Family\nAlex's parents and brother.\n");
   writeMemory(root, "peripheral/family/mom.md", "# Mom\nLives in Toronto. Birthday in March.\n");
   writeMemory(root, "peripheral/family/dad.md", "# Dad\nLives in Toronto. Likes fishing.\n");
   writeMemory(root, "peripheral/family/brother.md", "# Brother\nStudies in Toronto.\n");
@@ -290,10 +290,10 @@ describe("enlighten by what is asked", () => {
           .map((c) => c.text)
           .join("\n");
       const found = await text("his spouse");
-      expect(found).toContain("Memory: peripheral/people/emma.md");
+      expect(found).toContain("Memory: peripheral/people/ellis.md");
       expect(found).not.toContain("Found by");
       expect(found).toContain("No memory has the word: spouse.");
-      expect(found).toContain("Hansen's girlfriend. They met in college.");
+      expect(found).toContain("Alex's girlfriend. They met in college.");
       expect(await text("zebra")).toBe('Nothing is saved on "zebra". Say so, and do not guess. If it could be public knowledge and you have a search tool, look it up there.');
     } finally {
       await client.close();

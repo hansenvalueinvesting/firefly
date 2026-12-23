@@ -278,7 +278,7 @@ export function App() {
           collapsible={false}
           onClose={() => setRewindOpen(false)}
         >
-          <Rewind version={version} onOpen={open} onCount={setRewindable} />
+          <Rewind version={version} sessions={firefly.sessions} onOpen={open} onCount={setRewindable} />
         </FloatingTab>
       )}
 

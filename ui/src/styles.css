@@ -1233,9 +1233,33 @@ a.firefly-row .firefly-state {
   border-radius: 7px;
 }
 
+/* The rows of the activity log, each with its undo at the end. */
+.rewind-log {
+  margin: 10px -12px;
+}
+
+.rewind-line {
+  position: relative;
+}
+
+/* Beside the memory's path, so the line above keeps its full width for who did it. */
+.rewind-line .mini {
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
+}
+
+.rewind-line .log-path,
+.rewind-line .log-more {
+  padding-right: 64px;
+}
+
 /* A change that is undone stays in its place, dimmed, until it is redone. */
-.rewind-list > li.undone .rewind-what {
-  color: var(--muted);
+.rewind-log > li.undone .log-row {
+  opacity: 0.6;
+}
+
+.rewind-log > li.undone .log-path {
   text-decoration: line-through;
 }
 

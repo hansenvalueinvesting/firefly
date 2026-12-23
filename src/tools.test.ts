@@ -118,7 +118,7 @@ describe("write", () => {
   });
 
   it("overwrites CORE.md without touching the index", () => {
-    const result = writeMemory(root, "CORE.md", "# Core\n\n- Hansen prefers TypeScript\n");
+    const result = writeMemory(root, "CORE.md", "# Core\n\n- Alex prefers TypeScript\n");
     expect(result).toMatchObject({ created: false, indexLines: [] });
   });
 
@@ -248,65 +248,65 @@ describe("modify", () => {
 });
 
 describe("edit (modify for agents)", () => {
-  const emma = "# Emma\n\nGirlfriend since 2024.\n\n- Birthday: 14 June.\n- Loves hiking.\n";
+  const ellis = "# Ellis\n\nGirlfriend since 2024.\n\n- Birthday: 14 June.\n- Loves hiking.\n";
   beforeEach(() => {
-    writeMemory(root, "peripheral/people/emma.md", emma, "Emma");
+    writeMemory(root, "peripheral/people/ellis.md", ellis, "Ellis");
   });
 
   it("replaces part of a line and leaves the rest as it was", () => {
-    const result = editMemory(root, "peripheral/people/emma.md", "14 June", "15 June");
-    expect(read("peripheral/people/emma.md")).toBe(emma.replace("14 June", "15 June"));
-    expect(result.was).toBe(emma);
+    const result = editMemory(root, "peripheral/people/ellis.md", "14 June", "15 June");
+    expect(read("peripheral/people/ellis.md")).toBe(ellis.replace("14 June", "15 June"));
+    expect(result.was).toBe(ellis);
     expect(result.loose).toBe(false);
   });
 
   it("replaces several lines at once", () => {
-    editMemory(root, "peripheral/people/emma.md", "- Birthday: 14 June.\n- Loves hiking.", "- Birthday: 14 June, born 1999.");
-    expect(read("peripheral/people/emma.md")).toBe("# Emma\n\nGirlfriend since 2024.\n\n- Birthday: 14 June, born 1999.\n");
+    editMemory(root, "peripheral/people/ellis.md", "- Birthday: 14 June.\n- Loves hiking.", "- Birthday: 14 June, born 1999.");
+    expect(read("peripheral/people/ellis.md")).toBe("# Ellis\n\nGirlfriend since 2024.\n\n- Birthday: 14 June, born 1999.\n");
   });
 
   it("deletes a line without leaving an empty one", () => {
-    editMemory(root, "peripheral/people/emma.md", "- Birthday: 14 June.", "");
-    expect(read("peripheral/people/emma.md")).toBe("# Emma\n\nGirlfriend since 2024.\n\n- Loves hiking.\n");
-    editMemory(root, "peripheral/people/emma.md", "- Loves hiking.\n", "");
-    expect(read("peripheral/people/emma.md")).toBe("# Emma\n\nGirlfriend since 2024.\n");
+    editMemory(root, "peripheral/people/ellis.md", "- Birthday: 14 June.", "");
+    expect(read("peripheral/people/ellis.md")).toBe("# Ellis\n\nGirlfriend since 2024.\n\n- Loves hiking.\n");
+    editMemory(root, "peripheral/people/ellis.md", "- Loves hiking.\n", "");
+    expect(read("peripheral/people/ellis.md")).toBe("# Ellis\n\nGirlfriend since 2024.\n");
   });
 
   it("adds at the end when old_text is empty, or after the line given", () => {
-    editMemory(root, "peripheral/people/emma.md", "", "- Favourite food: Thai.");
-    expect(read("peripheral/people/emma.md")).toBe(`${emma}- Favourite food: Thai.\n`);
-    editMemory(root, "peripheral/people/emma.md", "- Birthday: 14 June.", "- Birthday: 14 June.\n- Lives in Leeds.");
-    expect(read("peripheral/people/emma.md")).toContain("- Birthday: 14 June.\n- Lives in Leeds.\n- Loves hiking.");
+    editMemory(root, "peripheral/people/ellis.md", "", "- Favourite food: Thai.");
+    expect(read("peripheral/people/ellis.md")).toBe(`${ellis}- Favourite food: Thai.\n`);
+    editMemory(root, "peripheral/people/ellis.md", "- Birthday: 14 June.", "- Birthday: 14 June.\n- Lives in Leeds.");
+    expect(read("peripheral/people/ellis.md")).toContain("- Birthday: 14 June.\n- Lives in Leeds.\n- Loves hiking.");
   });
 
   it("refuses old_text that is in the memory more than once, and changes nothing", () => {
-    expect(() => editMemory(root, "peripheral/people/emma.md", "- ", "* ")).toThrow(/2 times/);
-    expect(read("peripheral/people/emma.md")).toBe(emma);
+    expect(() => editMemory(root, "peripheral/people/ellis.md", "- ", "* ")).toThrow(/2 times/);
+    expect(read("peripheral/people/ellis.md")).toBe(ellis);
   });
 
   it("refuses old_text that is not there, and shows the closest line", () => {
-    expect(() => editMemory(root, "peripheral/people/emma.md", "- Birthday: 4 July.", "x")).toThrow(
-      /old_text is not in "peripheral\/people\/emma\.md", so nothing changed\. The closest line is:\n- Birthday: 14 June\./,
+    expect(() => editMemory(root, "peripheral/people/ellis.md", "- Birthday: 4 July.", "x")).toThrow(
+      /old_text is not in "peripheral\/people\/ellis\.md", so nothing changed\. The closest line is:\n- Birthday: 14 June\./,
     );
-    expect(() => editMemory(root, "peripheral/people/emma.md", "Loves hiking.", "Loves hiking.")).toThrow(/nothing changed/);
-    expect(() => editMemory(root, "peripheral/people/emma.md", "", "")).toThrow(MemoryInputError);
+    expect(() => editMemory(root, "peripheral/people/ellis.md", "Loves hiking.", "Loves hiking.")).toThrow(/nothing changed/);
+    expect(() => editMemory(root, "peripheral/people/ellis.md", "", "")).toThrow(MemoryInputError);
     expect(() => editMemory(root, "peripheral/people/nope.md", "a", "b")).toThrow(MemoryNotFoundError);
-    expect(read("peripheral/people/emma.md")).toBe(emma);
+    expect(read("peripheral/people/ellis.md")).toBe(ellis);
   });
 
   it("finds whole lines copied with different spacing", () => {
-    const result = editMemory(root, "peripheral/people/emma.md", "-  Loves hiking.  \n", "- Loves climbing.");
+    const result = editMemory(root, "peripheral/people/ellis.md", "-  Loves hiking.  \n", "- Loves climbing.");
     expect(result.loose).toBe(true);
-    expect(read("peripheral/people/emma.md")).toBe(emma.replace("hiking", "climbing"));
+    expect(read("peripheral/people/ellis.md")).toBe(ellis.replace("hiking", "climbing"));
   });
 
   it("finds a folder memory's link line as enlighten shows it", () => {
     writeMemory(root, "peripheral/people/sam.md", "# Sam\n", "Sam");
     const shown = renderIndex(root, read("peripheral/people/people.md"), "peripheral/people/people.md");
     expect(shown).toContain("peripheral/people/sam.md — Sam");
-    editMemory(root, "peripheral/people/people.md", "peripheral/people/sam.md — Sam", "- [[sam]] — Sam, Hansen's brother");
-    expect(read("peripheral/people/people.md")).toContain("- [[sam]] — Sam, Hansen's brother\n");
-    expect(read("peripheral/people/people.md")).toContain("- [[emma]] — Emma");
+    editMemory(root, "peripheral/people/people.md", "peripheral/people/sam.md — Sam", "- [[sam]] — Sam, Alex's brother");
+    expect(read("peripheral/people/people.md")).toContain("- [[sam]] — Sam, Alex's brother\n");
+    expect(read("peripheral/people/people.md")).toContain("- [[ellis]] — Ellis");
   });
 
   it("changes only core's own part", () => {
@@ -644,11 +644,11 @@ describe("MCP server", () => {
   });
 
   it("makes a folder's memory when a save needs one, and puts what is remembered about a folder under its heading", async () => {
-    const made = await call("remember", { topic: "peripheral/people/emma.md", content: "# Emma\n", summary: "Emma" });
-    expect(made.text).toBe("remembered at peripheral/people/emma.md");
-    const described = await call("remember", { topic: "peripheral/people/people.md", content: "The people in Hansen's life." });
+    const made = await call("remember", { topic: "peripheral/people/ellis.md", content: "# Ellis\n", summary: "Ellis" });
+    expect(made.text).toBe("remembered at peripheral/people/ellis.md");
+    const described = await call("remember", { topic: "peripheral/people/people.md", content: "The people in Alex's life." });
     expect(described.isError).toBe(false);
-    expect(read("peripheral/people/people.md")).toBe("# People\n\nThe people in Hansen's life.\n\n- [[emma]] — Emma\n");
+    expect(read("peripheral/people/people.md")).toBe("# People\n\nThe people in Alex's life.\n\n- [[ellis]] — Ellis\n");
   });
 
   it("forgets in one step what the agent describes, and lets a person delete from the map", async () => {
@@ -852,8 +852,16 @@ describe("MCP server", () => {
     expect(buildGraph(root).broken).toEqual([]);
 
     // The whole dream is one change, which the user can take back from the map.
-    const { changes } = (await (await fetch(`${server.url}/api/rewind`)).json()) as { changes: Array<{ what: string }> };
+    const { changes } = (await (await fetch(`${server.url}/api/rewind`)).json()) as { changes: Array<{ id: string; what: string }> };
     expect(changes[0]!.what).toBe("dream (3 changes)");
+    const dreamed = listFiles(root).map(read);
+    const post = (id: string) =>
+      fetch(`${server.url}/api/rewind`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+    expect((await post(changes[0]!.id)).status).toBe(200);
+    expect(read("CORE.md")).not.toContain("Details: [[atlas-app]]");
+    const undone = (await (await fetch(`${server.url}/api/rewind`)).json()) as { changes: Array<{ undoneBy: string }> };
+    expect((await post(undone.changes[0]!.undoneBy)).status).toBe(200);
+    expect(listFiles(root).map(read)).toEqual(dreamed);
     // The next dream starts from the top again.
     expect((await call("dream", {})).text).toContain("Dream, folder 1 of 3: peripheral/atlas/");
     await new Promise((r) => setTimeout(r, 400));

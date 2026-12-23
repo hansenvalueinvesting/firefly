@@ -7,6 +7,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { buildGraph } from "./graph.js";
 import { deleteFolder, deleteMemory, initMemory, listFiles, memoryRoot, modifyMemory, moveMemory, rewindDir, stampOf, writeMemory } from "./memory.js";
 import { Rewind, RewindError } from "./rewind.js";
+import { fromRow } from "./sessions.js";
 import { startServer, type RunningServer } from "./server.js";
 
 let home: string;
@@ -251,6 +252,36 @@ describe("rewind through the server", () => {
     expect(outside()).toBe(before);
   });
 
+  it("undoes a remember and a forget, named as in the activity log", async () => {
+    await call("remember", { topic: "peripheral/plan.md", content: "# Plan\n\n- The launch is in May.\n- The colour is green." });
+    await call("remember", { topic: "peripheral/plan.md", content: "- The venue is the town hall." });
+    await call("forget", { what: "the launch is in May" });
+    const list = async () => ((await (await fetch(`${server.url}/api/rewind`)).json()) as any).changes;
+    const post = (id: string) =>
+      fetch(`${server.url}/api/rewind`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+    const changes = await list();
+    expect(changes.map((c: any) => c.what)).toEqual([
+      "forget peripheral/plan.md (one part)",
+      "remember peripheral/plan.md (added to)",
+      "remember peripheral/plan.md (new)",
+    ]);
+    expect(changes[0].text).toBe("- The launch is in May.");
+    // The middle one alone: what was forgotten stays forgotten.
+    expect((await post(changes[1].id)).status).toBe(200);
+    expect(read("peripheral/plan.md")).toContain("green");
+    expect(read("peripheral/plan.md")).not.toContain("town hall");
+    expect(read("peripheral/plan.md")).not.toContain("May");
+    await post(changes[0].id);
+    expect(read("peripheral/plan.md")).toContain("May");
+    expect(read("peripheral/plan.md")).not.toContain("town hall");
+    await post((await list())[1].undoneBy);
+    expect(read("peripheral/plan.md")).toContain("town hall");
+    expect(server.sessions.events().at(-1)!.text).toBe("redo: remember peripheral/plan.md (added to)");
+    // It reads the same after a restart.
+    const log = fs.readFileSync(path.join(home, "activity-log.md"), "utf8").trim().split("\n").at(-1)!;
+    expect(fromRow(log)).toMatchObject({ type: "rewind", steps: 1, text: "redo: remember peripheral/plan.md (added to)" });
+  });
+
   it("lets the map undo a change, and signs what the user changes", async () => {
     await call("remember", { topic: "peripheral/a.md", content: "one", summary: "a" });
     await fetch(`${server.url}/api/file`, {
@@ -265,9 +296,10 @@ describe("rewind through the server", () => {
     expect(((await (await fetch(`${server.url}/api/rewind?limit=1`)).json()) as any).changes).toHaveLength(1);
     expect(changes.map((c: any) => [c.by, c.what])).toEqual([
       ["you (on the map)", "delete peripheral/a.md"],
-      ["you (on the map)", "modify peripheral/a.md"],
-      [expect.stringContaining("test-agent"), "write peripheral/a.md (new)"],
+      ["you (on the map)", "edit peripheral/a.md"],
+      [expect.stringContaining("test-agent"), "remember peripheral/a.md (new)"],
     ]);
+    expect(changes[2].text).toBe("one");
 
     const res = await fetch(`${server.url}/api/rewind`, {
       method: "POST",
@@ -277,7 +309,7 @@ describe("rewind through the server", () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as any).undone).toBe(changes[0].id);
     expect(read("peripheral/a.md")).toBe("two");
-    expect(server.sessions.events().at(-1)).toMatchObject({ type: "rewind", actor: "user", steps: 1 });
+    expect(server.sessions.events().at(-1)).toMatchObject({ type: "rewind", actor: "user", steps: 1, text: "undo: delete peripheral/a.md" });
 
     const gone = await fetch(`${server.url}/api/rewind`, {
       method: "POST",

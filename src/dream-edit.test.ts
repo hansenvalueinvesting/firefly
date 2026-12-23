@@ -22,16 +22,16 @@ const step = (dream: Dream, actions?: Action[]) => dream.call(actions, "t", () =
 
 describe("dream: edit", () => {
   it("merges memories into one at the edited path, across folders, and points links there", async () => {
-    writeMemory(root, "peripheral/jinx/dreamer.md", "# Jinx's dreamer\n\nBuilt on 2026-12-17 in dreaming-agent/.\n", "dreamer");
+    writeMemory(root, "peripheral/scout/dreamer.md", "# Scout's dreamer\n\nBuilt on 2026-12-17 in dreaming-agent/.\n", "dreamer");
     writeMemory(root, "peripheral/agents/dreamer-schedule.md", "# Dreamer schedule\n\nDreams 20 minutes before each 5-hour reset.\n", "schedule");
     writeMemory(root, "peripheral/notes.md", "# Notes\n\nSee [[dreamer-schedule]] for when it runs.\n", "notes");
     const dream = new Dream(home, root, rewind);
     await step(dream);
     const reply = await step(dream, [
-      { do: "edit", path: "peripheral/jinx/dreamer.md", merge: ["peripheral/agents/dreamer-schedule.md"], content: "# Jinx's dreamer\n\nBuilt on 2026-12-17 in dreaming-agent/. Dreams 20 minutes before each 5-hour reset." },
+      { do: "edit", path: "peripheral/scout/dreamer.md", merge: ["peripheral/agents/dreamer-schedule.md"], content: "# Scout's dreamer\n\nBuilt on 2026-12-17 in dreaming-agent/. Dreams 20 minutes before each 5-hour reset." },
     ]);
     expect(reply.text).not.toContain("Not done");
-    expect(read("peripheral/jinx/dreamer.md")).toContain("Dreams 20 minutes before each 5-hour reset.");
+    expect(read("peripheral/scout/dreamer.md")).toContain("Dreams 20 minutes before each 5-hour reset.");
     expect(listFiles(root)).not.toContain("peripheral/agents/dreamer-schedule.md");
     expect(read("peripheral/notes.md")).toContain("See [[dreamer]] for when it runs.");
     expect(read("peripheral/agents/agents.md")).not.toContain("dreamer-schedule");

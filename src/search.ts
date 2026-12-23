@@ -756,8 +756,8 @@ async function scoreAll(root: string, asked: unknown, semantic: SemanticIndex | 
   const meant = new Set(byMeaning.filter((h) => h.score >= MEANING_ALONE).map((h) => h.path));
   const worded = new Set(byWords.hits.map((h) => h.path));
   // Each way of matching backs the other up. A memory found by words alone
-  // must hold more than half the words asked ("Hansen" alone says little
-  // about "who is Hansen dating"); one found by meaning alone must be close.
+  // must hold more than half the words asked ("Alex" alone says little
+  // about "who is Alex dating"); one found by meaning alone must be close.
   // When that leaves nothing, half the words will do: a near match, with the
   // words no memory has named, tells an agent more than nothing at all.
   const backed = (share: (matched: number) => boolean) =>

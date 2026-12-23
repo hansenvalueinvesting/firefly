@@ -28,8 +28,10 @@ export interface Change {
   ts: string;
   /** Who made it: an agent session's label, or "you (on the map)". */
   by: string;
-  /** In a few words, e.g. "modify peripheral/example_memory.md". */
+  /** What was done, as the activity log names it, e.g. "remember peripheral/example_memory.md (added to)". */
   what: string;
+  /** What a remember saved or a forget took out, shortened. */
+  text?: string;
   files: ChangedFile[];
   /** For an undo: the change it undid. */
   undoOf?: string;
@@ -60,6 +62,9 @@ export class RewindError extends Error {
 }
 
 type Snapshot = Map<string, string>;
+
+/** How much of what was saved or taken out is kept to show beside a change. */
+const SHOWN = 200;
 
 const LINK_LINE = /^\s*[-*+]\s*\[\[([^\]|#]+)/;
 /** How a folder's memory names a file in it, or a folder by the folder's own memory. */
@@ -124,11 +129,11 @@ export class Rewind {
    * A change that took a memory away and could not be kept is put right again,
    * since nothing else would have a copy.
    */
-  keep<T>(by: string, run: () => T, what: (result: T) => string): T {
+  keep<T>(by: string, run: () => T, what: (result: T) => string, text?: string): T {
     const before = this.snapshot();
     const result = run();
     try {
-      this.record(before, by, what(result));
+      this.record(before, by, what(result), undefined, { text });
     } catch (err) {
       const now = this.snapshot();
       if ([...before.keys()].some((rel) => !now.has(rel))) {
@@ -151,7 +156,7 @@ export class Rewind {
     by: string,
     what: string,
     after: Map<string, string> = this.snapshot(),
-    undoOf?: string,
+    also: { text?: string | undefined; undoOf?: string } = {},
   ): void {
     const files: ChangedFile[] = [];
     for (const [rel, content] of before) {
@@ -176,7 +181,9 @@ export class Rewind {
       }
     }
     fs.mkdirSync(folder, { recursive: true });
-    const change: Change = { id, ts: at.toISOString(), by, what, files, ...(undoOf ? { undoOf } : {}) };
+    const change: Change = { id, ts: at.toISOString(), by, what, files };
+    if (also.text) change.text = also.text.length > SHOWN ? `${also.text.slice(0, SHOWN)}…` : also.text;
+    if (also.undoOf) change.undoOf = also.undoOf;
     fs.writeFileSync(path.join(folder, "change.json"), `${JSON.stringify(change, null, 2)}\n`);
   }
 
@@ -343,7 +350,7 @@ export class Rewind {
     }
 
     // Kept before it is done: what an undo takes away is nowhere else.
-    this.record(now, by, `${change.undoOf ? "redo" : "undo"}: ${change.what.replace(/^(undo|redo): /, "")}`, then, change.id);
+    this.record(now, by, `${change.undoOf ? "redo" : "undo"}: ${change.what.replace(/^(undo|redo): /, "")}`, then, { undoOf: change.id });
     for (const rel of removed) {
       aboutToRemove?.(rel);
       this.takeAway(rel);
