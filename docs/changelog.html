@@ -179,7 +179,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.27</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.28</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -202,6 +202,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-28">0.5.28</a></li>
       <li><a href="#v0-5-27">0.5.27</a></li>
       <li><a href="#v0-5-26">0.5.26</a></li>
       <li><a href="#v0-5-25">0.5.25</a></li>
@@ -274,6 +275,19 @@
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
+    <section id="v0-5-28">
+      <h2>0.5.28</h2>
+      <p class="date">23 December 2026</p>
+      <ul>
+        <li>Rewind keeps every change of the last 14 days, not only the last 5. Each has its own Undo, which takes back that change alone and leaves everything done since as it is. Redo puts it back. When a later change rewrote the same lines, firefly undoes nothing and names the change to undo first.</li>
+        <li>There is no trash any more: Rewind brings back what was deleted. What is already in the trash stays there for the 30 days it had, and then the folder goes.</li>
+        <li>A deleted firefly can be brought back for 14 days, from the fireflies tab.</li>
+        <li>Enlighten and forget look through every memory at once, instead of going down the folders one by one. Enlighten also shows parts of up to four other memories that came close.</li>
+        <li>Under a memory, enlighten names the five strongest links each way and says how many more there are, so its replies are shorter.</li>
+        <li>When something an agent saves contradicts core, it is told to correct core as well.</li>
+        <li>Fixed: a memory put back right after it was deleted could be logged as edited outside firefly.</li>
+      </ul>
+    </section>
     <section id="v0-5-27">
       <h2>0.5.27</h2>
       <p class="date">21 December 2026</p>
