@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod login;
 mod server;
 mod update;
 
@@ -13,7 +14,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
@@ -64,19 +65,6 @@ fn open_outside(app: &AppHandle, url: &tauri::Url) {
     }
 }
 
-#[tauri::command]
-fn opens_at_login(app: AppHandle) -> bool {
-    app.autolaunch().is_enabled().unwrap_or(false)
-}
-
-#[tauri::command]
-fn open_at_login(app: AppHandle, on: bool) -> Result<bool, String> {
-    let login = app.autolaunch();
-    let done = if on { login.enable() } else { login.disable() };
-    done.map_err(|e| e.to_string())?;
-    Ok(login.is_enabled().unwrap_or(on))
-}
-
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
@@ -101,8 +89,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             update::check_update,
             update::install_update,
-            opens_at_login,
-            open_at_login
+            login::opens_at_login,
+            login::open_at_login
         ])
         .menu(|app| {
             let menu = Menu::default(app)?;
@@ -124,6 +112,7 @@ fn main() {
             }
         })
         .setup(|app| {
+            login::on_by_default(app.handle());
             TrayIconBuilder::with_id("firefly")
                 .icon_templated(tauri::include_image!("icons/tray.png"))
                 .tooltip("firefly")

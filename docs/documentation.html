@@ -254,7 +254,8 @@
         </div></li>
       </ol>
       <h3>Keep it running</h3>
-      <p>firefly has to be running for agents to reach their memory. Closing the window leaves it running: click firefly in the Dock or the menu bar to open the window again. Quitting firefly stops it. To have it start by itself, turn on <strong>Open at login</strong>, under the Connected or Disconnected button.</p>
+      <p>firefly has to be running for agents to reach their memory. Closing the window leaves it running: click firefly in the Dock or the menu bar to open the window again. Quitting firefly stops it, and agents then use their own memory, if they have one, until you open it again.</p>
+      <p>firefly opens by itself, without its window, when you log in. To change that, use the <strong>Open at login</strong> switch under the Connected or Disconnected button.</p>
       <h3>Update</h3>
       <p>When there is a new version, an Update button appears at the top right of the window. It installs the new version and opens firefly again. You can also choose Check for Updates… in the firefly menu. Your memories are not touched.</p>
       <h3 id="from-npm">If you installed firefly with npm</h3>
@@ -272,7 +273,7 @@
 
     <section id="connect">
       <h2>Connecting agents</h2>
-      <p>firefly works with any agent that speaks MCP. Add it to the agent as an MCP server of type HTTP at this address, then start a new session in the agent.</p>
+      <p>firefly works with any agent that speaks MCP. Add it to the agent as an MCP server of type HTTP at this address, then start a new session in the agent. If the agent lets you add it for one project or for all of them, choose all, so every session has the same memory.</p>
       <div class="cmd"><code>http://localhost:7077/mcp/firefly</code><button type="button">Copy</button></div>
       <p>Many agents take a config block instead of an address:</p>
       <div class="cmd"><code>{

@@ -18,7 +18,7 @@ firefly is an app for Macs with Apple silicon, macOS 13.5 or newer.
 
 2. Open it. The first time, your Mac says it could not check firefly: choose Done, open System Settings, then Privacy & Security, and choose Open Anyway beside firefly.
 
-3. Connect your agent: add firefly as an MCP server of type HTTP at this address, then start a new session in the agent.
+3. Connect your agent: add firefly as an MCP server of type HTTP at this address, for all your projects, then start a new session in the agent.
 
    ```
    http://localhost:7077/mcp/firefly
