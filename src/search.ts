@@ -869,6 +869,45 @@ export async function findBest(root: string, asked: unknown, semantic?: Semantic
   };
 }
 
+/** One memory in the list a person gets when searching on the map. */
+export interface Listed {
+  path: string;
+  /** Its first heading, or its file name when it has none. */
+  title: string;
+}
+
+/** A memory scoring less than this share of the best one is left out of the list, unless its name matches. */
+export const LISTED = 0.3;
+/** The most memories the list holds. */
+export const MOST_LISTED = 30;
+
+/**
+ * The memories that match a query, best first, for a person typing in the
+ * search bar. Scored as enlighten scores them, but a name that holds every
+ * word typed comes first, and a word may be half typed: "gre" finds "Greenhouse".
+ */
+export async function searchList(root: string, asked: string, semantic?: SemanticIndex, spread?: Spread, now: Date = new Date()): Promise<Listed[]> {
+  const parts = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const typed = parts(asked);
+  if (typed.length === 0) return [];
+  const telling = typed.filter((w) => !STOP.has(w));
+  const wanted = telling.length ? telling : typed;
+
+  const scored = await scoreAll(root, asked, semantic, spread, now);
+  const top = scored?.best[0]?.[1] ?? 0;
+  const ranked: Array<Listed & { rank: number }> = [];
+  for (const file of listFiles(root)) {
+    const name = file.split("/").pop()!.replace(/\.md$/i, "");
+    const title = headingOf(root, file) || name;
+    const have = parts(`${title} ${name}`);
+    const named = wanted.every((w) => have.some((h) => h.startsWith(w)));
+    const share = top > 0 ? (scored!.own.get(file) ?? 0) / top : 0;
+    if (named || share >= LISTED) ranked.push({ path: file, title, rank: share + (named ? 1 : 0) });
+  }
+  ranked.sort((a, b) => b.rank - a.rank || a.path.localeCompare(b.path));
+  return ranked.slice(0, MOST_LISTED).map(({ path: file, title }) => ({ path: file, title }));
+}
+
 /**
  * Find where a topic belongs by walking the folders.
  *

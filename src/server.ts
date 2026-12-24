@@ -63,7 +63,7 @@ import { NO_TAILSCALE, closeLink, findTailscale, forgetSecret, makeSecret, mount
 import { Dream, type Action } from "./dream.js";
 import { findToForget, unitsOf, without } from "./forget.js";
 import { Dates, dayOf } from "./dates.js";
-import { CLOSE_IN_FULL, CLOSE_MEMORY, CLOSE_TO_BEST, SPREAD_SHARE, SemanticIndex, findBest, findByLayers, isWeak, localEmbedder, missingPhrases, openingOf, type Embedder, type Found, type Spread } from "./search.js";
+import { CLOSE_IN_FULL, CLOSE_MEMORY, CLOSE_TO_BEST, SPREAD_SHARE, SemanticIndex, findBest, findByLayers, isWeak, localEmbedder, missingPhrases, openingOf, searchList, type Embedder, type Found, type Spread } from "./search.js";
 import { Rewind, RewindError } from "./rewind.js";
 import { Sessions, type Call, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type StatsOptions } from "./stats.js";
@@ -1239,6 +1239,16 @@ export async function startServer(opts: {
       }
     }
     res.json(graph);
+  });
+  // The search bar on the map. A person looking is not an agent reading, so nothing is logged or counted.
+  app.get("/api/search", async (req, res) => {
+    const { root, semantic, connections } = spaceOf(res);
+    try {
+      const asked = String(req.query.q ?? "").slice(0, 500);
+      res.json({ results: await searchList(root, asked, semantic, { of: (file) => connections.of(file), share: SPREAD_SHARE }) });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
   // The dream under way, for the map to show how far it has got.
   app.get("/api/dream", (_req, res) => {

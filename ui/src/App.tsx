@@ -8,6 +8,7 @@ import { Logo } from "./Logo";
 import { MemoryMap } from "./Map";
 import { ReaderTab } from "./Reader";
 import { Rewind, RewindIcon } from "./Rewind";
+import { Search } from "./Search";
 import { Update } from "./Update";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -218,6 +219,8 @@ export function App() {
         {plural(graph.nodes.filter((n) => n.kind !== "folder").length, "memory", "memories")} ·{" "}
         {plural(graph.edges.length, "path", "paths")}
       </p>
+
+      <Search version={version} onOpen={open} />
 
       <div className="top-right">
         <Update />
