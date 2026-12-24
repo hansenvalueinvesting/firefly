@@ -8,6 +8,8 @@ const DIM = "#3A3A44";
 const NODE = "#70707E";
 const AMBER = "#FFB347";
 const GREEN = "#7CFFB2";
+/** Where a dream has walked. */
+const PURPLE = "#B07CFF";
 /** People who ask their system for less motion get a still map: glow without movement. */
 const STILL = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -25,6 +27,15 @@ const glowOf = (at: number | undefined): number => {
   if (age < HOLD_MS) return 1;
   return Math.max(0, 1 - (age - HOLD_MS) / FADE_MS);
 };
+/** A dream left unfinished stops being shown this long after its last step, until it goes on. */
+const DREAM_IDLE_MS = 30 * 60 * 1000;
+/** How bright a dream's walk is: steady while it goes on, fading once it has finished. */
+const dreamGlow = (dream: DreamWalk | null): number => {
+  if (!dream) return 0;
+  return glowOf(dream.ended ?? Math.min(Date.now(), dream.at + DREAM_IDLE_MS));
+};
+/** How bright a walked path is beside the one being walked now. */
+const WALKED = 0.6;
 /** A colour part-way from one hex colour to another. */
 const mix = (from: string, to: string, t: number) => {
   const a = parseInt(from.slice(1), 16);
@@ -44,6 +55,17 @@ const idOf = (end: string | MapNode) => (typeof end === "string" ? end : end.id)
 const edgeKey = (from: string, to: string) => `${from}\n${to}`;
 const radiusOf = (node: GraphNode) => (node.root ? 9 : node.kind === "core" ? 7.5 : node.kind === "folder" ? 6.5 : 5);
 
+export interface DreamWalk {
+  /** Each memory and folder walked: true for the ones being read now. */
+  nodes: Map<string, boolean>;
+  /** Each step walked, as "from\nto": true on the way to what is being read now. */
+  edges: Map<string, boolean>;
+  /** When the dream last took a step. */
+  at: number;
+  /** When it finished, if it has. */
+  ended?: number;
+}
+
 interface Props {
   graph: Graph;
   /** When each memory was last lit in the session shown (ms since 1970): read itself, or on the path to a read */
@@ -52,6 +74,8 @@ interface Props {
   latest: string | null;
   /** The steps along each path, each with when it was lit */
   trail: Array<TrailEdge & { at: number }>;
+  /** The way a dream has walked: purple until it ends */
+  dream?: DreamWalk | null;
   flashes: MutableRefObject<Map<string, number>>;
   /** The node open in the reader */
   selected?: string | null;
@@ -60,7 +84,7 @@ interface Props {
   onSelect?: (id: string) => void;
 }
 
-export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = null, focus = 0, onSelect }: Props) {
+export function MemoryMap({ graph, litAt, latest, trail, dream = null, flashes, selected = null, focus = 0, onSelect }: Props) {
   const fg = useRef<ForceGraphMethods<MapNode, MapLink> | undefined>(undefined);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const hovered = useRef<string | null>(null);
@@ -130,6 +154,7 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     newestEdge: null as string | null,
     trail: [] as Array<TrailEdge & { at: number }>,
     selected: null as string | null,
+    dream: null as DreamWalk | null,
   });
   useEffect(() => {
     const edgeAt = new Map<string, number>();
@@ -145,8 +170,9 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
       newestEdge: last ? edgeKey(last.from, last.to) : null,
       trail,
       selected,
+      dream,
     };
-  }, [litAt, latest, trail, selected]);
+  }, [litAt, latest, trail, selected, dream]);
 
   // Bring the selected node into view when asked (a log entry or a [[link]] was clicked).
   useEffect(() => {
@@ -186,18 +212,20 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     newest: boolean,
     scale: number,
     dashed: boolean,
+    color = AMBER,
+    spark = "#FFE3B0",
   ) => {
     ctx.save();
     ctx.lineCap = "round";
     ctx.setLineDash(dashed ? [4 / scale, 4 / scale] : []);
     // A wide soft line under a thin bright one reads as a glow.
-    ctx.strokeStyle = rgba(AMBER, 0.16 * strength);
+    ctx.strokeStyle = rgba(color, 0.16 * strength);
     ctx.lineWidth = 5.5;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
-    ctx.strokeStyle = rgba(AMBER, 0.95 * strength);
+    ctx.strokeStyle = rgba(color, 0.95 * strength);
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();
@@ -205,7 +233,7 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     // A spark travels along the newest step, showing which way the agent went.
     if (newest && !STILL) {
       const t = (performance.now() % 1600) / 1600;
-      ctx.fillStyle = rgba("#FFE3B0", strength);
+      ctx.fillStyle = rgba(spark, strength);
       ctx.beginPath();
       ctx.arc(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 2, 0, Math.PI * 2);
       ctx.fill();
@@ -240,6 +268,10 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
     ctx.restore();
+    // A dream's walk stays lit under whatever else is being read.
+    const walking = view.current.dream?.edges.get(key);
+    const dreaming = walking === undefined ? 0 : dreamGlow(view.current.dream);
+    if (dreaming > 0) drawLitLine(ctx, a, b, dreaming * (walking ? 1 : WALKED), walking === true, scale, false, PURPLE, "#E6D6FF");
     // The plain line stays underneath, so a fading step settles back into it.
     if (strength > 0) drawLitLine(ctx, a, b, strength, key === view.current.newestEdge, scale, false);
   }, []);
@@ -285,6 +317,8 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     const glow = glowOf(view.current.litAt.get(node.id));
     const isLit = glow > 0;
     const isLatest = isLit && view.current.latest === node.id;
+    const walking = view.current.dream?.nodes.get(node.id);
+    const dreaming = walking === undefined ? 0 : dreamGlow(view.current.dream) * (walking ? 1 : WALKED);
     const isHovered = hovered.current === node.id;
     const isSelected = view.current.selected === node.id;
     const isLinked = hovered.current !== null && (linked.current.get(hovered.current)?.has(node.id) ?? false);
@@ -306,6 +340,11 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
       ctx.fill();
     };
 
+    if (walking && dreaming > 0) {
+      // Being read in the dream now: it breathes.
+      const breath = STILL ? 0.5 : 0.5 + 0.5 * Math.sin(now / 450);
+      halo(PURPLE, r * (3.2 + breath), 0.45 * dreaming);
+    }
     if (isLit) halo(AMBER, r * (isLatest ? 4.4 : 3.4), (isLatest ? 0.42 : 0.3) * glow);
 
     if (isLatest) {
@@ -330,7 +369,7 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     }
 
     shape(ctx, node, r);
-    ctx.fillStyle = isLit ? mix(NODE, AMBER, glow) : isHovered ? "#A4A4B2" : isLinked ? "#E8E8F0" : NODE;
+    ctx.fillStyle = isLit ? mix(NODE, AMBER, glow) : dreaming > 0 ? mix(NODE, PURPLE, dreaming) : isHovered ? "#A4A4B2" : isLinked ? "#E8E8F0" : NODE;
     ctx.fill();
     if (flash > 0) {
       shape(ctx, node, r);
@@ -339,7 +378,7 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     }
 
     if (node.kind === "core") {
-      ctx.strokeStyle = isLit ? mix("#8E8E9C", AMBER, glow) : rgba("#8E8E9C", 0.9);
+      ctx.strokeStyle = isLit ? mix("#8E8E9C", AMBER, glow) : dreaming > 0 ? mix("#8E8E9C", PURPLE, dreaming) : rgba("#8E8E9C", 0.9);
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(x, y, r + 2.6, 0, Math.PI * 2);
@@ -363,12 +402,12 @@ export function MemoryMap({ graph, litAt, latest, trail, flashes, selected = nul
     }
 
     // Names: always for lit, flashing and hovered nodes; for the rest unless zoomed far out.
-    if (isLit || isHovered || isLinked || isSelected || flash > 0 || scale > 1.05) {
+    if (isLit || (walking && dreaming > 0) || isHovered || isLinked || isSelected || flash > 0 || scale > 1.05) {
       const fontSize = Math.max(10 / scale, 3.2);
       ctx.font = `${glow > 0.4 || isHovered ? 600 : 400} ${fontSize}px system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.fillStyle = flash > 0 ? GREEN : isLit ? mix("#8A8A96", "#FFDCA8", glow) : isHovered ? "#E4E4EA" : isLinked ? "#E4E4EA" : "#8A8A96";
+      ctx.fillStyle = flash > 0 ? GREEN : isLit ? mix("#8A8A96", "#FFDCA8", glow) : walking && dreaming > 0 ? mix("#8A8A96", "#E6D6FF", dreaming) : isHovered ? "#E4E4EA" : isLinked ? "#E4E4EA" : "#8A8A96";
       ctx.fillText(node.label, x, y + r + 4);
     }
   }, [flashes]);

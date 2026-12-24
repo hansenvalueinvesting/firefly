@@ -155,3 +155,32 @@ describe("dream: the walk", () => {
     ]);
   });
 });
+
+describe("dream: progress", () => {
+  it("says what has been read and what is being read now, until the dream ends", async () => {
+    writeMemory(root, "peripheral/work/launch.md", "# Launch\n\nSoon.\n", "launch");
+    for (const name of ["one", "two", "three"]) writeMemory(root, `peripheral/${name}.md`, `# ${name}\n\nA note.\n`, name);
+    const dream = new Dream(home, root, rewind);
+    expect(dream.progress()).toBeUndefined();
+
+    await step(dream);
+    expect(dream.progress()).toMatchObject({ read: [], now: ["peripheral/work/launch.md"] });
+
+    // Core comes up after a main folder; the folder still ahead is not counted as read.
+    await step(dream, []);
+    expect(dream.progress()!.now).toEqual(["CORE.md"]);
+    expect(dream.progress()!.read.sort()).toEqual(["peripheral/work/launch.md", "peripheral/work/work.md"]);
+
+    await step(dream, []);
+    expect(dream.progress()!.now.sort()).toEqual(["peripheral/one.md", "peripheral/three.md", "peripheral/two.md"]);
+    expect(dream.progress()!.read).toContain("CORE.md");
+
+    // Memories grouped into a new folder were read before they moved, and so count as read where they are now.
+    await step(dream, [{ do: "group", folder: "notes", about: "Notes.", paths: ["one", "two", "three"].map((n) => `peripheral/${n}.md`) }]);
+    expect(dream.progress()!.now).toEqual(["CORE.md"]);
+    expect(dream.progress()!.read).toEqual(expect.arrayContaining(["peripheral/peripheral.md", "peripheral/notes/one.md", "peripheral/work/launch.md"]));
+
+    expect((await step(dream, [])).finished).toBe(true);
+    expect(dream.progress()).toBeUndefined();
+  });
+});

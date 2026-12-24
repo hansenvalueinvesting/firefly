@@ -150,6 +150,16 @@ const CORE_STEP =
   "From what this dream has read, add what is missing, correct what is no longer true, and take out what is no longer important enough to be read every time. " +
   "Keep it short, and point to memories with [[links]] for the details.";
 
+/** How far a dream has got, for the map: the paths walked so far and what is being read now. */
+export interface DreamProgress {
+  /** When the dream last took a step. */
+  at: string;
+  /** Memories and folders' own memories already read. */
+  read: string[];
+  /** What the agent was shown last. */
+  now: string[];
+}
+
 export interface DreamReply {
   text: string;
   /** True when the dream has ended and its report is the text. */
@@ -213,6 +223,33 @@ export class Dream {
 
   get running(): boolean {
     return this.load() !== undefined;
+  }
+
+  /** Where the dream under way has got to, or undefined when there is none. */
+  progress(): DreamProgress | undefined {
+    const state = this.load();
+    if (!state) return undefined;
+    let at = state.started;
+    try {
+      at = fs.statSync(this.stateFile).mtime.toISOString();
+    } catch {
+      // The dream ended just now.
+    }
+    const files = listFiles(this.root);
+    const open = state.folders[state.at];
+    const waiting = new Set(state.folders.slice(state.at));
+    // Folders behind the dream have been read, and so have those it made on the way.
+    const folders = foldersOf(files).filter((folder) => folder && !waiting.has(folder));
+    const done = new Set(folders);
+    const read = [
+      ...folders.map(folderMemoryOf),
+      ...files.filter((rel) => rel !== CORE && !isFolderMemory(rel) && (done.has(parentOf(rel)) || (parentOf(rel) === open && state.seen.includes(rel)))),
+      ...(state.coreEver ? [CORE] : []),
+    ];
+    let now = state.shown.filter((rel) => files.includes(rel));
+    if (state.core === "shown") now = [CORE];
+    else if (!now.length && open) now = [folderMemoryOf(open)];
+    return { at, read: read.filter((rel) => !now.includes(rel)), now };
   }
 
   private abs(rel: string): string {

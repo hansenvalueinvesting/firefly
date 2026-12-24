@@ -105,6 +105,29 @@ export function App() {
     setSelected((current) => (current === path ? null : current));
   }, []);
 
+  // The way a dream has walked: every path from core to what it has read, and to what it is reading now.
+  const dreamed = useMemo(() => {
+    const { dream } = firefly;
+    if (!dream) return null;
+    const parentOf = new Map<string, string>();
+    for (const edge of graph.edges) if (edge.type === "hierarchy") parentOf.set(edge.target, edge.source);
+    /** Each node and edge walked, true where the dream is now. */
+    const nodes = new Map<string, boolean>();
+    const edges = new Map<string, boolean>();
+    const walk = (id: string, now: boolean) => {
+      nodes.set(id, now);
+      const seen = new Set([id]);
+      for (let at = id, up = parentOf.get(at); up && !seen.has(up); at = up, up = parentOf.get(at)) {
+        seen.add(up);
+        edges.set(`${up}\n${at}`, now);
+        if (!nodes.has(up)) nodes.set(up, false);
+      }
+    };
+    for (const id of dream.read) walk(id, false);
+    for (const id of dream.now) walk(id, true);
+    return { nodes, edges, at: Date.parse(dream.at), ended: dream.ended };
+  }, [firefly.dream, graph]);
+
   // What the shown session has read, and when. A read lights the whole path to the memory, from
   // core down, so nothing is ever lit without what leads to it, and the path fades as one.
   const reading = useMemo(() => {
@@ -174,6 +197,7 @@ export function App() {
         litAt={reading.litAt}
         latest={reading.latest}
         trail={reading.trail}
+        dream={dreamed}
         flashes={firefly.flashes}
         selected={selected}
         focus={focus}

@@ -107,6 +107,16 @@ export interface SessionState extends SessionSummary {
   log: FireflyEvent[];
 }
 
+/** How far a dream has got: what it has read, and what it is reading now. */
+export interface DreamProgress {
+  /** When it last took a step. */
+  at: string;
+  read: string[];
+  now: string[];
+  /** Set once it has finished: when this page heard (ms since 1970). */
+  ended?: number;
+}
+
 /** How many events the activity log keeps on screen. */
 const MAX_EVENTS = 1000;
 
@@ -160,6 +170,8 @@ export interface FireflyData {
   events: FireflyEvent[];
   /** The session shown on the map. */
   session: SessionState | null;
+  /** The dream under way, or the one that just finished. */
+  dream: DreamProgress | null;
   /** True while following whichever session was active most recently. */
   following: boolean;
   /** Pick a session to show, or null to go back to following the latest. */
@@ -181,6 +193,7 @@ export function useFirefly(): FireflyData {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [events, setEvents] = useState<FireflyEvent[]>([]);
   const [session, setSession] = useState<SessionState | null>(null);
+  const [dream, setDream] = useState<DreamProgress | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [ready, setReady] = useState(false);
@@ -190,10 +203,23 @@ export function useFirefly(): FireflyData {
   const shown = useRef<string | null>(null);
   const pinned = useRef<string | null>(null);
   const stateRequest = useRef(0);
+  const dreamRequest = useRef(0);
 
   const loadGraph = useCallback(async () => {
     try {
       setGraph(await getJson<Graph>("/api/graph"));
+    } catch {
+      // The socket's reconnect will bring everything back.
+    }
+  }, []);
+
+  const loadDream = useCallback(async () => {
+    const request = ++dreamRequest.current;
+    try {
+      const { dream: next } = await getJson<{ dream: DreamProgress | null }>("/api/dream");
+      if (request !== dreamRequest.current) return;
+      // A finished dream leaves its whole walk on the map, to fade from there.
+      setDream((last) => next ?? (last && !last.ended ? { ...last, read: [...last.read, ...last.now], now: [], ended: Date.now() } : last));
     } catch {
       // The socket's reconnect will bring everything back.
     }
@@ -250,7 +276,7 @@ export function useFirefly(): FireflyData {
     let stopped = false;
 
     const refreshAll = async () => {
-      const [latest] = await Promise.all([loadSessions(), loadGraph(), loadEvents()]);
+      const [latest] = await Promise.all([loadSessions(), loadGraph(), loadEvents(), loadDream()]);
       await loadState(pinned.current ?? latest);
     };
 
@@ -266,6 +292,8 @@ export function useFirefly(): FireflyData {
         event.type === "rewind" ||
         event.type === "external-edit";
       if (changesGraph) void loadGraph();
+      // Each step of a dream ends with one row of its own.
+      if (event.type === "review" && event.tool === "dream") void loadDream();
 
       // Follow the most recently active session unless the user picked one.
       // An agent leaving is not activity: it should not pull the map over to it.
@@ -331,7 +359,7 @@ export function useFirefly(): FireflyData {
       if (retry) clearTimeout(retry);
       socket?.close();
     };
-  }, [loadEvents, loadGraph, loadSessions, loadState]);
+  }, [loadDream, loadEvents, loadGraph, loadSessions, loadState]);
 
-  return { graph, sessions, events, session, following: chosen === null, choose, connected, ready, flashes };
+  return { graph, sessions, events, session, dream, following: chosen === null, choose, connected, ready, flashes };
 }

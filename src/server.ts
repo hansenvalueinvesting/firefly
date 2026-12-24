@@ -1240,6 +1240,10 @@ export async function startServer(opts: {
     }
     res.json(graph);
   });
+  // The dream under way, for the map to show how far it has got.
+  app.get("/api/dream", (_req, res) => {
+    res.json({ dream: spaceOf(res).dream.progress() ?? null });
+  });
   app.get("/api/sessions", (_req, res) => {
     const { sessions } = spaceOf(res);
     res.json({
