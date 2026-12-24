@@ -3,6 +3,10 @@ import { sessionLabel, tagColor, timeOf } from "./ActivityLog";
 import { api, type SessionSummary } from "./api";
 import { IN_APP, openAtLogin, opensAtLogin } from "./desktop";
 
+/** For agents that connect but do not pass on what firefly tells them. Also in docs/documentation.html. */
+const INSTRUCTIONS =
+  'You have a memory called firefly, available through its tools. At the start of every session, before you answer, call enlighten("CORE.md") and follow what it says. If the firefly tools are not available, tell me.';
+
 interface ConnectInfo {
   mcpUrl: string;
   json: string;
@@ -219,6 +223,11 @@ export function Connect({ connected, shown }: Props) {
         firefly tells the agent how to use it when it connects, and to use nothing else for memory. firefly
         has to be running for the agent to reach its memory{IN_APP ? "; closing this window leaves it running" : ""}.
       </p>
+      <p className="small">
+        Some agents do not pass this on. If a new session does not use firefly, add this to the agent's custom
+        instructions:
+      </p>
+      <Copyable label="instructions" text={INSTRUCTIONS} />
 
       {IN_APP && <AtLogin />}
 
