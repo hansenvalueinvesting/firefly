@@ -19,13 +19,7 @@ Use it before you answer anything about the user, their work or an earlier conve
 - If what comes back does not fit the question (a different name, title or thing), or lacks something the answer needs, say first that it cannot be answered as asked, and why; then say what is saved. Do not answer from something close, and do not fill the gap with an estimate.
 
 ## remember: save a memory
-Use it before you reply, whenever the user gives a fact, a preference, a decision or a correction, or you give them something specific they may come back to: a recommendation, a name, a number, a list, steps or code.
-
-- Call remember(topic, content). The topic is the thing in a few words. The content is the fact in full sentences, with the exact names and numbers, the date and who said it.
-- Keep the specifics, not a summary: the actual names, numbers and list items, in order. Say whose it is: something you gave is yours ("I suggested ...").
-- If what you save contradicts core, correct core in the same turn: forget the old fact, then remember the right one with the topic "CORE.md". If you cannot tell which is right, ask the user.
-- firefly puts it where it belongs and replies with the path.
-- For something needed in almost every session, the topic is "CORE.md".
+Before you reply, whenever something comes up that might be of use, or might come up again, in a later session, call remember(topic, content). The topic is the thing in a few words. The content is in full sentences, specific enough to be used again as needed: the exact names and numbers, the date and who said it. For something needed in almost every session, the topic is "CORE.md".
 
 ## forget: take something out
 Use it when the user corrects a fact or wants something gone.
