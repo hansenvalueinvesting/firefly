@@ -66,7 +66,7 @@ import { Dates, dayOf } from "./dates.js";
 import { CLOSE_IN_FULL, CLOSE_MEMORY, CLOSE_TO_BEST, SPREAD_SHARE, SemanticIndex, findBest, findByLayers, isWeak, localEmbedder, missingPhrases, openingOf, searchList, type Embedder, type Found, type Spread } from "./search.js";
 import { Rewind, RewindError } from "./rewind.js";
 import { Sessions, type Call, type FireflyEvent } from "./sessions.js";
-import { GlobalStats, type StatsOptions } from "./stats.js";
+import { GlobalStats, type Kind, type StatsOptions } from "./stats.js";
 import { MemoryWatcher } from "./watcher.js";
 
 export const DEFAULT_PORT = 7077;
@@ -180,6 +180,8 @@ function createMcpServer(
   dates?: Dates,
   connections?: Connections,
   dream: Dream = new Dream(path.dirname(root), root, rewind),
+  /** Told of each memory saved, each thing forgotten and each dream finished, for the global counts. */
+  counted: (kind: Kind) => void = () => {},
 ): McpServer {
   const server = new McpServer(
     { name: "firefly", title: "firefly", version: packageVersion(), ...serverIcons() },
@@ -404,6 +406,7 @@ function createMcpServer(
           );
           watcher.markOwn([result.path]);
           sessions.modify(sessionOf(extra), result.path, call);
+          counted("remembered");
           return reply(`remembered at ${result.path}`);
         };
         const created = (file: string, body: string) => {
@@ -415,6 +418,7 @@ function createMcpServer(
           );
           watcher.markOwn(result.touched);
           sessions.write(sessionOf(extra), result.path, result.created, result.touched.filter((p) => p !== result.path), call);
+          counted("remembered");
           return reply(`remembered at ${result.path}`);
         };
 
@@ -453,6 +457,7 @@ function createMcpServer(
           );
           watcher.markOwn([result.path]);
           sessions.modify(sessionOf(extra), result.path, call);
+          counted("remembered");
           return reply(`remembered at ${result.path}, in place of what it said before`);
         }
 
@@ -532,6 +537,7 @@ function createMcpServer(
           const title = describe(target, readMemory(root, target).content);
           const result = removeMemory(root, watcher, rewind, who(extra), target, `"${title}"`);
           sessions.remove(sessionOf(extra), result.path, result.touched, call);
+          counted("forgotten");
           return reply(`forgot "${title}", the whole memory, at ${result.path}`);
         };
         if (pathLike(said)) return whole(said);
@@ -557,6 +563,7 @@ function createMcpServer(
         if (hit.path !== CORE && unitsOf(next).length === 0) {
           const result = removeMemory(root, watcher, rewind, who(extra), hit.path, gone);
           sessions.remove(sessionOf(extra), result.path, result.touched, call);
+          counted("forgotten");
           return reply(`forgot "${gone}" at ${result.path}`);
         }
         const result = rewind.keep(
@@ -567,6 +574,7 @@ function createMcpServer(
         );
         watcher.markOwn([result.path]);
         sessions.modify(sessionOf(extra), result.path, call);
+        counted("forgotten");
         return reply(`forgot "${gone}" at ${result.path}`);
       } catch (err) {
         return failure(err);
@@ -646,6 +654,7 @@ function createMcpServer(
           }
         }
         sessions.dream(sessionOf(extra), result.log.join("\n"));
+        if (result.finished) counted("dreams");
         return reply(result.text);
       } catch (err) {
         return failure(err);
@@ -747,7 +756,7 @@ export async function startServer(opts: {
   /** How long after an agent's connection drops before its session counts as ended. */
   disconnectGraceMs?: number;
   /**
-   * Add enlightens to the global count. Off unless asked for, so nothing that
+   * Add enlightens, memories saved, things forgotten and dreams finished to the global counts. Off unless asked for, so nothing that
    * starts a server in passing (a test, a script) reports anything.
    */
   stats?: Partial<StatsOptions> & { enabled: boolean };
@@ -961,7 +970,7 @@ export async function startServer(opts: {
         if (!away.delete(id) && !shuttingDown) space.sessions.end(id);
         owner.delete(id);
       };
-      const mcp = createMcpServer(space.root, space.sessions, space.watcher, space.reviews, space.rewind, space.semantic, space.dates, space.connections, space.dream);
+      const mcp = createMcpServer(space.root, space.sessions, space.watcher, space.reviews, space.rewind, space.semantic, space.dates, space.connections, space.dream, (kind) => stats.count(kind));
       // Once the agent has introduced itself, the session exists (all dim).
       mcp.server.oninitialized = () => {
         if (transport.sessionId) {

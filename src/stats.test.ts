@@ -16,11 +16,14 @@ let total: number;
 
 const fakeFetch = async (url: string, init: RequestInit): Promise<Response> => {
   if (!online) throw new Error("offline");
-  const body = JSON.parse(String(init.body)) as { count: number };
+  const body = JSON.parse(String(init.body)) as { enlightened: number };
   sent.push({ url, headers: init.headers as Record<string, string>, body });
-  total += body.count;
-  return new Response(JSON.stringify(total), { status: 200 });
+  total += body.enlightened;
+  return new Response(JSON.stringify({ enlightened: total }), { status: 200 });
 };
+
+/** A report of enlightens alone. */
+const only = (enlightened: number) => ({ enlightened, remembered: 0, forgotten: 0, dreams: 0 });
 
 const make = (enabled = true) =>
   new GlobalStats({ file: statsFile(home), enabled, endpoint: "https://stats.example/rpc", key: "k", fetch: fakeFetch });
@@ -33,8 +36,8 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
-describe("global count of memories enlightened", () => {
-  it("sends one number and nothing else", async () => {
+describe("global counts", () => {
+  it("sends four numbers and nothing else", async () => {
     const stats = make();
     stats.count();
     stats.count();
@@ -42,12 +45,26 @@ describe("global count of memories enlightened", () => {
     await stats.flush();
 
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.url).toBe("https://stats.example/rpc/report_enlightened");
-    // The whole report: a count. No paths, names, ids or versions.
-    expect(sent[0]!.body).toEqual({ count: 3 });
+    expect(sent[0]!.url).toBe("https://stats.example/rpc/report_firefly");
+    // The whole report: four counts. No paths, names, ids or versions.
+    expect(sent[0]!.body).toEqual(only(3));
     expect(Object.keys(sent[0]!.headers).sort()).toEqual(["apikey", "content-type"]);
     expect(stats.waiting).toBe(0);
     expect(stats.total).toBe(103);
+  });
+
+  it("keeps the four counts apart", async () => {
+    const stats = make();
+    stats.count();
+    stats.count("remembered");
+    stats.count("remembered");
+    stats.count("forgotten");
+    stats.count("dreams");
+    expect(stats.waitingByKind).toEqual({ enlightened: 1, remembered: 2, forgotten: 1, dreams: 1 });
+    expect(make().waitingByKind).toEqual({ enlightened: 1, remembered: 2, forgotten: 1, dreams: 1 }); // kept across a restart
+    await stats.flush();
+    expect(sent.map((s) => s.body)).toEqual([{ enlightened: 1, remembered: 2, forgotten: 1, dreams: 1 }]);
+    expect(stats.waitingByKind).toEqual(only(0));
   });
 
   it("sends nothing when there is nothing to report", async () => {
@@ -77,7 +94,7 @@ describe("global count of memories enlightened", () => {
     second.count();
     online = true;
     await second.flush();
-    expect(sent.map((s) => s.body)).toEqual([{ count: 3 }]);
+    expect(sent.map((s) => s.body)).toEqual([only(3)]);
     expect(make().waiting).toBe(0);
   });
 
@@ -85,7 +102,7 @@ describe("global count of memories enlightened", () => {
     fs.writeFileSync(statsFile(home), JSON.stringify({ pending: 12001 }));
     const stats = make();
     await stats.flush();
-    expect(sent.map((s) => (s.body as { count: number }).count)).toEqual([5000, 5000, 2001]);
+    expect(sent.map((s) => (s.body as { enlightened: number }).enlightened)).toEqual([5000, 5000, 2001]);
     expect(stats.waiting).toBe(0);
   });
 
@@ -95,7 +112,7 @@ describe("global count of memories enlightened", () => {
     expect(stats.countPast(earlier)).toBe(3);
     stats.count(); // a new one, counted as it happens
     await stats.flush();
-    expect(sent.map((s) => s.body)).toEqual([{ count: 4 }]);
+    expect(sent.map((s) => s.body)).toEqual([only(4)]);
 
     // Never again: not on the next start, and not with a longer log.
     expect(stats.countPast(earlier)).toBe(0);
@@ -131,7 +148,7 @@ describe("global count of memories enlightened", () => {
     const counting = await startServer({ home, port: 0, stats: options });
     expect(counting.stats.waiting).toBe(2);
     await counting.close();
-    expect(sent.map((s) => s.body)).toEqual([{ count: 2 }]);
+    expect(sent.map((s) => s.body)).toEqual([only(2)]);
 
     const again = await startServer({ home, port: 0, stats: options });
     expect(again.stats.waiting).toBe(0);
@@ -139,7 +156,7 @@ describe("global count of memories enlightened", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("counts enlightens made through the server, and nothing else", async () => {
+  it("counts what is enlightened, remembered and forgotten through the server, each on its own", async () => {
     const server = await startServer({
       home,
       port: 0,
@@ -152,10 +169,14 @@ describe("global count of memories enlightened", () => {
     await agent.callTool({ name: "remember", arguments: { topic: "peripheral/a.md", content: "x", summary: "a" } });
     await agent.callTool({ name: "enlighten", arguments: { path: "peripheral/nope.md" } }); // fails: not counted
     expect(server.stats.waiting).toBe(2);
+    await agent.callTool({ name: "remember", arguments: { topic: "", content: "" } }); // saves nothing: not counted
+    await agent.callTool({ name: "forget", arguments: { what: "peripheral/a.md" } });
+    await agent.callTool({ name: "forget", arguments: { what: "peripheral/a.md" } }); // already gone: not counted
+    expect(server.stats.waitingByKind).toEqual({ enlightened: 2, remembered: 1, forgotten: 1, dreams: 0 });
 
     await agent.close();
     await server.close(); // stopping firefly reports what is waiting
-    expect(sent.map((s) => s.body)).toEqual([{ count: 2 }]);
+    expect(sent.map((s) => s.body)).toEqual([{ enlightened: 2, remembered: 1, forgotten: 1, dreams: 0 }]);
   });
 
   it("is off for a server started without asking for it", async () => {

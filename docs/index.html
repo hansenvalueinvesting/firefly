@@ -102,7 +102,14 @@
   .quiet:hover { color: var(--text); }
 
   .lede .count { margin: 2rem 0 0; font-size: 0.95rem; color: var(--muted); min-height: 1.5em; }
-  .lede .count.installs { margin-top: 0.35rem; }
+  .lede .stats { display: flex; flex-wrap: wrap; gap: 0.45rem 1.5rem; margin: 0.6rem 0 0; padding: 0; list-style: none; font-size: 0.95rem; color: var(--muted); min-height: 1.5em; }
+  .lede .among { margin: 0.45rem 0 0; font-size: 0.85rem; color: var(--muted); min-height: 1.4em; }
+  .stats li { display: flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
+  .stats .icon { display: inline-flex; width: 1rem; justify-content: center; font-size: 0.9rem; line-height: 1; }
+  .stats .remembered .icon { color: var(--green); }
+  .stats .enlightened .icon { color: var(--amber); }
+  .stats .forgotten .icon { color: #FF8F8F; }
+  .stats .dreams .icon { color: #A8B4FF; }
   .brand .version { align-self: flex-end; margin: 0 0 0.2rem -0.15rem; font-size: 0.72rem; letter-spacing: 0.03em; color: var(--muted); font-variant-numeric: tabular-nums; }
   .count b { color: var(--amber); font-weight: 500; font-variant-numeric: tabular-nums; }
 
@@ -290,8 +297,9 @@
         <a class="button" href="#install">Install firefly</a>
         <a class="quiet" href="https://github.com/hansenvalueinvesting/firefly">See the code on GitHub</a>
       </div>
-      <p class="count" id="count" aria-live="polite"></p>
-      <p class="count installs" id="installs" aria-live="polite"></p>
+      <p class="count" id="installs" aria-live="polite"></p>
+      <ul class="stats count" id="stats" aria-live="polite"></ul>
+      <p class="among" id="among"></p>
     </div>
   </div>
 </header>
@@ -639,14 +647,26 @@ const BENCH = {
     setTimeout(next, 900);
   }
 
-  // ---- the global count, read live
+  // ---- the global counts, read live, each with the icon the app gives its command
   fetch("https://uhnvmozjjjgpgaltsbwz.supabase.co/rest/v1/rpc/global_stats?apikey=sb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS")
     .then((r) => (r.ok ? r.json() : null))
     .then((stats) => {
-      const n = stats && Number(stats.enlightened);
-      if (!Number.isFinite(n) || n < 1) return;
-      const el = document.getElementById("count");
-      el.innerHTML = `<b>${n.toLocaleString("en")}</b> ${n === 1 ? "memory" : "memories"} enlightened so far, across everyone using firefly.`;
+      if (!stats || !Number.isFinite(Number(stats.enlightened))) return;
+      const svg = (inside) => `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inside}</svg>`;
+      const memories = (what) => (n) => `${n === 1 ? "memory" : "memories"} ${what}`;
+      const shown = [
+        ["remembered", svg('<circle cx="8" cy="8" r="6"/><path d="M8 5.2v5.6M5.2 8h5.6"/>'), memories("remembered")],
+        ["enlightened", "✦", memories("enlightened")],
+        ["forgotten", svg('<circle cx="8" cy="8" r="6"/><path d="M3.8 12.2l8.4-8.4"/>'), memories("forgotten")],
+        ["dreams", svg('<path d="M13 9.6A5.6 5.6 0 1 1 6.4 3a4.4 4.4 0 0 0 6.6 6.6z"/><path d="M11.6 2.2v2.4M10.4 3.4h2.4" stroke-width="1.2"/>'), (n) => (n === 1 ? "dream" : "dreams")],
+      ];
+      document.getElementById("stats").innerHTML = shown
+        .map(([key, icon, label]) => {
+          const n = Math.max(0, Number(stats[key]) || 0);
+          return `<li class="${key}"><span class="icon" aria-hidden="true">${icon}</span><span><b>${n.toLocaleString("en")}</b> ${label(n)}</span></li>`;
+        })
+        .join("");
+      document.getElementById("among").textContent = "Among all fireflies to date.";
     })
     .catch(() => {});
 

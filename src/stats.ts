@@ -2,17 +2,24 @@ import fs from "node:fs";
 import path from "node:path";
 
 /**
- * firefly's one piece of telemetry: a global count of memories enlightened.
+ * firefly's one piece of telemetry: four global counts, of memories enlightened,
+ * remembered and forgotten, and of dreams finished.
  *
- * Each install adds the number of enlightens it has seen to a single shared
- * total. That number is the whole report: no memory paths or content, no agent
- * names, no install id, no version. It is always on when firefly is started
+ * Each install adds the numbers it has seen to the shared totals. Those four
+ * numbers are the whole report: no memory paths or content, no agent names, no
+ * install id, no version. It is always on when firefly is started
  * from the command line; only the tests start a server without it.
  */
 
 /** Where the total lives. The key is a publishable one: it can only add to and read the total. */
 export const STATS_ENDPOINT = "https://uhnvmozjjjgpgaltsbwz.supabase.co/rest/v1/rpc";
 export const STATS_KEY = "sb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS";
+
+/** What is counted: a memory enlightened, a memory saved, something forgotten, a dream finished. */
+export const KINDS = ["enlightened", "remembered", "forgotten", "dreams"] as const;
+export type Kind = (typeof KINDS)[number];
+type Counts = Record<Kind, number>;
+const none = (): Counts => ({ enlightened: 0, remembered: 0, forgotten: 0, dreams: 0 });
 
 /** The counter refuses bigger single reports, so a large backlog goes up in pieces. */
 const MAX_PER_REPORT = 5000;
@@ -33,12 +40,12 @@ export interface StatsOptions {
 
 export class GlobalStats {
   readonly enabled: boolean;
-  private pending = 0;
+  private pending: Counts = none();
   /** True once this install's earlier enlightens have been added (see countPast). */
   private pastCounted = false;
   /** When this install first counted an enlighten, if it ever has. */
   private countingSince: number | null = null;
-  /** The global total as of the last successful report, if there has been one. */
+  /** The global total of memories enlightened as of the last successful report, if there has been one. */
   private lastTotal: number | null = null;
   private timers: Array<ReturnType<typeof setTimeout>> = [];
   private sending: Promise<void> | null = null;
@@ -56,10 +63,10 @@ export class GlobalStats {
     if (this.enabled) this.load();
   }
 
-  /** A memory was enlightened. */
-  count(): void {
+  /** A memory was enlightened, or remembered, or something was forgotten, or a dream finished. */
+  count(kind: Kind = "enlightened"): void {
     if (!this.enabled) return;
-    this.pending++;
+    this.pending[kind]++;
     this.save();
   }
 
@@ -76,7 +83,7 @@ export class GlobalStats {
     const since = this.countingSince;
     const past =
       since === null ? enlightenedAt.length : enlightenedAt.filter((ts) => Date.parse(ts) < since).length;
-    this.pending += past;
+    this.pending.enlightened += past;
     this.pastCounted = true;
     this.save();
     return past;
@@ -84,7 +91,16 @@ export class GlobalStats {
 
   /** How many enlightens are waiting to be reported. */
   get waiting(): number {
-    return this.pending;
+    return this.pending.enlightened;
+  }
+
+  /** Everything waiting to be reported, by kind. */
+  get waitingByKind(): Readonly<Counts> {
+    return { ...this.pending };
+  }
+
+  private get anyWaiting(): boolean {
+    return KINDS.some((kind) => this.pending[kind] > 0);
   }
 
   get total(): number | null {
@@ -113,7 +129,7 @@ export class GlobalStats {
    * and the count simply waits for the next attempt.
    */
   flush(): Promise<void> {
-    if (!this.enabled || this.pending === 0) return this.sending ?? Promise.resolve();
+    if (!this.enabled || !this.anyWaiting) return this.sending ?? Promise.resolve();
     this.sending ??= this.send().finally(() => {
       this.sending = null;
     });
@@ -121,23 +137,24 @@ export class GlobalStats {
   }
 
   private async send(): Promise<void> {
-    while (this.pending > 0) {
-      const count = Math.min(this.pending, MAX_PER_REPORT);
+    while (this.anyWaiting) {
+      const report = none();
+      for (const kind of KINDS) report[kind] = Math.min(this.pending[kind], MAX_PER_REPORT);
       try {
-        const response = await this.fetch(`${this.endpoint}/report_enlightened`, {
+        const response = await this.fetch(`${this.endpoint}/report_firefly`, {
           method: "POST",
           headers: { apikey: this.key, "content-type": "application/json" },
-          body: JSON.stringify({ count }),
+          body: JSON.stringify(report),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
         if (!response.ok) return;
-        const total = Number(await response.json());
+        const total = Number(((await response.json()) as { enlightened?: unknown } | null)?.enlightened);
         if (Number.isFinite(total)) this.lastTotal = total;
       } catch {
         return;
       }
-      // Only what was acknowledged is taken off; enlightens counted meanwhile stay.
-      this.pending -= count;
+      // Only what was acknowledged is taken off; what was counted meanwhile stays.
+      for (const kind of KINDS) this.pending[kind] -= report[kind];
       this.save();
     }
   }
@@ -145,7 +162,12 @@ export class GlobalStats {
   private load(): void {
     try {
       const saved = JSON.parse(fs.readFileSync(this.file, "utf8")) as { pending?: unknown; pastCounted?: unknown };
-      if (typeof saved.pending === "number" && saved.pending > 0) this.pending = Math.floor(saved.pending);
+      // Before the counts were kept apart, the file held one number: the enlightens waiting.
+      const waiting = typeof saved.pending === "number" ? { enlightened: saved.pending } : ((saved.pending ?? {}) as Record<string, unknown>);
+      for (const kind of KINDS) {
+        const n = waiting[kind];
+        if (typeof n === "number" && n > 0) this.pending[kind] = Math.floor(n);
+      }
       this.pastCounted = saved.pastCounted === true;
       // The file is created by the first enlighten counted, so its age says when counting began.
       // Where the system cannot say when a file was created, treat counting as having always been on.
