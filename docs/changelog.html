@@ -179,7 +179,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.35</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.36</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -202,6 +202,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-36">0.5.36</a></li>
       <li><a href="#v0-5-35">0.5.35</a></li>
       <li><a href="#v0-5-34">0.5.34</a></li>
       <li><a href="#v0-5-33">0.5.33</a></li>
@@ -282,6 +283,15 @@
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
+    <section id="v0-5-36">
+      <h2>0.5.36</h2>
+      <p class="date">25 December 2026</p>
+      <ul>
+        <li>firefly now keeps four global counts where it kept one: memories remembered, memories enlightened, memories forgotten, and dreams. A memory remembered is counted when it is saved, a memory forgotten when something is taken out, and a dream when it finishes. As before, the four numbers are all that is sent: no memory paths or content, no agent names, no install id.</li>
+        <li>The home page shows the four counts under the installs, each with the icon its command has in the activity log, among all fireflies to date.</li>
+        <li>This version has not been run on the LongMemEval benchmark. The scores on the <a href="benchmarking.html">Benchmarking</a> page are for 0.5.24.</li>
+      </ul>
+    </section>
     <section id="v0-5-35">
       <h2>0.5.35</h2>
       <p class="date">25 December 2026</p>
