@@ -1,6 +1,6 @@
 {
   "name": "firefly-memory",
-  "version": "0.5.36",
+  "version": "0.5.37",
   "private": true,
   "description": "firefly — lighting the path onwards. A memory layer any AI agent can plug into.",
   "keywords": [
