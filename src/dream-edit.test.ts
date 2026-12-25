@@ -183,4 +183,28 @@ describe("dream: progress", () => {
     expect((await step(dream, [])).finished).toBe(true);
     expect(dream.progress()).toBeUndefined();
   });
+
+  it("knows when the agent that was dreaming has stopped part-way", () => {
+    const dream = new Dream(home, root, rewind);
+    const here = new Set(["a", "b"]);
+    const connected = (id: string) => here.has(id);
+    // Nobody has stepped since the server started: only the time since the last step can tell.
+    expect(dream.stopped(connected)).toBe(false);
+
+    dream.steppedBy("a");
+    expect(dream.stopped(connected)).toBe(false);
+    // Another session doing something else changes nothing.
+    dream.elsewhere("b");
+    expect(dream.stopped(connected)).toBe(false);
+    // The dreamer turning to something else has stopped, until it goes on.
+    dream.elsewhere("a");
+    expect(dream.stopped(connected)).toBe(true);
+    dream.steppedBy("a");
+    expect(dream.stopped(connected)).toBe(false);
+    // And so has a dreamer that left.
+    here.delete("a");
+    expect(dream.stopped(connected)).toBe(true);
+    dream.steppedBy("b");
+    expect(dream.stopped(connected)).toBe(false);
+  });
 });

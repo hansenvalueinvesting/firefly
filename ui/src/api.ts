@@ -113,8 +113,10 @@ export interface DreamProgress {
   at: string;
   read: string[];
   now: string[];
-  /** Set once it has finished: when this page heard (ms since 1970). */
+  /** Set once it has finished, or its agent has stopped part-way: when this page heard (ms since 1970). */
   ended?: number;
+  /** True when the agent that was dreaming has left, or has turned to something else. */
+  stopped?: boolean;
 }
 
 /** How many events the activity log keeps on screen. */
@@ -204,6 +206,8 @@ export function useFirefly(): FireflyData {
   const pinned = useRef<string | null>(null);
   const stateRequest = useRef(0);
   const dreamRequest = useRef(0);
+  /** True while a dream is under way, as far as this page knows. */
+  const dreaming = useRef(false);
 
   const loadGraph = useCallback(async () => {
     try {
@@ -218,8 +222,11 @@ export function useFirefly(): FireflyData {
     try {
       const { dream: next } = await getJson<{ dream: DreamProgress | null }>("/api/dream");
       if (request !== dreamRequest.current) return;
-      // A finished dream leaves its whole walk on the map, to fade from there.
-      setDream((last) => next ?? (last && !last.ended ? { ...last, read: [...last.read, ...last.now], now: [], ended: Date.now() } : last));
+      dreaming.current = next !== null;
+      // A finished dream leaves its whole walk on the map, to fade from there. One the agent
+      // walked away from fades the same way, and comes back when it goes on.
+      const going = next && !next.stopped ? next : null;
+      setDream((last) => going ?? (last && !last.ended ? { ...last, read: [...last.read, ...last.now], now: [], ended: Date.now() } : last));
     } catch {
       // The socket's reconnect will bring everything back.
     }
@@ -293,7 +300,8 @@ export function useFirefly(): FireflyData {
         event.type === "external-edit";
       if (changesGraph) void loadGraph();
       // Each step of a dream ends with one row of its own.
-      if (event.type === "review" && event.tool === "dream") void loadDream();
+      // An agent leaving, or doing something else, may have left a dream unfinished.
+      if ((event.type === "review" && event.tool === "dream") || (dreaming.current && event.session)) void loadDream();
 
       // Follow the most recently active session unless the user picked one.
       // An agent leaving is not activity: it should not pull the map over to it.

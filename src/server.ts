@@ -293,6 +293,7 @@ function createMcpServer(
       annotations: { readOnlyHint: true },
     },
     async ({ path: target }, extra) => {
+      dream.elsewhere(sessionOf(extra));
       const shown = (file: string, content: string) =>
         file === CORE
           ? loadInstructions(root)
@@ -377,6 +378,7 @@ function createMcpServer(
       },
     },
     async ({ topic, content, choice, to }, extra) => {
+      dream.elsewhere(sessionOf(extra));
       try {
         const asked = topic.trim().replace(/\s+/g, " ");
         const text = withoutLinksNote(content).trim();
@@ -529,6 +531,7 @@ function createMcpServer(
       annotations: { destructiveHint: true },
     },
     async ({ what }, extra) => {
+      dream.elsewhere(sessionOf(extra));
       try {
         const said = what.trim().replace(/\s+/g, " ");
         if (!said) return failure("Say what to forget.");
@@ -653,6 +656,7 @@ function createMcpServer(
             sessions.move(sessionOf(extra), did.from, did.to, did.touched, call);
           }
         }
+        dream.steppedBy(sessionOf(extra));
         sessions.dream(sessionOf(extra), result.log.join("\n"));
         if (result.finished) counted("dreams");
         return reply(result.text);
@@ -1261,7 +1265,9 @@ export async function startServer(opts: {
   });
   // The dream under way, for the map to show how far it has got.
   app.get("/api/dream", (_req, res) => {
-    res.json({ dream: spaceOf(res).dream.progress() ?? null });
+    const { dream } = spaceOf(res);
+    const progress = dream.progress();
+    res.json({ dream: progress ? { ...progress, stopped: dream.stopped(isConnected) } : null });
   });
   app.get("/api/sessions", (_req, res) => {
     const { sessions } = spaceOf(res);

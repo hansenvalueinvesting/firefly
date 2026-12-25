@@ -158,6 +158,8 @@ export interface DreamProgress {
   read: string[];
   /** What the agent was shown last. */
   now: string[];
+  /** True when the agent that was dreaming has left, or has turned to something else. */
+  stopped?: boolean;
 }
 
 export interface DreamReply {
@@ -189,6 +191,26 @@ export class Dream {
   private readonly dir: string;
   private readonly stateFile: string;
   private readonly beforeDir: string;
+  /** The session that took the dream's last step, since this server started. */
+  private dreamer?: string;
+  /** True once that session has done something other than dream. */
+  private left = false;
+
+  /** A session took a step of the dream. */
+  steppedBy(session: string): void {
+    this.dreamer = session;
+    this.left = false;
+  }
+
+  /** A session did something other than dream: if it was the one dreaming, it has stopped. */
+  elsewhere(session: string): void {
+    if (session === this.dreamer) this.left = true;
+  }
+
+  /** Whether the agent that was dreaming has stopped: it turned to something else, or is no longer connected. */
+  stopped(connected: (session: string) => boolean): boolean {
+    return this.dreamer !== undefined && (this.left || !connected(this.dreamer));
+  }
 
   /**
    * @param home    the firefly's folder: the dream keeps its place in <home>/dream

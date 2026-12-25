@@ -21,18 +21,21 @@ const STILL = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const HOLD_MS = 8000;
 const FADE_MS = 6000;
 /** How bright something enlightened at `at` is right now, from 1 (just read) to 0 (off). */
-const glowOf = (at: number | undefined): number => {
+const glowOf = (at: number | undefined, hold = HOLD_MS, fade = FADE_MS): number => {
   if (at === undefined) return 0;
   const age = Date.now() - at;
-  if (age < HOLD_MS) return 1;
-  return Math.max(0, 1 - (age - HOLD_MS) / FADE_MS);
+  if (age < hold) return 1;
+  return Math.max(0, 1 - (age - hold) / fade);
 };
-/** A dream left unfinished stops being shown this long after its last step, until it goes on. */
-const DREAM_IDLE_MS = 30 * 60 * 1000;
-/** How bright a dream's walk is: steady while it goes on, fading once it has finished. */
+/** A dream's walk, once the dream has ended or been left, holds this long and then fades this long. */
+const DREAM_HOLD_MS = 5000;
+const DREAM_FADE_MS = 5000;
+/** A dream with no step for this long has been left unfinished: it fades, until it goes on. */
+const DREAM_IDLE_MS = 10 * 60 * 1000;
+/** How bright a dream's walk is: steady while it goes on, fading once it has finished or been left unfinished. */
 const dreamGlow = (dream: DreamWalk | null): number => {
   if (!dream) return 0;
-  return glowOf(dream.ended ?? Math.min(Date.now(), dream.at + DREAM_IDLE_MS));
+  return glowOf(dream.ended ?? Math.min(Date.now(), dream.at + DREAM_IDLE_MS), DREAM_HOLD_MS, DREAM_FADE_MS);
 };
 /** How bright a walked path is beside the one being walked now. */
 const WALKED = 0.6;
@@ -62,7 +65,7 @@ export interface DreamWalk {
   edges: Map<string, boolean>;
   /** When the dream last took a step. */
   at: number;
-  /** When it finished, if it has. */
+  /** When it finished, or when its agent stopped part-way, if either. */
   ended?: number;
 }
 
