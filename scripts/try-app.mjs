@@ -5,7 +5,7 @@
 // <new>, and quits. Both are app/release folders built to look for updates at
 // http://127.0.0.1:8765. For GitHub's machines: it installs firefly for real.
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -80,7 +80,12 @@ await sleep(6000);
 picture("opened");
 
 const autostart = windows
-  ? () => execFileSync("reg", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"], { encoding: "utf8" })
+  ? () =>
+      // For the whole computer when run as an administrator, as GitHub does; otherwise for the user.
+      ["HKLM", "HKCU"]
+        .map((root) => spawnSync("reg", ["query", `${root}\\Software\\Microsoft\\Windows\\CurrentVersion\\Run`, "/v", "firefly"], { encoding: "utf8" }))
+        .map((asked) => asked.stdout)
+        .join("")
   : () => fs.readFileSync(path.join(os.homedir(), ".config", "autostart", "firefly.desktop"), "utf8");
 const login = await until("opening at login to be on", autostart, 5);
 if (!login.includes(program) || !login.includes("--hidden")) throw new Error(`Opens at login wrongly: ${login}`);
@@ -99,10 +104,24 @@ picture("updated");
 if (!(await agent("enlighten", { path: "lighthouse keeper" })).includes("Oswin")) throw new Error("The memory was lost in the update.");
 say("kept its memory");
 
+if (windows) {
+  // Someone downloads the installer again while firefly is open.
+  execFileSync(path.join(newer, file), ["/S"], { timeout: 60_000 });
+  if (await gone()) open();
+  await until("firefly to answer after installing over it", version);
+  say("installed again while open");
+}
+
 // End the app abruptly: its server must not be left behind.
 if (windows) execFileSync("taskkill", ["/F", "/IM", "firefly.exe"]);
 else execFileSync("pkill", ["-9", "-x", "firefly"]);
 await until("the server to stop with the app", gone, 15);
 say("left nothing running");
+if (windows) {
+  execFileSync(path.join(path.dirname(program), "uninstall.exe"), ["/S"]);
+  await until("the app to be removed", () => !fs.existsSync(program), 30);
+  if (!fs.existsSync(path.join(os.homedir(), ".firefly"))) throw new Error("Uninstalling removed the memories.");
+  say("uninstalled, memories kept");
+}
 updates.close();
 process.exit(0);
