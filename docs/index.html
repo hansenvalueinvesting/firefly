@@ -679,7 +679,7 @@ const BENCH = {
     })
     .catch(() => {});
 
-  // ---- downloads, read live: downloads of the app from GitHub, and those from npm, where firefly was published before.
+  // ---- downloads, read live: downloads of the app and its updates from GitHub, and those from npm, where firefly was published before.
   // npm serves at most 18 months per request, so ask a year at a time.
   (async () => {
     const day = (d) => d.toISOString().slice(0, 10);
@@ -694,10 +694,10 @@ const BENCH = {
     }
     const releases = await fetch("https://api.github.com/repos/hansenvalueinvesting/firefly/releases?per_page=100");
     for (const release of releases.ok ? await releases.json() : []) {
-      for (const file of release.assets) if (["firefly.dmg", "firefly-setup.exe", "firefly.AppImage"].includes(file.name)) total += file.download_count;
+      for (const file of release.assets) if (file.name !== "latest.json") total += file.download_count;
     }
     if (total < 1) return;
-    document.getElementById("installs").innerHTML = `<b>${total.toLocaleString("en")}</b> ${total === 1 ? "download" : "downloads"}.`;
+    document.getElementById("installs").innerHTML = `<b>${total.toLocaleString("en")}</b> ${total === 1 ? "download" : "downloads"} (incl. updates)`;
   })().catch(() => {});
 
   // ---- the install steps for the visitor's own system, with the others a click away
