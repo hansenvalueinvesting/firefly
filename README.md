@@ -38,4 +38,4 @@ When there is a new version, an Update button appears in firefly's window. Your 
 
 Copyright (C) 2026 Hansen Zheng.
 
-From version 0.5.4, firefly is released under the GNU Affero General Public License, version 3 (AGPL-3.0); see [LICENSE](LICENSE). You are free to use and share it.
+firefly is released under the GNU Affero General Public License, version 3 (AGPL-3.0); see [LICENSE](LICENSE). You are free to use and share it.
