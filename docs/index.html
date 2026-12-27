@@ -99,6 +99,7 @@
     background: var(--amber); color: #1B1204; font-weight: 600; text-decoration: none;
   }
   .button:hover { background: #FFC470; }
+  button.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
   .quiet { color: var(--muted); }
   .quiet:hover { color: var(--text); }
 
@@ -363,18 +364,24 @@
   <section id="install">
     <div class="wrap">
       <h2>Install.</h2>
-      <p>For Macs with Apple silicon, macOS 13.5 or newer. Everything runs on your own machine.</p>
+      <p>For Macs with Apple silicon (macOS 13.5 or newer), Windows 10 and 11, and Linux (Ubuntu 22.04 or as recent), both on x64 processors. Everything runs on your own machine.</p>
 
       <ol class="steps">
         <li><div>
           <h3>Download firefly</h3>
-          <p>Open the download and drag firefly onto Applications.</p>
-          <p><a class="button" href="https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly.dmg">Download for Mac</a></p>
+          <p data-for="mac"><a class="button" href="https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly.dmg">Download for Mac</a></p>
+          <p data-for="mac">Open the download and drag firefly onto Applications.</p>
+          <p data-for="windows"><a class="button" href="https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly-setup.exe">Download for Windows</a></p>
+          <p data-for="windows">Open the download and follow the installer.</p>
+          <p data-for="linux"><a class="button" href="https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly.AppImage">Download for Linux</a></p>
+          <p data-for="linux">Put the file where you want to keep it, and allow it to run: <code>chmod +x firefly.AppImage</code></p>
+          <p id="other-systems" hidden><button type="button" class="link">Show every system</button></p>
         </div></li>
         <li><div>
           <h3>Open it</h3>
-          <p>The first time, your Mac says it could not check firefly. Choose Done, open System Settings, then Privacy &amp; Security, and choose Open Anyway beside firefly.</p>
-          <p>Everything is in firefly's own window: read, edit, move and delete memories, watch what each agent does, connect agents, and add or delete fireflies. Close the window and firefly goes on running in the Dock and the menu bar.</p>
+          <p data-for="mac">The first time, your Mac says it could not check firefly. Choose Done, open System Settings, then Privacy &amp; Security, and choose Open Anyway beside firefly.</p>
+          <p data-for="windows">Windows may say it protected your PC, because it does not know firefly yet. Choose More info, then Run anyway.</p>
+          <p>Everything is in firefly's own window: read, edit, move and delete memories, watch what each agent does, connect agents, and add or delete fireflies. Close the window and firefly goes on running: open it again from its icon.</p>
         </div></li>
         <li><div>
           <h3>Connect your agent</h3>
@@ -686,11 +693,26 @@ const BENCH = {
     }
     const releases = await fetch("https://api.github.com/repos/hansenvalueinvesting/firefly/releases?per_page=100");
     for (const release of releases.ok ? await releases.json() : []) {
-      for (const file of release.assets) if (file.name === "firefly.dmg") total += file.download_count;
+      for (const file of release.assets) if (["firefly.dmg", "firefly-setup.exe", "firefly.AppImage"].includes(file.name)) total += file.download_count;
     }
     if (total < 1) return;
     document.getElementById("installs").innerHTML = `<b>${total.toLocaleString("en")}</b> ${total === 1 ? "install" : "installs"}.`;
   })().catch(() => {});
+
+  // ---- the install steps for the visitor's own system, with the others a click away
+  (() => {
+    const agent = navigator.userAgent;
+    const system = /Windows/.test(agent) ? "windows" : /Macintosh/.test(agent) ? "mac" : /Linux/.test(agent) && !/Android/.test(agent) ? "linux" : null;
+    if (!system) return;
+    const steps = document.querySelectorAll("#install [data-for]");
+    const all = document.getElementById("other-systems");
+    for (const el of steps) el.hidden = el.dataset.for !== system;
+    all.hidden = false;
+    all.querySelector("button").addEventListener("click", () => {
+      for (const el of steps) el.hidden = false;
+      all.hidden = true;
+    });
+  })();
 
   // ---- the current version, read live from the repository so the page never falls behind a release
   fetch("https://raw.githubusercontent.com/hansenvalueinvesting/firefly/main/package.json")

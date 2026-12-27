@@ -98,6 +98,7 @@ jobs:
           jq -s 'reduce .[] as $one ({}; . * $one)' latest-*.json > latest.json
           test "$(jq '.platforms | length' latest.json)" = 3
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" \
-            firefly.dmg firefly.app.tar.gz firefly-setup.exe firefly.AppImage latest.json \
+            firefly.dmg firefly.app.tar.gz firefly-setup.exe firefly-update.exe \
+            firefly.AppImage firefly-update.AppImage latest.json \
             --target "$GITHUB_SHA" --title "firefly $VERSION" \
             --notes "What changed: https://hansenvalueinvesting.github.io/firefly/changelog.html"

@@ -17,11 +17,14 @@ visit firefly's documentation:
 
 ## install
 
-firefly is an app for Macs with Apple silicon, macOS 13.5 or newer.
+firefly is an app for Macs with Apple silicon (macOS 13.5 or newer), Windows 10 and 11, and Linux (Ubuntu 22.04 or as recent), both on x64 processors.
 
-1. [Download firefly](https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly.dmg), open the download and drag firefly onto Applications.
+1. Download firefly:
+   - [Mac](https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly.dmg): open the download and drag firefly onto Applications.
+   - [Windows](https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly-setup.exe): open the download and follow the installer.
+   - [Linux](https://github.com/hansenvalueinvesting/firefly/releases/latest/download/firefly.AppImage): allow it to run with `chmod +x firefly.AppImage`.
 
-2. Open it. The first time, your Mac says it could not check firefly: choose Done, open System Settings, then Privacy & Security, and choose Open Anyway beside firefly.
+2. Open it. The first time, a Mac says it could not check firefly: choose Done, open System Settings, then Privacy & Security, and choose Open Anyway beside firefly. Windows may say it protected your PC: choose More info, then Run anyway.
 
 3. Connect your agent: add firefly as an MCP server of type HTTP at this address, for all your projects, then start a new session in the agent.
 

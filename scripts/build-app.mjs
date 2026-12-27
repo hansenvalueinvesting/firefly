@@ -2,8 +2,9 @@
 // `npm run app`: build firefly as an app for the system this runs on, ready to
 // release, in app/release:
 //   Mac      firefly.dmg to download, firefly.app.tar.gz for updates
-//   Windows  firefly-setup.exe, for both
-//   Linux    firefly.AppImage, for both
+//   Windows  firefly-setup.exe to download, firefly-update.exe for updates
+//   Linux    firefly.AppImage to download, firefly-update.AppImage for updates
+//            (the same file twice, so that the website counts only installs)
 //   latest-<system>.json   this system's part of latest.json, which tells an
 //                          installed firefly which version is the newest
 //
@@ -25,9 +26,9 @@ const app = path.join(root, "app");
 const server = path.join(app, "server");
 
 const SYSTEMS = {
-  "darwin-arm64": { triple: "aarch64-apple-darwin", updates: "darwin-aarch64", file: "firefly.app.tar.gz" },
-  "win32-x64": { triple: "x86_64-pc-windows-msvc", updates: "windows-x86_64", file: "firefly-setup.exe" },
-  "linux-x64": { triple: "x86_64-unknown-linux-gnu", updates: "linux-x86_64", file: "firefly.AppImage" },
+  "darwin-arm64": { triple: "aarch64-apple-darwin", updates: "darwin-aarch64", update: "firefly.app.tar.gz" },
+  "win32-x64": { triple: "x86_64-pc-windows-msvc", updates: "windows-x86_64", update: "firefly-update.exe", download: "firefly-setup.exe" },
+  "linux-x64": { triple: "x86_64-unknown-linux-gnu", updates: "linux-x86_64", update: "firefly-update.AppImage", download: "firefly.AppImage" },
 };
 const system = SYSTEMS[`${process.platform}-${process.arch}`];
 const mac = process.platform === "darwin";
@@ -106,7 +107,7 @@ const made = (dir, end) => {
   return path.join(bundles, dir, name);
 };
 const update = mac ? made("macos", ".app.tar.gz") : windows ? made("nsis", "-setup.exe") : made("appimage", ".AppImage");
-fs.copyFileSync(update, path.join(release, system.file));
+for (const name of [system.update, system.download]) if (name) fs.copyFileSync(update, path.join(release, name));
 
 if (mac) {
   // The disk image: firefly beside a link to Applications, to drag it onto.
@@ -126,7 +127,7 @@ const latest = {
   platforms: {
     [system.updates]: {
       signature: fs.readFileSync(`${update}.sig`, "utf8"),
-      url: `https://github.com/hansenvalueinvesting/firefly/releases/download/v${version}/${system.file}`,
+      url: `https://github.com/hansenvalueinvesting/firefly/releases/download/v${version}/${system.update}`,
     },
   },
 };

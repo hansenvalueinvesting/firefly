@@ -63,7 +63,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libfuse2 xvfb dbus-x11 imagemagick
+          sudo apt-get install -qy libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf xvfb dbus-x11 imagemagick
       - run: npm ci
       - name: Build it twice, the second as an update
         run: |
@@ -80,6 +80,7 @@ jobs:
       - name: Install it, use it, update it
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get remove -qy libfuse2 || true # new desktops come without it
             xvfb-run -s "-screen 0 1440x900x24" dbus-run-session -- node scripts/try-app.mjs try-old try-new pictures 2>&1 | tee try.log
           else
             node scripts/try-app.mjs try-old try-new pictures 2>&1 | tee try.log
