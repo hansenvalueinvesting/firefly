@@ -15,20 +15,25 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  release:
-    runs-on: macos-15 # Apple silicon
-    env:
-      GH_TOKEN: ${{ github.token }}
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.check.outputs.new }}
+      version: ${{ steps.check.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-
       - name: Is this version new?
         id: check
         env:
+          GH_TOKEN: ${{ github.token }}
           UPDATE_KEY: ${{ secrets.FIREFLY_UPDATE_KEY }}
         run: |
-          version=$(plutil -extract version raw package.json)
+          version=$(jq -r .version package.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" >/dev/null 2>&1; then
             echo "$version is already released. Nothing to do."
@@ -41,29 +46,58 @@ jobs:
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
 
+  build:
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    strategy:
+      matrix:
+        # Apple silicon; and an older Linux, so the app also runs on others as old.
+        os: [macos-15, windows-2025, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        if: steps.check.outputs.new == 'true'
         with:
           node-version: 24 # the Node that goes into the app
-
+      - name: What Linux needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
       - name: Install and test
-        if: steps.check.outputs.new == 'true'
         run: |
           npm ci
           npx vitest run --retry 2
-
       - name: Build the app
-        if: steps.check.outputs.new == 'true'
         run: npm run app
         env:
           # Installed fireflies take only updates signed with this key.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.FIREFLY_UPDATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ runner.os }}
+          path: app/release
+          if-no-files-found: error
 
+  # Only once every system has built, so none is left without its update.
+  release:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
       - name: Release
-        if: steps.check.outputs.new == 'true'
         run: |
-          gh release create "v${{ steps.check.outputs.version }}" \
-            app/release/firefly.dmg app/release/firefly.app.tar.gz app/release/latest.json \
-            --target "$GITHUB_SHA" --title "firefly ${{ steps.check.outputs.version }}" \
+          cd release
+          jq -s 'reduce .[] as $one ({}; . * $one)' latest-*.json > latest.json
+          test "$(jq '.platforms | length' latest.json)" = 3
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            firefly.dmg firefly.app.tar.gz firefly-setup.exe firefly.AppImage latest.json \
+            --target "$GITHUB_SHA" --title "firefly $VERSION" \
             --notes "What changed: https://hansenvalueinvesting.github.io/firefly/changelog.html"

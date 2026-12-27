@@ -1,0 +1,2 @@
+# The same line endings on every system: these files go into the app as they are.
+* text=auto eol=lf

@@ -1,0 +1,95 @@
+# Try a change on every system before it reaches main: the tests, and on
+# Windows and Linux the app itself, installed, used and updated. The builds are
+# signed with a key made for the run, so no installed firefly would take them.
+name: Try it on every system
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx vitest run --retry 2 2>&1 | tee try.log
+      - name: What went wrong
+        if: failure()
+        run: node -e 'const t=require("fs").readFileSync("try.log","utf8").replace(/\x1b\[[0-9;]*m/g,"");const f=t.slice(Math.max(0,t.indexOf("Failed Tests")));for(let i=0;i<Math.min(f.length,24000);i+=3000)console.log("::error::"+f.slice(i,i+3000).replace(/%/g,"%25").replace(/\r?\n/g,"%0A"))'
+
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      # Quicker to build, and otherwise the same.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: try-${{ matrix.os }}-${{ hashFiles('app/Cargo.lock') }}
+      - name: What Linux needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libfuse2 xvfb dbus-x11 imagemagick
+      - run: npm ci
+      - name: Build it twice, the second as an update
+        run: |
+          {
+            npx --yes @tauri-apps/cli@2.13.1 signer generate --ci -w try.key
+            export TAURI_SIGNING_PRIVATE_KEY="$(cat try.key)"
+            node -e 'const fs=require("fs");fs.writeFileSync("app/try.json",JSON.stringify({plugins:{updater:{pubkey:fs.readFileSync("try.key.pub","utf8").trim(),endpoints:["http://127.0.0.1:8765/latest.json"],dangerousInsecureTransportProtocol:true}}}))'
+            npm run app -- --config try.json
+            mv app/release try-old
+            npm version 99.0.0 --no-git-tag-version
+            npm run app -- --config try.json
+            mv app/release try-new
+          } 2>&1 | tee try.log
+      - name: Install it, use it, update it
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -s "-screen 0 1440x900x24" dbus-run-session -- node scripts/try-app.mjs try-old try-new pictures 2>&1 | tee try.log
+          else
+            node scripts/try-app.mjs try-old try-new pictures 2>&1 | tee try.log
+          fi
+      - name: What went wrong
+        if: failure()
+        run: node -e 'const t=require("fs").readFileSync("try.log","utf8").replace(/\x1b\[[0-9;]*m/g,"").slice(-9000);for(let i=0;i<t.length;i+=3000)console.log("::error::"+t.slice(i,i+3000).replace(/%/g,"%25").replace(/\r?\n/g,"%0A"))'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ runner.os }}
+          path: pictures
+          if-no-files-found: ignore

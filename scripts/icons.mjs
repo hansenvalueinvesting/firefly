@@ -51,6 +51,9 @@ for (const size of [16, 32, 128, 256, 512]) {
   await png(app, size * 2, path.join(iconset, `icon_${size}x${size}@2x.png`));
 }
 execFileSync("iconutil", ["-c", "icns", iconset, "-o", at("app/icons/icon.icns")]);
+// Windows wants every size in one file, which Tauri can draw.
+execFileSync("npx", ["--yes", "@tauri-apps/cli@2.13.1", "icon", at("app/icons/icon.png"), "-o", temporary], { stdio: "ignore" });
+fs.copyFileSync(path.join(temporary, "icon.ico"), at("app/icons/icon.ico"));
 fs.rmSync(temporary, { recursive: true });
 
 await png(fs.readFileSync(at("app/icons/tray.svg"), "utf8"), 44, at("app/icons/tray.png"));

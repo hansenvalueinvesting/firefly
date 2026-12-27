@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// `npm run app`: build firefly as a Mac app, ready to release, in app/release:
-//   firefly.dmg          what people download
-//   firefly.app.tar.gz   what an installed firefly downloads to update itself
-//   latest.json          tells an installed firefly which version is the newest
+// `npm run app`: build firefly as an app for the system this runs on, ready to
+// release, in app/release:
+//   Mac      firefly.dmg to download, firefly.app.tar.gz for updates
+//   Windows  firefly-setup.exe, for both
+//   Linux    firefly.AppImage, for both
+//   latest-<system>.json   this system's part of latest.json, which tells an
+//                          installed firefly which version is the newest
 //
 // The app carries everything firefly needs: Node (the one running this
 // script), firefly's server with the packages it uses, and the map. They are
@@ -12,6 +15,7 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,8 +24,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const app = path.join(root, "app");
 const server = path.join(app, "server");
 
-if (process.platform !== "darwin" || process.arch !== "arm64") {
-  console.error("The app is built on a Mac with Apple silicon.");
+const SYSTEMS = {
+  "darwin-arm64": { triple: "aarch64-apple-darwin", updates: "darwin-aarch64", file: "firefly.app.tar.gz" },
+  "win32-x64": { triple: "x86_64-pc-windows-msvc", updates: "windows-x86_64", file: "firefly-setup.exe" },
+  "linux-x64": { triple: "x86_64-unknown-linux-gnu", updates: "linux-x86_64", file: "firefly.AppImage" },
+};
+const system = SYSTEMS[`${process.platform}-${process.arch}`];
+const mac = process.platform === "darwin";
+const windows = process.platform === "win32";
+if (!system) {
+  console.error("The app is built on a Mac with Apple silicon, or on Windows or Linux with an x64 processor.");
   process.exit(1);
 }
 
@@ -30,11 +42,13 @@ if (!process.env.TAURI_SIGNING_PRIVATE_KEY) {
   process.exit(1);
 }
 
-const cargo = path.join(process.env.HOME ?? "", ".cargo", "bin");
+const cargo = path.join(os.homedir(), ".cargo", "bin");
 const env = { ...process.env, PATH: [path.dirname(process.execPath), cargo, process.env.PATH].join(path.delimiter) };
 const run = (command, args, cwd = root) => execFileSync(command, args, { cwd, env, stdio: "inherit" });
+// On Windows npm and npx are scripts, which only a shell can start.
+const npm = (command, args, cwd = root) => execFileSync(command, args, { cwd, env, stdio: "inherit", shell: windows });
 
-run("npm", ["run", "build"]);
+npm("npm", ["run", "build"]);
 
 // firefly's server, laid out as it is in the repository.
 fs.rmSync(server, { recursive: true, force: true });
@@ -42,15 +56,17 @@ fs.mkdirSync(server, { recursive: true });
 for (const part of ["dist", "ui/dist", "templates", "src/skill", "package.json", "package-lock.json", "LICENSE"]) {
   fs.cpSync(path.join(root, part), path.join(server, part), { recursive: true });
 }
-run("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], server);
+npm("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], server);
 
-// Packages carry files for every system. Keep the ones for this Mac.
+// Packages carry files for every system. Keep the ones for this one.
 const modules = path.join(server, "node_modules");
 const drop = (...parts) => fs.rmSync(path.join(modules, ...parts), { recursive: true, force: true });
 const runtime = path.join(modules, "onnxruntime-node", "bin", "napi-v6");
-for (const system of fs.readdirSync(runtime)) if (system !== "darwin") drop("onnxruntime-node", "bin", "napi-v6", system);
-for (const arch of fs.readdirSync(path.join(runtime, "darwin"))) {
-  if (arch !== "arm64") drop("onnxruntime-node", "bin", "napi-v6", "darwin", arch);
+for (const other of fs.readdirSync(runtime)) {
+  if (other !== process.platform) drop("onnxruntime-node", "bin", "napi-v6", other);
+}
+for (const arch of fs.readdirSync(path.join(runtime, process.platform))) {
+  if (arch !== process.arch) drop("onnxruntime-node", "bin", "napi-v6", process.platform, arch);
 }
 drop("onnxruntime-web"); // The search library's version for browsers.
 drop(".bin");
@@ -60,7 +76,7 @@ const trim = (dir) => {
     if (entry.isDirectory()) trim(at);
     else if (/\.(map|d\.ts|d\.mts|d\.cts)$/.test(entry.name)) fs.rmSync(at);
     // Sign the libraries here: Tauri signs the app and Node, not what is among its resources.
-    else if (/\.(node|dylib)$/.test(entry.name)) {
+    else if (mac && /\.(node|dylib)$/.test(entry.name)) {
       const identity = process.env.APPLE_SIGNING_IDENTITY || "-";
       const stamp = identity === "-" ? [] : ["--timestamp"];
       run("codesign", ["--force", "--options", "runtime", ...stamp, "--sign", identity, at]);
@@ -70,41 +86,49 @@ const trim = (dir) => {
 trim(modules);
 
 fs.mkdirSync(path.join(app, "binaries"), { recursive: true });
-const node = path.join(app, "binaries", "node-aarch64-apple-darwin");
+const node = path.join(app, "binaries", `node-${system.triple}${windows ? ".exe" : ""}`);
 fs.rmSync(node, { force: true });
 fs.copyFileSync(fs.realpathSync(process.execPath), node);
 fs.chmodSync(node, 0o755);
 
-const built = path.join(app, "target", "release", "bundle", "macos");
-fs.rmSync(path.dirname(built), { recursive: true, force: true });
-run("npx", ["--yes", TAURI, "build", ...process.argv.slice(2)], app);
+const bundles = path.join(app, "target", "release", "bundle");
+fs.rmSync(bundles, { recursive: true, force: true });
+npm("npx", ["--yes", TAURI, "build", ...process.argv.slice(2)], app);
 
 const release = path.join(app, "release");
 fs.rmSync(release, { recursive: true, force: true });
 fs.mkdirSync(release);
-fs.copyFileSync(path.join(built, "firefly.app.tar.gz"), path.join(release, "firefly.app.tar.gz"));
 
-// The disk image: firefly beside a link to Applications, to drag it onto.
-const image = path.join(app, "target", "image");
-fs.rmSync(image, { recursive: true, force: true });
-fs.mkdirSync(image);
-run("ditto", [path.join(built, "firefly.app"), path.join(image, "firefly.app")]);
-fs.symlinkSync("/Applications", path.join(image, "Applications"));
-run("hdiutil", ["create", "-quiet", "-volname", "firefly", "-srcfolder", image, "-format", "ULFO", "-ov", path.join(release, "firefly.dmg")]);
-fs.rmSync(image, { recursive: true, force: true });
+// What Tauri made, by the end of its name: the rest carries the version.
+const made = (dir, end) => {
+  const name = fs.readdirSync(path.join(bundles, dir)).find((file) => file.endsWith(end));
+  if (!name) throw new Error(`Tauri made no ${end} file.`);
+  return path.join(bundles, dir, name);
+};
+const update = mac ? made("macos", ".app.tar.gz") : windows ? made("nsis", "-setup.exe") : made("appimage", ".AppImage");
+fs.copyFileSync(update, path.join(release, system.file));
 
-// Read from the app itself, so it is always what was built.
-const plist = path.join(built, "firefly.app", "Contents", "Info.plist");
-const version = execFileSync("plutil", ["-extract", "CFBundleShortVersionString", "raw", plist], { encoding: "utf8" }).trim();
+if (mac) {
+  // The disk image: firefly beside a link to Applications, to drag it onto.
+  const image = path.join(app, "target", "image");
+  fs.rmSync(image, { recursive: true, force: true });
+  fs.mkdirSync(image);
+  run("ditto", [made("macos", ".app"), path.join(image, "firefly.app")]);
+  fs.symlinkSync("/Applications", path.join(image, "Applications"));
+  run("hdiutil", ["create", "-quiet", "-volname", "firefly", "-srcfolder", image, "-format", "ULFO", "-ov", path.join(release, "firefly.dmg")]);
+  fs.rmSync(image, { recursive: true, force: true });
+}
+
+const { version } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const latest = {
   version,
   pub_date: new Date().toISOString(),
   platforms: {
-    "darwin-aarch64": {
-      signature: fs.readFileSync(path.join(built, "firefly.app.tar.gz.sig"), "utf8"),
-      url: `https://github.com/hansenvalueinvesting/firefly/releases/download/v${version}/firefly.app.tar.gz`,
+    [system.updates]: {
+      signature: fs.readFileSync(`${update}.sig`, "utf8"),
+      url: `https://github.com/hansenvalueinvesting/firefly/releases/download/v${version}/${system.file}`,
     },
   },
 };
-fs.writeFileSync(path.join(release, "latest.json"), `${JSON.stringify(latest, null, 2)}\n`);
+fs.writeFileSync(path.join(release, `latest-${system.updates}.json`), `${JSON.stringify(latest, null, 2)}\n`);
 console.log(`\nfirefly ${version} is in app/release.`);

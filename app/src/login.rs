@@ -23,8 +23,21 @@ fn remember_chosen(app: &AppHandle) {
 
 /// Whether the app is where it will stay. Opened from the download, or before it
 /// is moved, macOS may run it from a temporary folder that is gone at next login.
+#[cfg(target_os = "macos")]
 fn installed(program: &Path, home: Option<&Path>) -> bool {
     program.starts_with("/Applications") || home.is_some_and(|home| program.starts_with(home.join("Applications")))
+}
+
+/// The installer leaves its uninstaller beside the app.
+#[cfg(windows)]
+fn installed(program: &Path, _: Option<&Path>) -> bool {
+    program.with_file_name("uninstall.exe").exists()
+}
+
+/// An AppImage is a single file that runs from wherever it is kept.
+#[cfg(target_os = "linux")]
+fn installed(_: &Path, _: Option<&Path>) -> bool {
+    std::env::var_os("APPIMAGE").is_some()
 }
 
 /// Turn opening at login on, the first time an installed firefly runs.
@@ -33,6 +46,10 @@ pub fn on_by_default(app: &AppHandle) {
     let home = app.path().home_dir().ok();
     let here = std::env::current_exe().is_ok_and(|program| installed(&program, home.as_deref()));
     if marker.exists() || !here {
+        // The AppImage may have been moved since: write down where it is now.
+        if cfg!(target_os = "linux") && here && is_on(app) {
+            let _ = app.autolaunch().enable();
+        }
         return;
     }
     if is_on(app) || app.autolaunch().enable().is_ok() {
@@ -58,7 +75,7 @@ pub fn open_at_login(app: AppHandle, on: bool) -> Result<bool, String> {
     Ok(login.is_enabled().unwrap_or(on))
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::installed;
     use std::path::Path;

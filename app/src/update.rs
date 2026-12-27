@@ -3,8 +3,6 @@
 //! signature. Memories are kept outside the app and are not touched.
 
 use crate::server;
-use std::os::unix::process::CommandExt;
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -44,6 +42,9 @@ async fn install(app: &AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| format!("The update could not be downloaded: {e}"))?;
     server::stop(app);
+    // On Windows this ends firefly, and the installer opens the new one.
+    #[cfg(windows)]
+    keep_showing(app);
     if let Err(e) = update.install(package) {
         let _ = server::start(app);
         return Err(format!("The update could not be installed: {e}"));
@@ -51,16 +52,51 @@ async fn install(app: &AppHandle) -> Result<(), String> {
     open_again(app)
 }
 
+fn showing(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .is_some_and(|window| window.is_visible().unwrap_or(false))
+}
+
+/// The installer opens the new firefly with the arguments this one was given,
+/// so one opened hidden at login would come back hidden. This file says its
+/// window was showing.
+fn show_marker(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join("show-after-update"))
+}
+
+#[cfg(windows)]
+fn keep_showing(app: &AppHandle) {
+    if let Some(file) = show_marker(app).filter(|_| showing(app)) {
+        let _ = file.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(file, "");
+    }
+}
+
+/// Whether an update has just closed a window that should open again.
+pub fn was_showing(app: &AppHandle) -> bool {
+    show_marker(app).is_some_and(|file| std::fs::remove_file(file).is_ok())
+}
+
+#[cfg(windows)]
+fn open_again(app: &AppHandle) -> Result<(), String> {
+    app.exit(0);
+    Ok(())
+}
+
 /// Close this firefly and open the new one, with its window if it is showing now.
 ///
 /// Not Tauri's own restart: a firefly opened at login belongs to macOS's
 /// launchd, which ends everything in the same process group along with it. A
 /// group of its own keeps the new one out of that.
+#[cfg(unix)]
 fn open_again(app: &AppHandle) -> Result<(), String> {
-    let program = std::env::current_exe().map_err(|e| e.to_string())?;
-    let showing = app
-        .get_webview_window("main")
-        .is_some_and(|window| window.is_visible().unwrap_or(false));
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    // An AppImage runs from a temporary folder: open the file itself.
+    let program = match std::env::var_os("APPIMAGE") {
+        Some(file) => std::path::PathBuf::from(file),
+        None => std::env::current_exe().map_err(|e| e.to_string())?,
+    };
     let mut next = Command::new("/bin/sh");
     next.args(["-c", r#"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; shift; exec "$@""#, "firefly"])
         .arg(std::process::id().to_string())
@@ -69,7 +105,7 @@ fn open_again(app: &AppHandle) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .process_group(0);
-    if !showing {
+    if !showing(app) {
         next.arg(crate::HIDDEN);
     }
     next.spawn()

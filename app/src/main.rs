@@ -11,6 +11,8 @@ mod server;
 mod update;
 
 use tauri::menu::{Menu, MenuItem};
+#[cfg(target_os = "linux")]
+use tauri::menu::Submenu;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -65,8 +67,35 @@ fn open_outside(app: &AppHandle, url: &tauri::Url) {
     }
 }
 
+/// Open, update and quit. Linux does not report clicks on the icon, and
+/// neither Windows nor Linux has the Mac's menu to quit from.
+#[cfg(not(target_os = "macos"))]
+fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(app, "open", "Open firefly", true, None::<&str>)?;
+    let check = MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit firefly", true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &check, &quit])
+}
+
 fn main() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(|app| {
+        let menu = Menu::default(app)?;
+        let check = MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?;
+        if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu().cloned()) {
+            first.insert(&check, 1)?;
+        }
+        Ok(menu)
+    });
+    // Some Linux desktops show no tray icons, so the window needs a way to quit too.
+    #[cfg(target_os = "linux")]
+    let builder = builder.menu(|app| {
+        let check = MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?;
+        let quit = MenuItem::with_id(app, "quit", "Quit firefly", true, None::<&str>)?;
+        Menu::with_items(app, &[&Submenu::with_items(app, "firefly", true, &[&check, &quit])?])
+    });
+    let app = builder
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             // firefly is running already, and was opened again.
             if args.iter().any(|arg| arg == UPDATE) {
@@ -92,18 +121,11 @@ fn main() {
             login::opens_at_login,
             login::open_at_login
         ])
-        .menu(|app| {
-            let menu = Menu::default(app)?;
-            let check = MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?;
-            if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu().cloned()) {
-                first.insert(&check, 1)?;
-            }
-            Ok(menu)
-        })
-        .on_menu_event(|app, event| {
-            if event.id() == "update" {
-                update::check_from_menu(app.clone());
-            }
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show(app),
+            "update" => update::check_from_menu(app.clone()),
+            "quit" => app.exit(0),
+            _ => {}
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -113,8 +135,16 @@ fn main() {
         })
         .setup(|app| {
             login::on_by_default(app.handle());
-            TrayIconBuilder::with_id("firefly")
-                .icon_templated(tauri::include_image!("icons/tray.png"))
+            let tray = TrayIconBuilder::with_id("firefly");
+            #[cfg(target_os = "macos")]
+            let tray = tray.icon_templated(tauri::include_image!("icons/tray.png"));
+            // The Mac's icon is a black shape that macOS recolours. Others show it as it is.
+            #[cfg(not(target_os = "macos"))]
+            let tray = tray
+                .icon(tauri::include_image!("icons/128x128.png"))
+                .menu(&tray_menu(app.handle())?)
+                .show_menu_on_left_click(false);
+            tray
                 .tooltip("firefly")
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click {
@@ -128,7 +158,7 @@ fn main() {
                 })
                 .build(app)?;
 
-            let hidden = std::env::args().any(|arg| arg == HIDDEN);
+            let hidden = !update::was_showing(app.handle()) && std::env::args().any(|arg| arg == HIDDEN);
             let handle = app.handle().clone();
             std::thread::spawn(move || match server::start(&handle) {
                 Ok(()) => {

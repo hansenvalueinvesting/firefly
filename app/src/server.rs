@@ -71,7 +71,7 @@ fn ask() -> Answer {
 fn spawn(app: &AppHandle) -> Result<Child, String> {
     let node = std::env::current_exe()
         .map_err(|e| e.to_string())?
-        .with_file_name("node");
+        .with_file_name(if cfg!(windows) { "node.exe" } else { "node" });
     let program: PathBuf = app
         .path()
         .resource_dir()
@@ -81,7 +81,11 @@ fn spawn(app: &AppHandle) -> Result<Child, String> {
     std::fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
     let log = File::create(logs.join("firefly.log")).map_err(|e| e.to_string())?;
     let errors = log.try_clone().map_err(|e| e.to_string())?;
-    Command::new(node)
+    let mut server = Command::new(node);
+    // Without this, Windows opens a console window for Node.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut server, 0x0800_0000);
+    server
         .arg(program)
         .args(["serve", "--no-open", "--in-app", "--port", &port().to_string()])
         .stdin(Stdio::piped())
@@ -118,7 +122,8 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(100));
     }
     stop(app);
-    Err("firefly did not start. Its log is in Library/Logs/app.firefly.desktop.".into())
+    let logs = app.path().app_log_dir().map(|dir| dir.display().to_string()).unwrap_or_default();
+    Err(format!("firefly did not start. Its log is in {logs}."))
 }
 
 /// Start the server again if it ends by itself.
