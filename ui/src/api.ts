@@ -113,7 +113,7 @@ export interface DreamProgress {
   at: string;
   read: string[];
   now: string[];
-  /** Set once it has finished, or its agent has stopped part-way: when this page heard (ms since 1970). */
+  /** Set once it has finished: when this page heard (ms since 1970). */
   ended?: number;
   /** True when the agent that was dreaming has left, or has turned to something else. */
   stopped?: boolean;
@@ -223,10 +223,10 @@ export function useFirefly(): FireflyData {
       const { dream: next } = await getJson<{ dream: DreamProgress | null }>("/api/dream");
       if (request !== dreamRequest.current) return;
       dreaming.current = next !== null;
-      // A finished dream leaves its whole walk on the map, to fade from there. One the agent
-      // walked away from fades the same way, and comes back when it goes on.
-      const going = next && !next.stopped ? next : null;
-      setDream((last) => going ?? (last && !last.ended ? { ...last, read: [...last.read, ...last.now], now: [], ended: Date.now() } : last));
+      // Nothing is being read now in a dream that is paused or finished: its whole walk is behind it.
+      const settle = (dream: DreamProgress): DreamProgress => ({ ...dream, read: [...dream.read, ...dream.now], now: [] });
+      // A paused dream stays on the map until it goes on; a finished one fades from there.
+      setDream((last) => (next ? (next.stopped ? settle(next) : next) : last && !last.ended ? { ...settle(last), ended: Date.now() } : last));
     } catch {
       // The socket's reconnect will bring everything back.
     }

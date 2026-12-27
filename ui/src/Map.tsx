@@ -27,16 +27,15 @@ const glowOf = (at: number | undefined, hold = HOLD_MS, fade = FADE_MS): number 
   if (age < hold) return 1;
   return Math.max(0, 1 - (age - hold) / fade);
 };
-/** A dream's walk, once the dream has ended or been left, holds this long and then fades this long. */
+/** A dream's walk, once the dream has finished, holds this long and then fades this long. */
 const DREAM_HOLD_MS = 5000;
 const DREAM_FADE_MS = 5000;
-/** A dream with no step for this long has been left unfinished: it fades, until it goes on. */
+/** A dream with no step for this long is paused: it stays purple but still, until it goes on. */
 const DREAM_IDLE_MS = 10 * 60 * 1000;
-/** How bright a dream's walk is: steady while it goes on, fading once it has finished or been left unfinished. */
-const dreamGlow = (dream: DreamWalk | null): number => {
-  if (!dream) return 0;
-  return glowOf(dream.ended ?? Math.min(Date.now(), dream.at + DREAM_IDLE_MS), DREAM_HOLD_MS, DREAM_FADE_MS);
-};
+/** How bright a dream's walk is: steady until it finishes, even while paused, then fading. */
+const dreamGlow = (dream: DreamWalk | null): number => (dream ? glowOf(dream.ended ?? Date.now(), DREAM_HOLD_MS, DREAM_FADE_MS) : 0);
+/** Whether a dream is taking steps, rather than paused part-way. */
+const dreamMoving = (dream: DreamWalk | null): boolean => dream !== null && Date.now() - dream.at < DREAM_IDLE_MS;
 /** How bright a walked path is beside the one being walked now. */
 const WALKED = 0.6;
 /** A colour part-way from one hex colour to another. */
@@ -65,7 +64,7 @@ export interface DreamWalk {
   edges: Map<string, boolean>;
   /** When the dream last took a step. */
   at: number;
-  /** When it finished, or when its agent stopped part-way, if either. */
+  /** When it finished, if it has. */
   ended?: number;
 }
 
@@ -154,7 +153,7 @@ export function MemoryMap({ graph, litAt, latest, trail, dream = null, flashes, 
     latest: null as string | null,
     /** edge → when the agent last travelled it */
     edgeAt: new Map<string, number>(),
-    newestEdge: null as string | null,
+    newestEdges: new Set<string>(),
     trail: [] as Array<TrailEdge & { at: number }>,
     selected: null as string | null,
     dream: null as DreamWalk | null,
@@ -165,12 +164,17 @@ export function MemoryMap({ graph, litAt, latest, trail, dream = null, flashes, 
       const key = edgeKey(edge.from, edge.to);
       edgeAt.set(key, Math.max(edgeAt.get(key) ?? 0, edge.at));
     }
-    const last = trail[trail.length - 1];
+    // The whole way from core to the memory read last, walked back from its end.
+    const newestEdges = new Set<string>();
+    for (let i = trail.length - 1, to = latest; i >= 0 && trail[i]!.to === to; i--) {
+      newestEdges.add(edgeKey(trail[i]!.from, trail[i]!.to));
+      to = trail[i]!.from;
+    }
     view.current = {
       litAt,
       latest,
       edgeAt,
-      newestEdge: last ? edgeKey(last.from, last.to) : null,
+      newestEdges,
       trail,
       selected,
       dream,
@@ -233,8 +237,8 @@ export function MemoryMap({ graph, litAt, latest, trail, dream = null, flashes, 
     ctx.stroke();
     ctx.restore();
 
-    // A spark travels along the newest step, showing which way the agent went.
-    if (newest && !STILL) {
+    // A spark travels along each step on the way to what is being read now, until that starts to fade.
+    if (newest && strength === 1 && !STILL) {
       const t = (performance.now() % 1600) / 1600;
       ctx.fillStyle = rgba(spark, strength);
       ctx.beginPath();
@@ -272,11 +276,12 @@ export function MemoryMap({ graph, litAt, latest, trail, dream = null, flashes, 
     ctx.stroke();
     ctx.restore();
     // A dream's walk stays lit under whatever else is being read.
-    const walking = view.current.dream?.edges.get(key);
-    const dreaming = walking === undefined ? 0 : dreamGlow(view.current.dream);
-    if (dreaming > 0) drawLitLine(ctx, a, b, dreaming * (walking ? 1 : WALKED), walking === true, scale, false, PURPLE, "#E6D6FF");
+    const walked = view.current.dream?.edges.get(key);
+    const walking = walked === true && dreamMoving(view.current.dream);
+    const dreaming = walked === undefined ? 0 : dreamGlow(view.current.dream);
+    if (dreaming > 0) drawLitLine(ctx, a, b, dreaming * (walking ? 1 : WALKED), walking, scale, false, PURPLE, "#E6D6FF");
     // The plain line stays underneath, so a fading step settles back into it.
-    if (strength > 0) drawLitLine(ctx, a, b, strength, key === view.current.newestEdge, scale, false);
+    if (strength > 0) drawLitLine(ctx, a, b, strength, view.current.newestEdges.has(key), scale, false);
   }, []);
 
   /** Steps that follow no drawn edge (a jump straight from the root) get their own dashed line. */
@@ -293,7 +298,7 @@ export function MemoryMap({ graph, litAt, latest, trail, dream = null, flashes, 
         const from = known.current.get(edge.from);
         const to = known.current.get(edge.to);
         if (from?.x === undefined || from.y === undefined || to?.x === undefined || to.y === undefined) continue;
-        drawLitLine(ctx, { x: from.x, y: from.y }, { x: to.x, y: to.y }, strength, key === view.current.newestEdge, scale, true);
+        drawLitLine(ctx, { x: from.x, y: from.y }, { x: to.x, y: to.y }, strength, view.current.newestEdges.has(key), scale, true);
       }
     },
     [data],
@@ -320,8 +325,9 @@ export function MemoryMap({ graph, litAt, latest, trail, dream = null, flashes, 
     const glow = glowOf(view.current.litAt.get(node.id));
     const isLit = glow > 0;
     const isLatest = isLit && view.current.latest === node.id;
-    const walking = view.current.dream?.nodes.get(node.id);
-    const dreaming = walking === undefined ? 0 : dreamGlow(view.current.dream) * (walking ? 1 : WALKED);
+    const walked = view.current.dream?.nodes.get(node.id);
+    const walking = walked === true && dreamMoving(view.current.dream);
+    const dreaming = walked === undefined ? 0 : dreamGlow(view.current.dream) * (walking ? 1 : WALKED);
     const isHovered = hovered.current === node.id;
     const isSelected = view.current.selected === node.id;
     const isLinked = hovered.current !== null && (linked.current.get(hovered.current)?.has(node.id) ?? false);
