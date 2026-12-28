@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Dates, dayOf } from "./dates.js";
-import { initMemory, memoryRoot, moveMemory, writeMemory } from "./memory.js";
+import { initMemory, memoryRoot, moveFolder, moveMemory, writeMemory } from "./memory.js";
 import type { FireflyEvent } from "./sessions.js";
 
 let home: string;
@@ -46,6 +46,22 @@ describe("dates", () => {
     fs.rmSync(path.join(root, "peripheral", "things", "a.md"));
     dates.apply(at("2026-05-01T10:00:00.000Z", { type: "delete", path: "peripheral/things/a.md" }));
     expect(dates.of("peripheral/things/a.md")).toBeUndefined();
+  });
+
+  it("keeps every date when one call moves several folders before any move is told", () => {
+    const old = "2026-01-05T10:00:00.000Z";
+    const dates = new Dates(file, root);
+    dates.start([]);
+    for (const name of ["a", "b"]) {
+      writeMemory(root, `peripheral/${name}/${name}1.md`, "# One\n", "one");
+      dates.apply(at(old, { type: "write", path: `peripheral/${name}/${name}1.md`, created: true }));
+    }
+    writeMemory(root, "peripheral/all/all.md", "# All\n", "all");
+    for (const name of ["a", "b"]) moveFolder(root, `peripheral/${name}`, `peripheral/all/${name}`);
+    for (const name of ["a", "b"]) {
+      dates.apply(at("2026-03-01T10:00:00.000Z", { type: "move", from: `peripheral/${name}/${name}.md`, path: `peripheral/all/${name}/${name}.md` }));
+    }
+    for (const name of ["a", "b"]) expect(dates.of(`peripheral/all/${name}/${name}1.md`)).toEqual({ saved: old, changed: old });
   });
 
   it("starts from the activity log, and from the files for anything older", () => {

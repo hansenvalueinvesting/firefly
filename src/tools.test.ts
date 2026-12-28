@@ -821,8 +821,8 @@ describe("MCP server", () => {
     const bad = await call("dream", { actions: [{ do: "split", path: "peripheral/work/long.md", parts: parts("First part about Lintek.") }] });
     expect(bad.text).toContain("split peripheral/work/long.md: the new text leaves out 14.");
     expect(listFiles(root)).toContain("peripheral/work/long.md");
-    // A memory from another folder waits for its own folder's turn.
-    expect((await call("dream", { actions: [{ do: "move", path: "peripheral/team.md", to: "peripheral/work" }] })).text).toContain("Its own folder's turn comes.");
+    // A memory in another folder is split only on its own folder's turn.
+    expect((await call("dream", { actions: [{ do: "split", path: "peripheral/team.md", parts: parts("One.") }] })).text).toContain("Its own folder's turn comes.");
 
     const split = await call("dream", {
       actions: [

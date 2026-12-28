@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { listFiles } from "./memory.js";
+import { isFolderMemory, listFiles } from "./memory.js";
 import type { FireflyEvent } from "./sessions.js";
 
 /** When a memory was first saved and when its text last changed, as ISO times. */
@@ -42,14 +42,17 @@ export class Dates {
   /** Call once when the firefly opens. On the first run the activity log's history is read first. */
   start(history: FireflyEvent[]): void {
     if (!fs.existsSync(this.file)) for (const event of history) this.note(event);
-    this.reconcile();
+    const files = new Set(listFiles(this.root));
+    for (const key of Object.keys(this.stamps)) if (!files.has(key)) delete this.stamps[key];
+    this.fill();
     this.save();
   }
 
   /** Follow one change as it happens. */
   apply(event: FireflyEvent): void {
     if (!this.note(event)) return;
-    this.reconcile();
+    // What is gone is not cleared here: when one call moved many memories, the others' moves are still to be told.
+    this.fill();
     this.save();
   }
 
@@ -76,11 +79,13 @@ export class Dates {
         if (target) touch(target);
         return true;
       case "move": {
+        // A folder's move is told by its own memory, "a/a.md": all of "a/" went with it.
+        const inside = (rel: string) => (isFolderMemory(rel) ? rel.slice(0, rel.lastIndexOf("/")) : rel);
         const from = event.from;
         if (from && target) {
           // A memory keeps its dates in its new place; so does everything in a folder that moved.
           for (const key of Object.keys(this.stamps)) {
-            const to = key === from ? target : key.startsWith(`${from}/`) ? `${target}${key.slice(from.length)}` : undefined;
+            const to = key === from ? target : key.startsWith(`${inside(from)}/`) ? `${inside(target)}${key.slice(inside(from).length)}` : undefined;
             if (!to) continue;
             this.stamps[to] = this.stamps[key]!;
             delete this.stamps[key];
@@ -104,11 +109,9 @@ export class Dates {
     }
   }
 
-  /** Every memory has dates, and nothing that is gone keeps any. */
-  private reconcile(): void {
-    const files = new Set(listFiles(this.root));
-    for (const key of Object.keys(this.stamps)) if (!files.has(key)) delete this.stamps[key];
-    for (const file of files) {
+  /** Every memory has dates. */
+  private fill(): void {
+    for (const file of listFiles(this.root)) {
       if (this.stamps[file]) continue;
       try {
         const stat = fs.statSync(path.join(this.root, file));

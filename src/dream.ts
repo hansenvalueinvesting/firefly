@@ -15,10 +15,13 @@ import {
   linkResolver,
   listFiles,
   modifyMemory,
+  moveFolder,
   moveMemory,
+  normalizePath,
   ownCore,
   readMemory,
   wordCount,
+  writeMemory,
 } from "./memory.js";
 import type { Rewind } from "./rewind.js";
 
@@ -61,7 +64,8 @@ export type When = (rel: string) => { saved: string; changed: string } | undefin
 export type Did =
   | { type: "modify"; path: string }
   | { type: "write"; path: string; touched: string[] }
-  | { type: "move"; from: string; to: string; touched: string[] };
+  /** `moved`: when a whole folder moved, every file in it at its new path. */
+  | { type: "move"; from: string; to: string; touched: string[]; moved?: string[] };
 
 interface State {
   started: string;
@@ -137,8 +141,8 @@ const HOW =
   "How to dream: a dream is a review of the whole memory. Read what is shown, then call dream(actions). Each action is one of:\n" +
   `- {"do":"split","path":"...","parts":[{"name":"example-name","content":"# Title\\n\\n..."}]}: for a memory over ${LONG_WORDS} words, or about more than one thing. Each part is a memory of its own, in the same folder.\n` +
   '- {"do":"group","folder":"example-folder","about":"a brief description of what it holds","paths":["...","..."]}: for three or more memories here about the same thing. They move into that new subfolder.\n' +
-  '- {"do":"move","path":"...","to":"peripheral/example_folder"}: for a memory that belongs in another folder.\n' +
-  'Split, group and move work on the folder shown. firefly keeps each folder\'s list of what it holds. Add "about" to a split or a move to describe briefly what the folder the memories land in holds, when it has no description or its description is no longer right.\n' +
+  '- {"do":"move","path":"...","to":"peripheral/example_folder"}: for a memory that belongs in another folder. With a folder as path, such as "peripheral/example_topic", that whole folder and everything in it moves into the folder in "to". A folder in "to" that does not exist yet is made.\n' +
+  'Split and group work on the folder shown; move works on any memory or folder, wherever it is, whenever a folder is shown. firefly keeps each folder\'s list of what it holds. Add "about" to a split or a move to describe briefly what the folder the memories land in holds, when it has no description or its description is no longer right.\n' +
   '- {"do":"edit","path":"...","old_text":"the exact words to change","new_text":"what goes in their place"}: for a memory, in any folder, that says something that is no longer true or that a later memory corrects, repeats itself, or lacks something. Only that part changes. An empty new_text takes the words out; an empty old_text adds new_text at the end. To rewrite the whole memory instead, such as one that runs long, give "content":"the memory\'s whole new text" in place of old_text and new_text. Keep every fact, name, number and date that is still true. Add "merge":["...","..."] to fold other memories about the same thing into it: they are removed, and links to them lead here. For a folder\'s own memory, content is its brief description.\n' +
   '- {"do":"core","old_text":"...","new_text":"..."} or {"do":"core","content":"core\'s whole new text"}: core is read whole at the start of every session. It is changed the same two ways. The dream shows it for review each time a main folder of the memory has been read, and at the end.\n' +
   'firefly refuses a split, a merge or a whole new text that leaves out a name, number, date or link the old text had, and lists them. Put them back, or send the action again with "dropped": true when they are meant to go.\n' +
@@ -462,7 +466,8 @@ export class Dream {
       const refused: string[] = [];
       for (const action of actions) {
         try {
-          did.push(...this.apply(state, folder, action, removing));
+          // A folder moved by an earlier action may have taken the open one with it.
+          did.push(...this.apply(state, folder && state.folders[state.at], action, removing));
           log.push(told(action));
         } catch (err) {
           log.push(`Refused: ${action.do}${"path" in action ? ` ${action.path}` : ""}. ${err instanceof Error ? err.message : String(err)}`);
@@ -503,7 +508,8 @@ export class Dream {
 
   private inFolder(folder: string, rel: string): string {
     const found = readMemory(this.root, rel).path;
-    if (parentOf(found) !== folder || isFolderMemory(found)) {
+    if (isFolderMemory(found)) throw new MemoryInputError(`"${parentOf(found)}" is a folder: it can be moved, but not split or grouped.`);
+    if (parentOf(found) !== folder) {
       throw new MemoryInputError(`"${found}" is not a memory in ${folder}/, the folder being dreamed now. Its own folder's turn comes.`);
     }
     return found;
@@ -588,9 +594,17 @@ export class Dream {
         return did;
       }
       case "move": {
-        const rel = this.inFolder(folder, action.path);
-        removing(rel);
-        const moved = moveMemory(this.root, rel, action.to);
+        const named = readMemory(this.root, action.path).path;
+        if (isFolderMemory(named)) {
+          const moved = this.moveWhole(state, parentOf(named), action.to, removing);
+          bump("moved");
+          return [moved, ...about(parentOf(parentOf(moved.to)), action.about)];
+        }
+        const files = listFiles(this.root);
+        removing(named);
+        const moved = moveMemory(this.root, named, action.to);
+        // One that has not been read yet is read in its new folder.
+        if (parentOf(named) !== folder) this.visitNew(state, files);
         bump("moved");
         state.changed.push(moved.to);
         return [
@@ -599,6 +613,49 @@ export class Dream {
         ];
       }
     }
+  }
+
+  /** Folders made since `files` was listed join the dream's walk, before peripheral itself. */
+  private visitNew(state: State, files: string[]): void {
+    const known = new Set([...foldersOf(files), ...state.folders]);
+    const made = foldersOf(listFiles(this.root)).filter((folder) => folder && !known.has(folder)).sort().reverse();
+    const last = state.folders.indexOf("peripheral");
+    state.folders.splice(last > state.at ? last : state.folders.length, 0, ...made);
+  }
+
+  /** Moves a folder with everything in it into another folder, made if need be. The dream's place follows it. */
+  private moveWhole(state: State, from: string, into: string, removing: (rel: string) => void): Extract<Did, { type: "move" }> {
+    const parent = normalizePath(into);
+    if (!parent.startsWith("peripheral/") && parent !== "peripheral") throw new MemoryInputError('"to" must be a folder in peripheral/, such as "peripheral/example_folder".');
+    if (parent.endsWith(".md")) throw new MemoryInputError('a folder moves into a folder: give "to" without .md.');
+    if (from === "peripheral") throw new MemoryInputError("the peripheral folder holds all other memories and stays where it is.");
+    if (parent === from || parent.startsWith(`${from}/`)) throw new MemoryInputError("a folder cannot be moved into itself.");
+    const to = `${parent}/${from.split("/").pop()}`;
+    if (to === from) throw new MemoryInputError("that is where the folder already is.");
+    if (fs.existsSync(this.abs(to))) throw new MemoryInputError(`there is already a folder at "${to}".`);
+    const files = listFiles(this.root);
+    const made: string[] = [];
+    if (!fs.existsSync(this.abs(folderMemoryOf(parent)))) {
+      const name = parent.split("/").pop()!.replace(/[-_]+/g, " ").trim();
+      const title = name.charAt(0).toUpperCase() + name.slice(1);
+      made.push(...writeMemory(this.root, folderMemoryOf(parent), `# ${title}\n\n`, title).touched);
+    }
+    for (const rel of files) if (rel.startsWith(`${from}/`)) removing(rel);
+    const result = moveFolder(this.root, from, to);
+    const places = new Map(result.moved.map((m) => [m.from, m.to]));
+    const follow = (rel: string) => places.get(rel) ?? rel;
+    state.folders = state.folders.map((folder) => (folder === from || folder.startsWith(`${from}/`) ? `${to}${folder.slice(from.length)}` : folder));
+    state.seen = state.seen.map(follow);
+    state.shown = state.shown.map(follow);
+    state.changed = state.changed.map(follow);
+    this.visitNew(state, files);
+    return {
+      type: "move",
+      from: result.from,
+      to: result.to,
+      touched: [...new Set([...made, ...result.touched])].filter((rel) => rel !== result.to),
+      moved: result.moved.map((m) => m.to),
+    };
   }
 
   /**

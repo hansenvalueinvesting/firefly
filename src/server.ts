@@ -626,7 +626,7 @@ function createMcpServer(
         actions: z
           .array(action)
           .optional()
-          .describe("What to change at the step just shown: split, group or move in the folder shown, edit part or all of any memory, or of core. An empty list when it is fine. Leave out to start, or to see again where the dream is."),
+          .describe("What to change at the step just shown: split or group in the folder shown, move any memory or whole folder, edit part or all of any memory, or of core. An empty list when it is fine. Leave out to start, or to see again where the dream is."),
       },
     },
     async ({ actions }, extra) => {
@@ -652,7 +652,7 @@ function createMcpServer(
             watcher.markOwn([did.path, ...did.touched]);
             sessions.write(sessionOf(extra), did.path, true, did.touched, call);
           } else {
-            watcher.markOwn([did.to, ...did.touched]);
+            watcher.markOwn([did.to, ...did.touched, ...(did.moved ?? [])]);
             sessions.move(sessionOf(extra), did.from, did.to, did.touched, call);
           }
         }

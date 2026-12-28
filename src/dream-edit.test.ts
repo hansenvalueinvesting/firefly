@@ -96,6 +96,71 @@ describe("dream: edit", () => {
   });
 });
 
+describe("dream: moving a whole folder", () => {
+  it("moves it with everything in it into a folder it makes, and the dream goes on from there", async () => {
+    writeMemory(root, "peripheral/spanish/deep/words.md", "# Words\n\nTen words.\n", "words");
+    writeMemory(root, "peripheral/spanish/sheet.md", "# Sheet\n\nSee [[peripheral/spanish/deep/words]].\n", "sheet");
+    writeMemory(root, "peripheral/videos/clip.md", "# Clip\n\nA clip.\n", "clip");
+    const dream = new Dream(home, root, rewind);
+    const removed: string[] = [];
+    await step(dream); // reading spanish/deep, inside the folder that moves
+    const reply = await dream.call(
+      [
+        { do: "move", path: "peripheral/spanish", to: "peripheral/school/languages", about: "Language classes." },
+        { do: "move", path: "peripheral/videos", to: "peripheral/projects" },
+      ],
+      "t",
+      (rel) => removed.push(rel),
+      reaches,
+    );
+    expect(reply.text).not.toContain("Not done");
+    expect(reply.text).toContain("Dream, folder 2 of 7: peripheral/school/languages/spanish/");
+    expect(listFiles(root)).toEqual(expect.arrayContaining(["peripheral/school/languages/spanish/deep/words.md", "peripheral/projects/videos/clip.md"]));
+    expect(listFiles(root).some((rel) => rel.startsWith("peripheral/spanish/") || rel.startsWith("peripheral/videos/"))).toBe(false);
+    expect(removed).toContain("peripheral/spanish/deep/words.md");
+    expect(read("peripheral/school/languages/languages.md")).toContain("# Languages\n\nLanguage classes.\n\n- [[spanish]]");
+    expect(read("peripheral/peripheral.md")).toContain("[[school]]");
+    expect(read("peripheral/peripheral.md")).not.toContain("[[spanish]]");
+    expect(read("peripheral/school/languages/spanish/sheet.md")).not.toContain("peripheral/spanish/");
+    // Every folder is still read once, and the dream ends.
+    const seen: string[] = [];
+    let next = reply;
+    while (!next.finished) {
+      const folder = /Dream, folder \d+ of \d+: ([^\n ]+)/.exec(next.text)?.[1];
+      if (folder) seen.push(folder);
+      next = await step(dream, []);
+    }
+    expect(seen).toEqual(["peripheral/school/languages/spanish/", "peripheral/projects/videos/", "peripheral/school/", "peripheral/projects/"]);
+  });
+
+  it("moves a memory from a folder not yet read, and reads it where it is now", async () => {
+    writeMemory(root, "peripheral/a/x.md", "# X\n\nOne.\n", "x");
+    writeMemory(root, "peripheral/loose.md", "# Loose\n\nA loose note.\n", "loose");
+    const dream = new Dream(home, root, rewind);
+    await step(dream);
+    let reply = await step(dream, [{ do: "move", path: "peripheral/loose.md", to: "peripheral/new", about: "New things." }]);
+    let text = "";
+    while (!reply.finished) {
+      text += reply.text;
+      reply = await step(dream, []);
+    }
+    expect(text).toContain("=== peripheral/new/loose.md");
+  });
+
+  it("refuses a move that cannot be, and makes no folder for it", async () => {
+    writeMemory(root, "peripheral/a/x.md", "# X\n\nOne.\n", "x");
+    writeMemory(root, "peripheral/b/a/y.md", "# Y\n\nTwo.\n", "y");
+    const dream = new Dream(home, root, rewind);
+    await step(dream);
+    const before = listFiles(root);
+    for (const [from, to] of [["peripheral/a", "peripheral/a/new"], ["peripheral/a", "peripheral/b"], ["peripheral/a", "peripheral"], ["peripheral", "peripheral/b"], ["peripheral/a", "elsewhere"], ["peripheral/a", "peripheral/c.md"]]) {
+      expect((await step(dream, [{ do: "move", path: from!, to: to! }])).text).toContain("Not done");
+    }
+    expect((await step(dream, [{ do: "group", folder: "g", about: "G.", paths: ["peripheral/a", "peripheral/b"] }])).text).toContain("is a folder");
+    expect(listFiles(root)).toEqual(before);
+  });
+});
+
 describe("dream: core", () => {
   it("is the last step, shown in full, and is rewritten whole", async () => {
     fs.writeFileSync(path.join(root, "CORE.md"), "Replies are short.\n");
