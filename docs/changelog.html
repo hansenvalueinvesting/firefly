@@ -180,7 +180,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.42</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.43</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -203,6 +203,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-43">0.5.43</a></li>
       <li><a href="#v0-5-42">0.5.42</a></li>
       <li><a href="#v0-5-41">0.5.41</a></li>
       <li><a href="#v0-5-40">0.5.40</a></li>
@@ -290,6 +291,17 @@
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
+    <section id="v0-5-43">
+      <h2>0.5.43</h2>
+      <p class="date">30 December 2026</p>
+      <ul>
+        <li>firefly now connects the same way for every agent. Each tool's description starts by saying that firefly is the agent's only memory and that core is read with <code>enlighten("CORE.md")</code> before responding. Before, this was in a text sent on connect, which some agents cut short or did not pass on.</li>
+        <li>On connect, firefly sends one short line that points the agent to its tools. Core is no longer sent on connect: the agent reads it with enlighten.</li>
+        <li>Core has its own length of 200 words. Past that, a dream asks the agent to shorten it and to move detail into memories of their own.</li>
+        <li>The firefly skill is no longer installed for Claude Code. The tool descriptions hold what it said.</li>
+        <li>This version has not been run on the LongMemEval benchmark. The scores on the <a href="benchmarking.html">Benchmarking</a> page are for 0.5.24.</li>
+      </ul>
+    </section>
     <section id="v0-5-42">
       <h2>0.5.42</h2>
       <p class="date">30 December 2026</p>
