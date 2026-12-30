@@ -180,7 +180,7 @@
         <ellipse cx="16" cy="20" rx="3.9" ry="5.6" fill="#FFB347"/>
       </svg>
       <span>firefly</span>
-      <small class="version" data-version title="The current version of firefly">v0.5.41</small>
+      <small class="version" data-version title="The current version of firefly">v0.5.42</small>
     </a>
     <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -203,6 +203,7 @@
   <nav class="toc" aria-label="Versions">
     <p>Versions</p>
     <ol>
+      <li><a href="#v0-5-42">0.5.42</a></li>
       <li><a href="#v0-5-41">0.5.41</a></li>
       <li><a href="#v0-5-40">0.5.40</a></li>
       <li><a href="#v0-5-39">0.5.39</a></li>
@@ -289,6 +290,15 @@
     <h1>Change log</h1>
     <p class="intro">Every version of firefly, newest first. To move to the latest, run <code>npm update -g firefly-memory</code> and restart firefly.</p>
 
+    <section id="v0-5-42">
+      <h2>0.5.42</h2>
+      <p class="date">30 December 2026</p>
+      <ul>
+        <li>Remember no longer adds to a memory that only holds the topic's words. It adds to a saved memory by itself only when that memory is close in meaning to the topic, or is named for it. Before, a save could be added to a memory about something else that happened to mention the same words.</li>
+        <li>Such a save becomes a memory of its own, in the folder of the memory the words led to.</li>
+        <li>This version has not been run on the LongMemEval benchmark. The scores on the <a href="benchmarking.html">Benchmarking</a> page are for 0.5.24.</li>
+      </ul>
+    </section>
     <section id="v0-5-41">
       <h2>0.5.41</h2>
       <p class="date">29 December 2026</p>
