@@ -679,15 +679,16 @@ const BENCH = {
     })
     .catch(() => {});
 
-  // ---- downloads of the app and its updates, read live from GitHub
+  // ---- downloads of the app's installers, not its updates, read live from GitHub
   (async () => {
+    const installers = ["firefly.dmg", "firefly-setup.exe", "firefly.AppImage"];
     let total = 0;
     const releases = await fetch("https://api.github.com/repos/hansenvalueinvesting/firefly/releases?per_page=100");
     for (const release of releases.ok ? await releases.json() : []) {
-      for (const file of release.assets) if (file.name !== "latest.json") total += file.download_count;
+      for (const file of release.assets) if (installers.includes(file.name)) total += file.download_count;
     }
     if (total < 1) return;
-    document.getElementById("installs").innerHTML = `<b>${total.toLocaleString("en")}</b> ${total === 1 ? "download" : "downloads"} (incl. updates)`;
+    document.getElementById("installs").innerHTML = `<b>${total.toLocaleString("en")}</b> ${total === 1 ? "download" : "downloads"}`;
   })().catch(() => {});
 
   // ---- the install steps for the visitor's own system, with the others a click away
