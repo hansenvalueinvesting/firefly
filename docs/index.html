@@ -688,7 +688,7 @@ const BENCH = {
       for (const file of release.assets) if (installers.includes(file.name)) total += file.download_count;
     }
     if (total < 1) return;
-    document.getElementById("installs").innerHTML = `<b>${total.toLocaleString("en")}</b> ${total === 1 ? "download" : "downloads"}`;
+    document.getElementById("installs").innerHTML = `<b>${total.toLocaleString("en")}</b> ${total === 1 ? "install" : "installs"}`;
   })().catch(() => {});
 
   // ---- the install steps for the visitor's own system, with the others a click away
