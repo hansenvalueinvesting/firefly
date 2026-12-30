@@ -679,19 +679,9 @@ const BENCH = {
     })
     .catch(() => {});
 
-  // ---- downloads, read live: downloads of the app and its updates from GitHub, and those from npm, where firefly was published before.
-  // npm serves at most 18 months per request, so ask a year at a time.
+  // ---- downloads of the app and its updates, read live from GitHub
   (async () => {
-    const day = (d) => d.toISOString().slice(0, 10);
-    const today = new Date();
     let total = 0;
-    for (let from = new Date("2026-12-01T00:00:00Z"); from <= today; ) {
-      const to = new Date(Math.min(Date.UTC(from.getUTCFullYear() + 1, from.getUTCMonth(), from.getUTCDate() - 1), today));
-      const r = await fetch(`https://api.npmjs.org/downloads/range/${day(from)}:${day(to)}/firefly-memory`);
-      if (!r.ok) return;
-      for (const d of (await r.json()).downloads || []) total += Number(d.downloads) || 0;
-      from = new Date(to.getTime() + 86400000);
-    }
     const releases = await fetch("https://api.github.com/repos/hansenvalueinvesting/firefly/releases?per_page=100");
     for (const release of releases.ok ? await releases.json() : []) {
       for (const file of release.assets) if (file.name !== "latest.json") total += file.download_count;
