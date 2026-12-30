@@ -63,7 +63,7 @@ import { NO_TAILSCALE, closeLink, findTailscale, forgetSecret, makeSecret, mount
 import { Dream, type Action } from "./dream.js";
 import { findToForget, unitsOf, without } from "./forget.js";
 import { Dates, dayOf } from "./dates.js";
-import { CLOSE_IN_FULL, CLOSE_MEMORY, CLOSE_TO_BEST, SPREAD_SHARE, SemanticIndex, findBest, findByLayers, isWeak, localEmbedder, missingPhrases, openingOf, searchList, type Embedder, type Found, type Spread } from "./search.js";
+import { CLOSE_IN_FULL, CLOSE_MEMORY, CLOSE_TO_BEST, FITS_BY_MEANING, SPREAD_SHARE, SemanticIndex, findBest, findByLayers, isWeak, localEmbedder, missingPhrases, openingOf, searchList, type Embedder, type Found, type Spread } from "./search.js";
 import { Rewind, RewindError } from "./rewind.js";
 import { Sessions, type Call, type FireflyEvent } from "./sessions.js";
 import { GlobalStats, type Kind, type StatsOptions } from "./stats.js";
@@ -502,10 +502,17 @@ function createMcpServer(
         call.thinking = thinkingOf(found);
         const fits = found !== undefined && !isWeak(found);
 
-        // Where a new memory would go: the folder the topic belongs to, when the search stopped at one.
-        const folder = found && fits && found.folder ? found.path.split("/").slice(0, -1).join("/") : "peripheral";
+        // Where a new memory would go: the folder the search stopped at, or the folder of the memory it stopped at.
+        const folder = found && fits ? found.path.split("/").slice(0, -1).join("/") : "peripheral";
         const fresh = `${folder}/${name}.md`;
-        const existing = found && fits && !found.folder ? found.path : listFiles(root).includes(fresh) ? fresh : undefined;
+        // A memory takes the save only when it is about the topic: close to it in meaning, or named for it.
+        // One that merely holds the topic's words may be about something else, so the save becomes a memory of its own.
+        const about = (p: string) => {
+          if (!found!.semantic || found!.fit.meaning >= FITS_BY_MEANING) return true; // without meaning search, words are all there is to go by
+          const heading = readMemory(root, p).content.split("\n")[0]!.replace(/^#+\s*/, "").trim().toLowerCase();
+          return p.split("/").pop() === `${name}.md` || heading === asked.toLowerCase();
+        };
+        const existing = found && fits && !found.folder && about(found.path) ? found.path : listFiles(root).includes(fresh) ? fresh : undefined;
         if (existing) return added(existing);
 
         return created(fresh, `# ${title}\n\n${text}\n`);

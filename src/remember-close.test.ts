@@ -9,7 +9,7 @@ import type { Embedder } from "./search.js";
 import { startServer, type RunningServer } from "./server.js";
 
 // Meaning by word groups: texts sharing a group are close.
-const GROUPS = [["deploy", "deploys", "release"], ["dreamer", "dream"], ["sushi", "food"]];
+const GROUPS = [["deploy", "deploys", "release"], ["dreamer", "dream"], ["sushi", "food"], ["may"]];
 const fake: Embedder = {
   model: "fake",
   async embed(texts: string[]) {
@@ -73,6 +73,21 @@ describe("remember: close memories first", () => {
     expect(made.text).toBe("remembered at peripheral/deploy-freeze.md");
     expect(read("peripheral/deploy-freeze.md")).toBe("# Deploy freeze\n\nNo deploys from 20 December to 2 January.\n");
     expect((await call({ topic: "x", content: "y", choice: "add" })).isError).toBe(true);
+  });
+
+  it("does not add to a memory that only holds the topic's words", async () => {
+    writeMemory(root, "peripheral/outings/dinner.md", "# Dinner\n\nSushi dinner with Greta before her birthday.\n", "dinner");
+    const r = await call({ topic: "Greta birthday", content: "It is on 3 May." });
+    // A memory of its own, beside the one the words led to.
+    expect(r.text).toBe("remembered at peripheral/outings/greta-birthday.md");
+    expect(read("peripheral/outings/dinner.md")).not.toContain("3 May");
+  });
+
+  it("adds to a memory named for the topic, wherever it is", async () => {
+    writeMemory(root, "peripheral/people/greta-birthday.md", "# Greta birthday\n\nShe would like sushi.\n", "birthday");
+    const r = await call({ topic: "greta birthday", content: "It is on 3 May." });
+    expect(r.text).toBe("remembered at peripheral/people/greta-birthday.md");
+    expect(read("peripheral/people/greta-birthday.md")).toContain("It is on 3 May.");
   });
 
   it("saves straight away when nothing saved is close", async () => {
