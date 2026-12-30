@@ -1,0 +1,41 @@
+# Keep the README's downloads badge current. It counts what the home page
+# counts: every release file except latest.json, which the app fetches to look
+# for updates. shields.io cannot leave one file out, so the number is worked
+# out here and kept in downloads.json on the badges branch.
+name: Count downloads
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/downloads.yml]
+
+permissions:
+  contents: write # to push the badges branch
+
+concurrency:
+  group: downloads
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          total=$(jq -s '[.[][].assets[] | select(.name != "latest.json").download_count] | add // 0' releases.json)
+          test "$total" -gt 0
+          git checkout --orphan badges
+          git rm -rfq --cached .
+          jq -n --argjson downloads "$total" '{$downloads}' > downloads.json
+          git add -f downloads.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Count downloads"
+          git push -f origin badges

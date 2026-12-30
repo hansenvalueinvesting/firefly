@@ -9,6 +9,9 @@
 
 among all fireflies to date.
 
+![downloads of the app, including updates](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fhansenvalueinvesting%2Ffirefly%2Fbadges%2Fdownloads.json&query=%24.downloads&label=downloads%20%28incl.%20updates%29&color=7CFFB2&labelColor=0B0B0F&cacheSeconds=3600)
+![downloads of the old npm package](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.npmjs.org%2Fdownloads%2Fpoint%2F2026-12-01%3A2028-05-31%2Ffirefly-memory&query=%24.downloads&label=npm%20downloads&color=FFB347&labelColor=0B0B0F&cacheSeconds=3600)
+
 firefly is a persistent memory tool for AI agents, kept across sessions and shared across agents.
 
 visit firefly's documentation:
