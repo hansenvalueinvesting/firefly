@@ -321,7 +321,7 @@
       <div class="layout how">
         <pre class="tree" aria-label="The firefly folder">~/.firefly/
 ├── memory/
-│   ├── <b>CORE.md</b>         <i>sent on connect</i>
+│   ├── <b>CORE.md</b>         <i>read first</i>
 │   └── peripheral/     <i>everything else</i>
 │       ├── peripheral.md  <i>what is here</i>
 │       ├── example_folder/
@@ -332,7 +332,7 @@
 ├── rewind/             <i>14 days of changes</i>
 └── fireflies/          <i>more fireflies</i></pre>
         <ul class="notes">
-          <li><h3>Core comes first</h3><p>When an agent connects, it gets core: how to use firefly, and your standing rules.</p></li>
+          <li><h3>Core comes first</h3><p>Before anything else, an agent reads core: your standing rules and facts.</p></li>
           <li><h3>One memory at a time</h3><p>The agent asks in a few words. firefly looks through every memory at once and sends back the one that fits.</p></li>
           <li><h3>Yours to change</h3><p>Click any memory to read, edit, move or delete it. Every change of the last 14 days can be undone.</p></li>
           <li><h3>Local, and any agent</h3><p>No account, no cloud. Any agent that speaks MCP can connect and share the same memory.</p></li>
@@ -598,7 +598,7 @@ const BENCH = {
   const pathTo = (id) => {
     const chain = [];
     for (let n = byId[id]; n; n = byId[n.parent]) chain.unshift(n.id);
-    // Every path starts from core, which the agent is sent on connecting.
+    // Every path starts from core, which the agent reads first.
     return chain;
   };
   let timers = [], reading = null;

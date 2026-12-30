@@ -1087,7 +1087,7 @@ export function createMemory(root: string, input: unknown, content: unknown, sum
 
 // --------------------------------------------------------------------- core
 
-/** The firefly's own part of core, from whatever an agent sent: firefly's block and the heading are dropped. */
+/** What core holds, from whatever an agent sent: the heading it is read under, and anything before it, are dropped. */
 export function ownCore(content: string): string {
   const at = content.lastIndexOf(CORE_HEADING);
   let own = at === -1 ? content : content.slice(at + CORE_HEADING.length);
@@ -1096,8 +1096,8 @@ export function ownCore(content: string): string {
   return own === "" || own.endsWith("\n") ? own : `${own}\n`;
 }
 
-/** Core as an agent reads it: firefly's block, then the firefly's own standing rules and facts. */
-export function serveCore(root: string, block: string): string {
+/** Core as an agent reads it: the firefly's own standing rules and facts, under their heading. */
+export function serveCore(root: string): string {
   let own = "";
   try {
     own = fs.readFileSync(absOf(root, CORE), "utf8");
@@ -1106,7 +1106,7 @@ export function serveCore(root: string, block: string): string {
   }
   // Older cores open with a "# Core" title, which the heading above now stands in for.
   own = own.replace(/^\s*# Core[ \t]*\n/i, "").trim();
-  return `${block.trim()}\n\n${CORE_HEADING}\n\n${own || CORE_EMPTY}`;
+  return `${CORE_HEADING}\n\n${own || CORE_EMPTY}`;
 }
 
 /**
@@ -1577,6 +1577,12 @@ export const LONG_WORDS = 400;
  * to everything in its folder.
  */
 export const LONG_INDEX_WORDS = 100;
+
+/**
+ * Past this many words a dream asks the agent to shorten core. Lower than a
+ * memory's, because core is read before every reply.
+ */
+export const LONG_CORE_WORDS = 200;
 
 export function wordCount(content: string): number {
   return content.split(/\s+/).filter(Boolean).length;

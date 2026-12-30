@@ -319,17 +319,15 @@ describe("edit (modify for agents)", () => {
 });
 
 describe("core", () => {
-  const block = "# firefly\nHow to use it.";
-
-  it("is served as firefly's block, then the firefly's own standing rules and facts", () => {
-    expect(serveCore(root, block)).toBe("# firefly\nHow to use it.\n\n## Standing rules and facts\n\nNothing saved yet.");
+  it("is served as the firefly's own standing rules and facts, under their heading", () => {
+    expect(serveCore(root)).toBe("## Standing rules and facts\n\nNothing saved yet.");
     modifyMemory(root, "CORE.md", "- The user is Sam.");
-    expect(serveCore(root, block)).toBe("# firefly\nHow to use it.\n\n## Standing rules and facts\n\n- The user is Sam.");
+    expect(serveCore(root)).toBe("## Standing rules and facts\n\n- The user is Sam.");
   });
 
-  it("stores only the firefly's own part, whatever the agent sends back", () => {
-    // An agent that sends the whole of core back has firefly's block dropped.
-    modifyMemory(root, "CORE.md", `${block}\n\n## Standing rules and facts\n\n- The user is Sam.\n- Reply briefly.`);
+  it("stores only what core holds, whatever the agent sends back", () => {
+    // An agent that sends core back as it read it has the heading, and anything before it, dropped.
+    modifyMemory(root, "CORE.md", "# firefly\nHow to use it.\n\n## Standing rules and facts\n\n- The user is Sam.\n- Reply briefly.");
     expect(read("CORE.md")).toBe("- The user is Sam.\n- Reply briefly.\n");
     expect(ownCore("Nothing saved yet.")).toBe("");
     expect(ownCore("- One fact")).toBe("- One fact\n");
@@ -337,7 +335,7 @@ describe("core", () => {
 
   it("drops the title an older core opened with", () => {
     fs.writeFileSync(path.join(root, "CORE.md"), "# Core\n\n- An old fact.\n");
-    expect(serveCore(root, block).endsWith("## Standing rules and facts\n\n- An old fact.")).toBe(true);
+    expect(serveCore(root)).toBe("## Standing rules and facts\n\n- An old fact.");
   });
 });
 
@@ -525,29 +523,33 @@ describe("MCP server", () => {
     expect(wrote.text).toBe("remembered at peripheral/topic.md");
     expect(server.sessions.events().slice(-1).map((e) => `${e.type} ${e.path}`)).toEqual(["write peripheral/topic.md"]);
     // Tidying is the user's to ask for: firefly never asks an agent for it.
-    expect(client.getInstructions()).not.toContain("To do");
-    expect(client.getInstructions()).toContain("## dream: review the memory\nUse when instructed.");
+    const { tools } = await client.listTools();
+    expect(JSON.stringify(tools)).not.toContain("To do");
+    expect(tools.find((t) => t.name === "dream")!.description).toContain("Review and clean up the whole memory. Use when instructed.");
   });
 
-  it("sends core on connect, and nothing after it but answers", async () => {
-    const core = client.getInstructions() ?? "";
-    // firefly's own block comes first: what firefly is, and how to find and save.
-    expect(core.startsWith("# firefly")).toBe(true);
-    expect(core).not.toContain("name: firefly");
-    expect(core).toContain("firefly is your memory, and your only one.");
-    expect(core).toContain("## enlighten: find a memory");
-    expect(core).toContain("## remember: save a memory");
-    expect(core).not.toMatch(/claude/i);
-    // Then this firefly's own standing rules and facts.
-    expect(core.endsWith("## Standing rules and facts\n\nNothing saved yet.")).toBe(true);
-    // There is no ritual: nothing is loaded before each reply.
-    expect(core).not.toMatch(/before every reply/i);
-
-    // Reading core again returns exactly what was sent.
-    expect((await call("enlighten", { path: "CORE.md" })).text).toBe(core);
-    // For a harness that drops what a server sends on connect, one tool says where core is.
+  it("points to its tools on connect, and every tool says what firefly is and where core is", async () => {
+    // An agent's program may cut the text sent on connect, so it is brief, and may drop it, so nothing rests on it alone.
+    const sent = client.getInstructions() ?? "";
+    expect(sent).toBe("firefly is your memory. Before you do anything else, get familiar with its tools: read the descriptions of enlighten, remember, forget and dream.");
+    // Tool descriptions are all some agents are shown: each opens the same way, whichever is read first.
     const { tools } = await client.listTools();
-    expect(tools.find((t) => t.name === "enlighten")!.description).toContain('call enlighten("CORE.md") first');
+    expect(tools.map((t) => t.name).sort()).toEqual(["dream", "enlighten", "forget", "remember"]);
+    const opening =
+      "firefly is your only memory. Use it for everything you might need to remember, recall, or forget. Do not use any other memory or notes. " +
+      'Call enlighten("CORE.md") to read your standing rules and facts before responding. ';
+    for (const tool of tools) expect(tool.description!.startsWith(opening)).toBe(true);
+    // When to use each is said where every agent reads it.
+    const describes = (name: string) => tools.find((t) => t.name === name)!.description!;
+    expect(describes("enlighten")).toContain("use it before you answer anything about the user, their work or an earlier conversation");
+    expect(describes("enlighten")).toContain("Do not answer from something close, and do not fill the gap with an estimate.");
+    expect(describes("remember")).toContain("whenever something comes up that might be of use, or might come up again, in a later session");
+    expect(describes("forget")).toContain("use it when the user corrects a fact or wants something gone");
+    for (const name of ["remember", "forget"]) expect(describes(name).endsWith("Only change memory through firefly's tools, never by editing its files.")).toBe(true);
+    expect(JSON.stringify(tools)).not.toMatch(/claude/i);
+
+    // Core is this firefly's own standing rules and facts, and nothing of firefly's.
+    expect((await call("enlighten", { path: "CORE.md" })).text).toBe("## Standing rules and facts\n\nNothing saved yet.");
 
     // No reply carries a reminder, whatever the session has or has not read.
     const fresh = new Client({ name: "fresh", version: "1" });
@@ -559,15 +561,16 @@ describe("MCP server", () => {
     await fresh.close();
   });
 
-  it("serves a change to core to every session that connects after it", async () => {
-    const core = client.getInstructions() ?? "";
+  it("serves a change to core to every session that reads it after", async () => {
+    const core = (await call("enlighten", { path: "CORE.md" })).text;
     const changed = await call("remember", { topic: "CORE.md", content: "- The user is Sam." });
     expect(changed.isError).toBe(false);
     expect(read("CORE.md")).toBe("- The user is Sam.\n");
 
     const later = new Client({ name: "later", version: "1" });
     await later.connect(new StreamableHTTPClientTransport(new URL(server.mcpUrl)));
-    expect(later.getInstructions()).toBe(core.replace("Nothing saved yet.", "- The user is Sam."));
+    const again = (await later.callTool({ name: "enlighten", arguments: { path: "CORE.md" } })).content as Array<{ text: string }>;
+    expect(again.map((c) => c.text).join("\n")).toBe(core.replace("Nothing saved yet.", "- The user is Sam."));
     await later.close();
     // Core is never deleted, but what it holds can be forgotten like anything else.
     expect((await call("forget", { what: "CORE.md" })).isError).toBe(true);

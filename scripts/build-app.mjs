@@ -54,7 +54,7 @@ npm("npm", ["run", "build"]);
 // firefly's server, laid out as it is in the repository.
 fs.rmSync(server, { recursive: true, force: true });
 fs.mkdirSync(server, { recursive: true });
-for (const part of ["dist", "ui/dist", "templates", "src/skill", "package.json", "package-lock.json", "LICENSE"]) {
+for (const part of ["dist", "ui/dist", "templates", "package.json", "package-lock.json", "LICENSE"]) {
   fs.cpSync(path.join(root, part), path.join(server, part), { recursive: true });
 }
 npm("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], server);

@@ -3,7 +3,6 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { installSkill } from "./connect.js";
 import { createFolder, formatEvent, logHeader } from "./logline.js";
 import {
   DEFAULT_KEEPS_NAME,
@@ -390,13 +389,6 @@ function runInit(home: string): number {
   console.log(`Memory:         ${result.memory}`);
   for (const file of result.created) console.log(`  created  ${file}`);
   for (const file of result.kept) console.log(`  kept     ${file} (already there)`);
-
-  const skill = installSkill();
-  console.log(
-    skill
-      ? `Claude Code skill installed: ${skill}`
-      : "Claude Code not found, so the skill was not installed. Other agents get the same instructions when they connect.",
-  );
   console.log("\nNext: firefly serve");
   return 0;
 }

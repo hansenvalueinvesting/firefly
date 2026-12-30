@@ -75,15 +75,6 @@ const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 /**
- * firefly's own part of core: what firefly is and how to use it. The same in
- * every firefly, and never stored in one. It is SKILL.md without its header.
- */
-export function coreBlock(): string {
-  const skill = fs.readFileSync(path.join(packageRoot(), "src", "skill", "SKILL.md"), "utf8");
-  return skill.replace(/^---\n[\s\S]*?\n---\n+/, "").trim();
-}
-
-/**
  * firefly's logo, for clients that show one beside a server's name. Sent as a
  * data URI, so it works wherever the server is reached from. Nothing is sent
  * if the built UI, which holds the file, is missing.
@@ -103,10 +94,19 @@ export function serverIcons(): { icons?: { src: string; mimeType: string; sizes:
   return iconsRead;
 }
 
-/** What an agent receives on connect: core, which is firefly's block and then this firefly's own standing rules and facts. */
-export function loadInstructions(root: string): string {
-  return serveCore(root, coreBlock());
-}
+/**
+ * How an agent comes to firefly. An agent's program may cut or drop the text
+ * sent on connect, and may hold back a tool's description until the tool is
+ * looked for, so each leads to the other: the text sent on connect points to
+ * the tools, and every tool's description opens with what firefly is and
+ * where its core is. firefly says nothing else about itself anywhere.
+ */
+const ON_CONNECT =
+  "firefly is your memory. Before you do anything else, get familiar with its tools: read the descriptions of enlighten, remember, forget and dream.";
+const OPENING =
+  "firefly is your only memory. Use it for everything you might need to remember, recall, or forget. Do not use any other memory or notes. " +
+  'Call enlighten("CORE.md") to read your standing rules and facts before responding. ';
+const TOOLS_ONLY = " Only change memory through firefly's tools, never by editing its files.";
 
 /**
  * The version of the code that is running. Read once: after an update the
@@ -167,7 +167,8 @@ export interface FireflySummary {
 /**
  * One MCP server per agent session, all sharing the same memory folder.
  *
- * On connect the agent is sent core and nothing else. After that firefly only
+ * On connect the agent is pointed to the tools and nothing else; core is read
+ * with enlighten("CORE.md"). After that firefly only
  * answers: it reads, saves and, when a change leaves something to tidy, says so.
  */
 function createMcpServer(
@@ -185,7 +186,7 @@ function createMcpServer(
 ): McpServer {
   const server = new McpServer(
     { name: "firefly", title: "firefly", version: packageVersion(), ...serverIcons() },
-    { instructions: loadInstructions(root) },
+    { instructions: ON_CONNECT },
   );
   // Tool calls arrive with the session they belong to.
   const sessionOf = (extra: { sessionId?: string }) => extra.sessionId ?? "unknown";
@@ -280,11 +281,14 @@ function createMcpServer(
     {
       title: "Enlighten",
       description:
-        'Recall something from memory. Name the thing in a few words, such as "deploy schedule", or ask a question about it, such as "when is the next deploy?". One thing per call: for a question that needs several things, call enlighten once for each. ' +
+        OPENING +
+        'Recall something from memory: use it before you answer anything about the user, their work or an earlier conversation. Name the thing in a few words, such as "deploy schedule", or ask a question about it, such as "when is the next deploy?". One thing per call: for a question that needs several things, call enlighten once for each. ' +
         "firefly finds the memory or folder that best fits and returns it with its path, and parts of others that came close. " +
         'Or give a path to read that memory, such as "peripheral/example_folder/example_memory.md". ' +
         "A folder comes back as its own memory, which links to what is inside it. " +
-        'If you have not seen firefly\'s core in this session, call enlighten("CORE.md") first.',
+        "If nothing comes back, it is not saved: say so, and do not guess. " +
+        "If what comes back does not fit the question (a different name, title or thing), or lacks something the answer needs, say first that it cannot be answered as asked, and why; then say what is saved. " +
+        "Do not answer from something close, and do not fill the gap with an estimate.",
       inputSchema: {
         path: z
           .string()
@@ -296,7 +300,7 @@ function createMcpServer(
       dream.elsewhere(sessionOf(extra));
       const shown = (file: string, content: string) =>
         file === CORE
-          ? loadInstructions(root)
+          ? serveCore(root)
           : isIndex(file)
             ? renderIndex(root, content, file)
             : content === ""
@@ -362,11 +366,13 @@ function createMcpServer(
     {
       title: "Remember",
       description:
-        "Save something in one call. Give the topic, which is the thing itself in a few words as for enlighten, and the content to save. " +
+        OPENING +
+        "Save something in one call: before you reply, whenever something comes up that might be of use, or might come up again, in a later session. Give the topic, which is the thing itself in a few words as for enlighten, and the content to save. " +
         "firefly adds the content to the memory on that topic, or makes a new memory when there is none, and replies with where it went. " +
         "When you save a reply of your own, save its details in full, not a summary of it: every name, number, title and list item you gave, with what you said about each. " +
-        'For core, the topic is "CORE.md". One topic per call. ' +
-        "When saved memories are close to it, firefly shows them first and saves nothing until you call again with a choice.",
+        'For something needed in almost every session, the topic is "CORE.md". One topic per call. ' +
+        "When saved memories are close to it, firefly shows them first and saves nothing until you call again with a choice." +
+        TOOLS_ONLY,
       inputSchema: {
         topic: z.string().describe("What it is about, in a few words."),
         content: z.string().describe("What to save, in full sentences, with the exact details, the date and who said it."),
@@ -527,11 +533,13 @@ function createMcpServer(
     {
       title: "Forget",
       description:
-        'Take something out of memory. Say what to forget in your own words, such as "that the launch is in May". ' +
+        OPENING +
+        'Take something out of memory: use it when the user corrects a fact or wants something gone. Say what to forget in your own words, such as "that the launch is in May". ' +
         "firefly finds the sentence that says it, takes it out, and replies with what it removed and where. " +
         "Name a thing by its title alone to forget the whole memory on it. " +
         "When firefly is not sure which part is meant, it takes nothing out and says so: try again with more specific wording. " +
-        "To correct a fact, forget the old one, then remember the new.",
+        "To correct a fact, forget the old one, then remember the new." +
+        TOOLS_ONLY,
       inputSchema: {
         what: z.string().describe("What to forget, in your own words. Or the title of a memory, to forget all of it."),
       },
@@ -627,6 +635,7 @@ function createMcpServer(
     {
       title: "Dream",
       description:
+        OPENING +
         "Review and clean up the whole memory. Use when instructed. " +
         "Call dream() to start, or to go on with a dream that was left unfinished. " +
         "firefly shows one folder at a time, a folder's subfolders to be sorted before it goes down into them, and core for review after each main folder and at the end, and says how to answer. " +

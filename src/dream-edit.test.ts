@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Dream, type Action } from "./dream.js";
-import { initMemory, listFiles, memoryRoot, writeMemory } from "./memory.js";
+import { initMemory, listFiles, LONG_CORE_WORDS, memoryRoot, writeMemory } from "./memory.js";
 import type { Rewind } from "./rewind.js";
 
 let home: string;
@@ -291,6 +291,17 @@ describe("dream: core", () => {
     ]);
     expect(done.finished).toBe(true);
     expect(read("CORE.md")).toBe("Replies are short.\nThe user studies ancient economics.\nWorks on firefly.\n");
+  });
+
+  it("says core is too long past its own, shorter length, and how to shorten it", async () => {
+    fs.writeFileSync(path.join(root, "CORE.md"), "word ".repeat(LONG_CORE_WORDS));
+    expect((await step(new Dream(home, root, rewind))).text).toContain(`=== CORE.md (${LONG_CORE_WORDS} words)`);
+    fs.rmSync(path.join(home, "dream"), { recursive: true, force: true });
+    fs.writeFileSync(path.join(root, "CORE.md"), "word ".repeat(LONG_CORE_WORDS + 1));
+    const shown = (await step(new Dream(home, root, rewind))).text;
+    expect(shown).toContain(`=== CORE.md (${LONG_CORE_WORDS + 1} words, too long)`);
+    expect(shown).toContain(`Keep it under ${LONG_CORE_WORDS} words.`);
+    expect(shown).toContain("move details into memories of their own");
   });
 
   it("ends the dream when core is right as it is", async () => {

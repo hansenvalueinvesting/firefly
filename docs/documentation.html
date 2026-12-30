@@ -291,7 +291,7 @@
       <figure>
         <img src="screenshots/connection.png" loading="lazy" alt="The connection panel on the firefly map, showing the address, a config block to copy, an instruction to copy for agents that do not use firefly by themselves, the remote memory access switch with its link, and the connected sessions.">
       </figure>
-      <p>For most agents, that is all the setup there is. When an agent connects, firefly tells it how to use its memory.</p>
+      <p>For most agents, that is all the setup there is. Each of firefly's tools tells the agent how to use its memory, and to read core first.</p>
 
       <h3 id="instructions">If an agent does not use firefly</h3>
       <p>Some agents connect but do not pass on what firefly tells them, so a new session does not know to use its memory. If that happens, add this to the agent's custom instructions, the text it is given in every session:</p>
@@ -382,7 +382,7 @@
       <p>The files are plain markdown. You can open and back them up like any other folder, but make changes on the map rather than in the files, so that folders and links stay correct. firefly keeps a few files of its own in the same folder; leave those as they are.</p>
       <h3 id="core">Core</h3>
       <p>Core holds what the agent should know in every session: who you are, how it should work, and facts needed almost every time. The agent adds to it when you tell it something of that kind. You can read and edit it on the map by opening <code>CORE</code>.</p>
-      <p>Core is used in full in every session, so it is best kept short. Detail belongs in <code>peripheral</code>.</p>
+      <p>Core is used in full in every session, so it is best kept short. Past 200 words a dream asks the agent to shorten it: to take out what is not needed every time, and to move detail into memories of its own in <code>peripheral</code>.</p>
     </section>
 
     <section id="map">

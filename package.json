@@ -18,8 +18,7 @@
   "files": [
     "dist",
     "templates",
-    "ui/dist",
-    "src/skill"
+    "ui/dist"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && vite build ui",

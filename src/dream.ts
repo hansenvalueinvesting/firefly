@@ -3,6 +3,7 @@ import path from "node:path";
 import { dayOf } from "./dates.js";
 import {
   CORE,
+  LONG_CORE_WORDS,
   LONG_WORDS,
   MemoryInputError,
   createMemory,
@@ -153,7 +154,7 @@ const HOW =
   'Before the dream goes down into a folder\'s subfolders it shows them, to be sorted first: things about the same person, project or subject belong in one folder, not scattered. ' +
   'Split and group work on the folder shown; move, merge and rename work on any memory or folder, wherever it is, whenever a folder is shown. firefly keeps each folder\'s list of what it holds. Add "about" to a split or a move to describe briefly what the folder the memories land in holds, when it has no description or its description is no longer right.\n' +
   '- {"do":"edit","path":"...","old_text":"the exact words to change","new_text":"what goes in their place"}: for a memory, in any folder, that says something that is no longer true or that a later memory corrects, repeats itself, or lacks something. Only that part changes. An empty new_text takes the words out; an empty old_text adds new_text at the end. To rewrite the whole memory instead, such as one that runs long, give "content":"the memory\'s whole new text" in place of old_text and new_text. Keep every fact, name, number and date that is still true. Add "merge":["...","..."] to fold other memories about the same thing into it: they are removed, and links to them lead here. For a folder\'s own memory, content is its brief description.\n' +
-  '- {"do":"core","old_text":"...","new_text":"..."} or {"do":"core","content":"core\'s whole new text"}: core is read whole at the start of every session. It is changed the same two ways. The dream shows it for review each time a main folder of the memory has been read, and at the end.\n' +
+  '- {"do":"core","old_text":"...","new_text":"..."} or {"do":"core","content":"core\'s whole new text"}: core is read whole before every reply. It is changed the same two ways. The dream shows it for review each time a main folder of the memory has been read, and at the end.\n' +
   'firefly refuses a split, a merge or a whole new text that leaves out a name, number, date or link the old text had, and lists them. Put them back, or send the action again with "dropped": true when they are meant to go.\n' +
   "Send an empty list when nothing needs changing. Change what makes the memory truer, quicker to read or easier to find, and leave the rest.";
 
@@ -167,10 +168,11 @@ const LAYER_STEP =
 const LAYER_TITLES = 12;
 
 const CORE_STEP =
-  "Core is read whole at the start of every session, so it must always give an accurate whole picture of what matters most: " +
+  "Core is read whole before every reply, so it must always give an accurate whole picture of what matters most: " +
   "who the user is, what they do and are working on now, and the standing rules. " +
   "From what this dream has read, add what is missing, correct what is no longer true, and take out what is no longer important enough to be read every time. " +
-  "Keep it short, and point to memories with [[links]] for the details.";
+  `Keep it under ${LONG_CORE_WORDS} words. When it is over, take out what is not needed in every session, and move details into memories of their own, ` +
+  "leaving a [[link]] to each in core: add them to a memory that is already there with an edit action, or save a new one with remember(topic, content), which works during a dream.";
 
 /** How far a dream has got, for the map: the paths walked so far and what is being read now. */
 export interface DreamProgress {
@@ -489,7 +491,7 @@ export class Dream {
     const out: string[] = [];
     if (opening) out.push(HOW, "", "The whole memory:", this.map(), "");
     out.push(last ? "Dream, last step: core." : `Dream, core: ${branch}/ and everything in it has been read.`);
-    out.push(CORE_STEP, "", `=== ${CORE} (${n} ${n === 1 ? "word" : "words"}${this.dated(CORE)})`, core || "(empty)");
+    out.push(CORE_STEP, "", `=== ${CORE} (${n} ${n === 1 ? "word" : "words"}${n > LONG_CORE_WORDS ? ", too long" : ""}${this.dated(CORE)})`, core || "(empty)");
     out.push("", 'Answer with core actions, each {"do":"core","old_text":"...","new_text":"..."} for one part or {"do":"core","content":"core\'s whole new text"}, or with an empty list if core is right as it is.');
     return out.join("\n");
   }
