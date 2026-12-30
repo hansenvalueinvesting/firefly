@@ -3,7 +3,7 @@
 **lighting the path onwards.**
 
 ![installs of the app](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fhansenvalueinvesting%2Ffirefly%2Fbadges%2Fdownloads.json&query=%24.downloads&label=installs&color=7CFFB2&labelColor=0B0B0F&cacheSeconds=3600)
-![downloads of the old npm package](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.npmjs.org%2Fdownloads%2Fpoint%2F2026-12-01%3A2028-05-31%2Ffirefly-memory&query=%24.downloads&label=npm%20downloads&color=FFB347&labelColor=0B0B0F&cacheSeconds=3600)
+![downloads of the old npm package](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.npmjs.org%2Fdownloads%2Fpoint%2F2026-12-01%3A2028-05-31%2Ffirefly-memory&query=%24.downloads&label=npm%20downloads%20%28retired%29&color=FFB347&labelColor=0B0B0F&cacheSeconds=3600)
 
 ![memories remembered by all fireflies](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.remembered&label=memories%20remembered&color=7CFFB2&labelColor=0B0B0F&cacheSeconds=300)
 ![memories enlightened by all fireflies](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fuhnvmozjjjgpgaltsbwz.supabase.co%2Frest%2Fv1%2Frpc%2Fglobal_stats%3Fapikey%3Dsb_publishable_0GmClbONuhRyEoH588ArXQ__IxXW3YS&query=%24.enlightened&label=memories%20enlightened&color=FFB347&labelColor=0B0B0F&cacheSeconds=300)
