@@ -595,6 +595,8 @@ function createMcpServer(
     }),
     z.object({ do: z.literal("group"), folder: z.string(), about: z.string(), paths: z.array(z.string()) }),
     z.object({ do: z.literal("move"), path: z.string(), to: z.string(), about: z.string().optional() }),
+    z.object({ do: z.literal("merge"), path: z.string(), into: z.string(), about: z.string().optional() }),
+    z.object({ do: z.literal("rename"), path: z.string(), name: z.string() }),
     z.object({
       do: z.literal("edit"),
       path: z.string(),
@@ -620,13 +622,13 @@ function createMcpServer(
       description:
         "Review and clean up the whole memory. Use when instructed. " +
         "Call dream() to start, or to go on with a dream that was left unfinished. " +
-        "firefly shows one folder at a time, with core for review after each main folder and at the end, and says how to answer. " +
+        "firefly shows one folder at a time, a folder's subfolders to be sorted before it goes down into them, and core for review after each main folder and at the end, and says how to answer. " +
         "Answer each with dream(actions), until firefly says the dream is finished.",
       inputSchema: {
         actions: z
           .array(action)
           .optional()
-          .describe("What to change at the step just shown: split or group in the folder shown, move any memory or whole folder, edit part or all of any memory, or of core. An empty list when it is fine. Leave out to start, or to see again where the dream is."),
+          .describe("What to change at the step just shown: split or group in the folder shown, move any memory or whole folder, merge or rename folders, edit part or all of any memory, or of core. An empty list when it is fine. Leave out to start, or to see again where the dream is."),
       },
     },
     async ({ actions }, extra) => {

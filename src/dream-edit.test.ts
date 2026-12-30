@@ -103,7 +103,8 @@ describe("dream: moving a whole folder", () => {
     writeMemory(root, "peripheral/videos/clip.md", "# Clip\n\nA clip.\n", "clip");
     const dream = new Dream(home, root, rewind);
     const removed: string[] = [];
-    await step(dream); // reading spanish/deep, inside the folder that moves
+    await step(dream); // the folders in peripheral, to be sorted
+    await step(dream, []); // reading spanish/deep, inside the folder that moves
     const reply = await dream.call(
       [
         { do: "move", path: "peripheral/spanish", to: "peripheral/school/languages", about: "Language classes." },
@@ -161,6 +162,107 @@ describe("dream: moving a whole folder", () => {
   });
 });
 
+describe("dream: sorting folders on the way down", () => {
+  const greta = () => {
+    writeMemory(root, "peripheral/gretas-homes/flat.md", "# Flat\n\nGreta's flat is in Lisbon.\n", "flat");
+    writeMemory(root, "peripheral/gretas-dates/first.md", "# First date\n\nPizza on 2026-11-02.\n", "first");
+    writeMemory(root, "peripheral/greta-wishlist/scarf.md", "# Scarf\n\nA green scarf.\n", "scarf");
+    writeMemory(root, "peripheral/notes.md", "# Notes\n\nSee [[gretas-dates]] and [[first]].\n", "notes");
+  };
+
+  it("shows a folder's subfolders before reading them, and gathers scattered ones into one folder", async () => {
+    greta();
+    const dream = new Dream(home, root, rewind);
+    const first = await step(dream);
+    expect(first.text).toContain("Dream, sorting folders: peripheral/ holds 3 folders.");
+    expect(first.text).toContain("peripheral/gretas-homes/ (1 memory)");
+    expect(first.text).toContain("  flat.md — Flat");
+    expect(first.text).toContain("- peripheral/notes.md — Notes");
+    expect(dream.progress()!.now).toEqual(["peripheral/peripheral.md"]);
+    // Left unanswered, the dream picks up at the same step.
+    expect((await step(dream)).text).toContain("Dream, sorting folders: peripheral/");
+
+    const reply = await step(dream, [
+      { do: "move", path: "peripheral/gretas-homes", to: "peripheral/greta", about: "Everything about Greta." },
+      { do: "move", path: "peripheral/gretas-dates", to: "peripheral/greta" },
+      { do: "move", path: "peripheral/greta-wishlist", to: "peripheral/greta" },
+      { do: "rename", path: "peripheral/greta/gretas-homes", name: "Homes" },
+      { do: "rename", path: "peripheral/greta/gretas-dates", name: "dates" },
+    ]);
+    expect(reply.text).not.toContain("Not done");
+    expect(listFiles(root)).toEqual(expect.arrayContaining(["peripheral/greta/homes/flat.md", "peripheral/greta/dates/first.md", "peripheral/greta/greta-wishlist/scarf.md"]));
+    expect(read("peripheral/greta/greta.md")).toContain("Everything about Greta.");
+    expect(read("peripheral/greta/dates/dates.md")).toContain("# Dates");
+    expect(read("peripheral/notes.md")).toContain("[[dates]]");
+    // The new folder's own subfolders are sorted next, before any of them is read; then every folder is read once.
+    expect(reply.text).toContain("Dream, sorting folders: peripheral/greta/ holds 3 folders.");
+    const seen: string[] = [];
+    let next = await step(dream, []);
+    while (!next.finished) {
+      const folder = /Dream, folder \d+ of \d+: ([^\n ]+)/.exec(next.text)?.[1];
+      if (folder) seen.push(folder);
+      next = await step(dream, []);
+    }
+    // peripheral/greta itself holds only folders and has its description, so there is nothing in it to read.
+    expect(seen.sort()).toEqual(["peripheral/", "peripheral/greta/dates/", "peripheral/greta/greta-wishlist/", "peripheral/greta/homes/"]);
+  });
+
+  it("merges one folder into another, with links to it, and a folder into the one it sits in", async () => {
+    greta();
+    writeMemory(root, "peripheral/gretas-dates/places/pizza.md", "# Pizza place\n\nOn Main Street.\n", "pizza");
+    const dream = new Dream(home, root, rewind);
+    await step(dream);
+    const removed: string[] = [];
+    const reply = await dream.call(
+      [
+        { do: "merge", path: "peripheral/gretas-dates", into: "peripheral/gretas-homes", about: "Greta: homes and dates." },
+        { do: "merge", path: "peripheral/gretas-homes/places", into: "peripheral/gretas-homes" },
+      ],
+      "t",
+      (rel) => removed.push(rel),
+      reaches,
+    );
+    expect(reply.text).not.toContain("Not done");
+    expect(listFiles(root).filter((rel) => rel.startsWith("peripheral/gretas-")).sort()).toEqual([
+      "peripheral/gretas-homes/first.md",
+      "peripheral/gretas-homes/flat.md",
+      "peripheral/gretas-homes/gretas-homes.md",
+      "peripheral/gretas-homes/pizza.md",
+    ]);
+    expect(fs.existsSync(path.join(root, "peripheral", "gretas-dates"))).toBe(false);
+    expect(removed).toEqual(expect.arrayContaining(["peripheral/gretas-dates/first.md", "peripheral/gretas-dates/gretas-dates.md", "peripheral/gretas-dates/places/pizza.md"]));
+    expect(read("peripheral/notes.md")).toContain("See [[gretas-homes]] and [[first]].");
+    expect(read("peripheral/peripheral.md")).not.toContain("gretas-dates");
+    expect(read("peripheral/gretas-homes/gretas-homes.md")).toContain("Greta: homes and dates.");
+    expect(read("peripheral/gretas-homes/gretas-homes.md")).not.toContain("[[places]]");
+    let next = reply;
+    while (!next.finished) next = await step(dream, []);
+  });
+
+  it("refuses a merge or rename that cannot be, and changes nothing", async () => {
+    writeMemory(root, "peripheral/a/x.md", "# X\n\nOne.\n", "x");
+    writeMemory(root, "peripheral/b/x.md", "# X again\n\nTwo.\n", "x");
+    writeMemory(root, "peripheral/b/inner/y.md", "# Y\n\nThree.\n", "y");
+    const dream = new Dream(home, root, rewind);
+    await step(dream);
+    const before = listFiles(root);
+    const tries: Action[] = [
+      { do: "merge", path: "peripheral/a", into: "peripheral/b" }, // both hold x.md
+      { do: "merge", path: "peripheral/b", into: "peripheral/b/inner" },
+      { do: "merge", path: "peripheral/a", into: "peripheral/a" },
+      { do: "merge", path: "peripheral", into: "peripheral/a" },
+      { do: "merge", path: "peripheral/a/x.md", into: "peripheral/b" },
+      { do: "merge", path: "peripheral/a", into: "peripheral/nowhere" },
+      { do: "rename", path: "peripheral/a", name: "b" },
+      { do: "rename", path: "peripheral/a", name: "a" },
+      { do: "rename", path: "peripheral/a", name: "  " },
+    ];
+    for (const action of tries) expect((await step(dream, [action])).text).toContain("Not done");
+    expect((await step(dream, [{ do: "rename", path: "peripheral/a", name: "b" }])).text).toContain('merge "peripheral/a" into it');
+    expect(listFiles(root)).toEqual(before);
+  });
+});
+
 describe("dream: core", () => {
   it("is the last step, shown in full, and is rewritten whole", async () => {
     fs.writeFileSync(path.join(root, "CORE.md"), "Replies are short.\n");
@@ -206,10 +308,11 @@ describe("dream: the walk", () => {
     const seen: string[] = [];
     let reply = await step(dream);
     while (!reply.finished) {
-      seen.push(/Dream, (folder \d+ of \d+: [^\n ]+|core: [^ ]+|last step: core)/.exec(reply.text)![1]!);
+      seen.push(/Dream, (folder \d+ of \d+: [^\n ]+|sorting folders: [^ ]+|core: [^ ]+|last step: core)/.exec(reply.text)![1]!);
       reply = await step(dream, []);
     }
     expect(seen).toEqual([
+      "sorting folders: peripheral/",
       "folder 1 of 4: peripheral/a/deep/",
       "folder 2 of 4: peripheral/a/",
       "core: peripheral/a/",

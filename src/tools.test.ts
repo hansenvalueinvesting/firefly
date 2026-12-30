@@ -863,7 +863,7 @@ describe("MCP server", () => {
     expect((await post(undone.changes[0]!.undoneBy)).status).toBe(200);
     expect(listFiles(root).map(read)).toEqual(dreamed);
     // The next dream starts from the top again.
-    expect((await call("dream", {})).text).toContain("Dream, folder 1 of 3: peripheral/atlas/");
+    expect((await call("dream", {})).text).toContain("Dream, sorting folders: peripheral/ holds 2 folders.");
     await new Promise((r) => setTimeout(r, 400));
     expect(server.sessions.events().some((e) => e.type === "external-edit")).toBe(false);
   });
