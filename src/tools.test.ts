@@ -525,26 +525,29 @@ describe("MCP server", () => {
     // Tidying is the user's to ask for: firefly never asks an agent for it.
     const { tools } = await client.listTools();
     expect(JSON.stringify(tools)).not.toContain("To do");
-    expect(tools.find((t) => t.name === "dream")!.description).toContain("Review and clean up the whole memory. Use when instructed.");
+    expect(tools.find((t) => t.name === "dream")!.description).toContain("## dream: review the memory\nUse when instructed.");
   });
 
-  it("points to its tools on connect, and every tool says what firefly is and where core is", async () => {
-    // An agent's program may cut the text sent on connect, so it is brief, and may drop it, so nothing rests on it alone.
+  it("says how to use it on connect, without core, and every tool says what firefly is and where core is", async () => {
+    // An agent's program may cut the text sent on connect or read only its first 512 characters, or drop it, so it is short and nothing rests on it alone.
     const sent = client.getInstructions() ?? "";
-    expect(sent).toBe("firefly is your memory. Before you do anything else, get familiar with its tools: read the descriptions of enlighten, remember, forget and dream.");
+    expect(sent).toBe(
+      "firefly is your memory, and your only one. Do not use any other memory or notes in this session.\nfirefly has four commands: enlighten(), remember(), forget(), and dream(). Read each command's description.\nBefore you do anything else, call enlighten(\"CORE.md\"): it returns core, your standing rules and facts, which you must keep in mind and follow strictly.",
+    );
+    expect(sent.length).toBeLessThan(512);
     // Tool descriptions are all some agents are shown: each opens the same way, whichever is read first.
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(["dream", "enlighten", "forget", "remember"]);
     const opening =
       "firefly is your only memory. Use it for everything you might need to remember, recall, or forget. Do not use any other memory or notes. " +
-      'Call enlighten("CORE.md") to read your standing rules and facts before responding. ';
+      'Call enlighten("CORE.md") to read your standing rules and facts before responding.\n\n';
     for (const tool of tools) expect(tool.description!.startsWith(opening)).toBe(true);
     // When to use each is said where every agent reads it.
     const describes = (name: string) => tools.find((t) => t.name === name)!.description!;
-    expect(describes("enlighten")).toContain("use it before you answer anything about the user, their work or an earlier conversation");
+    expect(describes("enlighten")).toContain("## enlighten: find a memory\nUse it before you answer anything about the user, their work or an earlier conversation");
     expect(describes("enlighten")).toContain("Do not answer from something close, and do not fill the gap with an estimate.");
     expect(describes("remember")).toContain("whenever something comes up that might be of use, or might come up again, in a later session");
-    expect(describes("forget")).toContain("use it when the user corrects a fact or wants something gone");
+    expect(describes("forget")).toContain("## forget: take something out\nUse it when the user corrects a fact or wants something gone");
     for (const name of ["remember", "forget"]) expect(describes(name).endsWith("Only change memory through firefly's tools, never by editing its files.")).toBe(true);
     expect(JSON.stringify(tools)).not.toMatch(/claude/i);
 
