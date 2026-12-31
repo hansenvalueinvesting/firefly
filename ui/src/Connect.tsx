@@ -5,7 +5,7 @@ import { IN_APP, openAtLogin, opensAtLogin } from "./desktop";
 
 /** For agents that connect but do not pass on what firefly tells them. Also in docs/documentation.html. */
 const INSTRUCTIONS =
-  'You have a memory called firefly, available through its tools. At the start of every session, before you answer, call enlighten("CORE.md") and follow what it says. If the firefly tools are not available, tell me.';
+  'You have a memory called firefly, available through its tools. At the start of every session, before you answer, read its command descriptions and call enlighten("CORE.md") for your standing instructions. If the firefly tools are not available, tell me.';
 
 interface ConnectInfo {
   mcpUrl: string;

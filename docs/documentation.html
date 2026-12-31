@@ -295,7 +295,7 @@
 
       <h3 id="instructions">If an agent does not use firefly</h3>
       <p>Some agents connect but do not pass on what firefly tells them, so a new session does not know to use its memory. If that happens, add this to the agent's custom instructions, the text it is given in every session:</p>
-      <div class="cmd"><code>You have a memory called firefly, available through its tools. At the start of every session, before you answer, call enlighten("CORE.md") and follow what it says. If the firefly tools are not available, tell me.</code><button type="button">Copy</button></div>
+      <div class="cmd"><code>You have a memory called firefly, available through its tools. At the start of every session, before you answer, read its command descriptions and call enlighten("CORE.md") for your standing instructions. If the firefly tools are not available, tell me.</code><button type="button">Copy</button></div>
 
       <h3>Share one memory across agents</h3>
       <p>Connect each agent to the same address. They are then served by the same firefly: what one saves, the others can find.</p>
